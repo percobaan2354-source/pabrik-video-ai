@@ -2,111 +2,32 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>__TITLE__</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none}
 html,body{width:100%;height:100%;background:#04060b;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;color:#f8fafc}
-.stage{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#0f172a;box-shadow:0 0 100px rgba(250,204,21,.22),0 0 0 1px rgba(148,163,184,.28);overflow:hidden}
+.stage{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#0f172a;overflow:hidden}
 canvas{width:100%;height:100%;display:block}
-
-.overlay-start{position:fixed;inset:0;background:radial-gradient(circle at center,rgba(15,23,42,.97),rgba(3,5,8,.99));display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:14px;text-align:center;z-index:30;overflow-y:auto;-webkit-overflow-scrolling:touch;transition:opacity .3s}
-.overlay-start.hidden{opacity:0;pointer-events:none}
-.overlay-inner{width:100%;max-width:600px;margin:auto;display:flex;flex-direction:column;align-items:center;gap:9px}
-.badge{font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:#facc15;border:1px solid rgba(250,204,21,.5);padding:4px 12px;border-radius:999px;background:rgba(250,204,21,.1)}
-.overlay-start h1{font-size:clamp(18px,4.2vw,26px);line-height:1.2;font-weight:900}
-.overlay-start p{font-size:clamp(11px,2.8vw,12.5px);line-height:1.35;color:#94a3b8}
-
-.btn-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;margin:2px 0}
-.btn-play,.btn-export{color:#090d16;font-weight:900;font-size:13px;padding:11px 18px;border:none;border-radius:999px;cursor:pointer;flex:1;min-width:165px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
-.btn-play{background:linear-gradient(135deg,#facc15,#f97316)}
-.btn-export{background:linear-gradient(135deg,#10b981,#0ea5e9)}
-
-.config-grid{display:flex;flex-direction:column;gap:8px;width:100%}
-.title-input{background:rgba(15,23,42,.95);border:1.5px solid rgba(250,204,21,.65);color:#facc15;padding:8px 12px;border-radius:10px;font-weight:800;font-size:13px;text-align:center;width:100%;user-select:text}
-.script-box{background:rgba(15,23,42,.9);border:1px solid rgba(148,163,184,.35);color:#e2e8f0;padding:8px 10px;border-radius:10px;font-size:11.5px;line-height:1.35;width:100%;height:68px;resize:vertical;font-family:inherit;user-select:text}
-.voice-box{background:rgba(30,41,59,.85);border:1.5px dashed rgba(250,204,21,.7);padding:8px 12px;border-radius:12px;font-size:12px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
-.voice-box input{display:none}
-.voice-box label{background:#facc15;color:#090d16;padding:6px 12px;border-radius:8px;font-weight:900;cursor:pointer}
-.sync-tune{display:flex;align-items:center;justify-content:center;gap:8px;font-size:11px;color:#cbd5e1;background:rgba(15,23,42,.7);padding:5px 10px;border-radius:8px}
-.sync-tune input{width:110px}
-.qc-box{width:100%;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.35);border-radius:10px;padding:7px 10px;font-size:11px;color:#a7f3d0;text-align:left;line-height:1.4}
-
-.controls{position:absolute;top:8px;right:8px;z-index:15;display:flex;gap:6px;flex-wrap:wrap}
-.controls button{background:rgba(15,23,42,.88);color:#e2e8f0;border:1px solid rgba(148,163,184,.3);padding:5px 9px;border-radius:7px;font-size:10px;font-weight:700;cursor:pointer}
-.rec-pill{position:absolute;top:8px;left:8px;z-index:15;background:rgba(225,29,72,.94);color:#fff;padding:5px 10px;border-radius:999px;font-size:10px;font-weight:800;display:none;align-items:center;gap:6px}
-.rec-pill.active{display:flex}
-.rec-dot{width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1s infinite}
-@keyframes blink{50%{opacity:.2}}
-
-body.headless-mode .overlay-start,
-body.headless-mode .controls,
-body.headless-mode .rec-pill { display:none !important; opacity:0 !important; visibility:hidden !important; }
-body.headless-mode .stage { width:100vw !important; height:100vh !important; max-width:none !important; box-shadow:none !important; }
+body.headless-mode .stage{width:100vw !important;height:100vh !important;max-width:none !important}
 </style>
 </head>
 <body>
 <div class="stage">
-  <canvas id="cv" width="1280" height="720"></canvas>
-  <div class="rec-pill" id="recIndicator"><span class="rec-dot"></span> MEREKAM VIDEO V44...</div>
-  <div class="controls">
-    <button type="button" id="btnMenu">☰ Menu</button>
-    <button type="button" id="btnNextShot">⏭ Beat</button>
-    <button type="button" id="btnReplay">↻ Ulangi</button>
-    <button type="button" id="btnExportTop">⏺ Ekspor</button>
-  </div>
-</div>
-
-<div class="overlay-start" id="startScreen">
-  <div class="overlay-inner">
-    <div class="badge">V44.0 // Word-by-Word VO Sync • Benda Dipegang = Tangan • Abstrak = Visual Kecil</div>
-    <h1>STORYTIME ENGINE V44.0</h1>
-    <p>Benda fisik langsung digenggam di tangan karakter. Kotak visual kecil hanya muncul untuk konsep abstrak/tidak bisa dipegang.</p>
-
-    <div class="btn-row">
-      <button type="button" class="btn-play" id="btnStart">▶ PREVIEW ANIMASI</button>
-      <button type="button" class="btn-export" id="btnExportStart">⏺ PUTAR & EKSPOR VIDEO</button>
-    </div>
-
-    <div class="config-grid">
-      <div class="voice-box">
-        <span>🎙️ VO:</span>
-        <label for="audioUpload">Pilih File Audio VO</label>
-        <input type="file" id="audioUpload" accept="audio/*" />
-        <span id="audioFileName" style="color:#facc15;font-weight:700;">Otomatis dari Server</span>
-      </div>
-      <div class="sync-tune">
-        <span>⏱️ Geser Halus Timing:</span>
-        <input type="range" id="syncOffset" min="-2.0" max="2.0" step="0.05" value="0" />
-        <span id="syncOffsetVal" style="color:#facc15;font-weight:800;">0.00s</span>
-      </div>
-      <div class="sync-tune" style="flex-wrap:wrap">
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-          <input type="checkbox" id="voReadsTitle" checked style="width:auto"> VO membacakan judul di awal
-        </label>
-        <span>⌛ Durasi judul (dtk, kosong=auto):</span>
-        <input type="number" id="titleDur" min="0" max="15" step="0.1" placeholder="auto" style="width:70px;user-select:text;background:#0f172a;color:#facc15;border:1px solid rgba(148,163,184,.4);border-radius:6px;padding:2px 4px">
-      </div>
-      <input type="text" id="customTitle" class="title-input" value="" placeholder="Judul Video..." />
-      <textarea id="customScript" class="script-box" placeholder="Naskah VO..."></textarea>
-      <div class="qc-box" id="qcReport">🛡️ <b>VO-Director V44 Aktif:</b> Benda fisik dipegang tangan, visual kecil hanya untuk konsep abstrak.</div>
-    </div>
-  </div>
+  <canvas id="cv" width="720" height="1280"></canvas>
 </div>
 
 <script>
-/* ===== INJEKSI DATA SUTRADARA & VO DARI buat_video.js ===== */
+/* ===== DATA KOSONGAN (BARU DIISI SAAT RENDER OLEH buat_video.js) ===== */
 var STORY_DATA = __STORY_DATA_JSON__;
-window.STORY_DATA = STORY_DATA;
 
 const IS_HEADLESS = new URLSearchParams(window.location.search).get('headless') === '1';
 if (IS_HEADLESS) document.body.classList.add('headless-mode');
 
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const W = 1280, H = 720;
-const OUT_W = Number(STORY_DATA.width) || 1280;
-const OUT_H = Number(STORY_DATA.height) || 720;
-
+const OUT_W = Number(STORY_DATA.width) || 720;
+const OUT_H = Number(STORY_DATA.height) || 1280;
 cv.width = OUT_W;
 cv.height = OUT_H;
 
@@ -115,225 +36,38 @@ baseCv.width = W;
 baseCv.height = H;
 const bCtx = baseCv.getContext('2d');
 
-let VIDEO_TITLE = (STORY_DATA.title || 'CERITA HARI INI').toUpperCase();
-let OUTRO_PUNCHLINE = STORY_DATA.outroPunchline || 'Sekian cerita hari ini, semoga mental tetap aman!';
-const DIRECTOR_PALETTE = (STORY_DATA.direction && STORY_DATA.direction.palette) || {
-  accent: '#facc15', npcAccent: '#38bdf8', bgTop: '#1e293b', bgBottom: '#090d16'
-};
+const VIDEO_TITLE = (STORY_DATA.title || '').toUpperCase();
+const OUTRO_PUNCHLINE = STORY_DATA.outroPunchline || '';
 
-document.getElementById('customTitle').value = VIDEO_TITLE;
-document.getElementById('customScript').value = STORY_DATA.script || '';
-
-let SHOTS = [];
-let TL = [];
-let syncOffsetSec = 0;
-
-document.getElementById('syncOffset').addEventListener('input', e => {
-  syncOffsetSec = parseFloat(e.target.value) || 0;
-  document.getElementById('syncOffsetVal').textContent = (syncOffsetSec >= 0 ? '+' : '') + syncOffsetSec.toFixed(2) + 's';
-});
-
-function hashTitle(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return Math.abs(h);
-}
-
-/* ===== 1. PEMBANGUN ADEGAN KATA-PER-KATA VO (BENDA DIPEGANG VS VISUAL ABSTRAK) ===== */
-const SKIN_POOL = [
-  { skin: '#f0c69e', skinShade: '#d9a77a' },
-  { skin: '#e6b38a', skinShade: '#c99267' },
-  { skin: '#f7d9be', skinShade: '#deb896' },
-  { skin: '#d49e72', skinShade: '#b57f54' }
-];
-const HAIR_COLOR_POOL = ['#1e1b18', '#2c211b', '#3f2e21', '#1f2937', '#4a2c2a'];
-
-function buildNpcDefFromDirector(npcObj, slotIdx) {
-  const seed = hashTitle((npcObj.name || 'npc') + '_' + slotIdx);
-  const sk = SKIN_POOL[seed % SKIN_POOL.length];
-  const hc = HAIR_COLOR_POOL[(seed + slotIdx) % HAIR_COLOR_POOL.length];
-  const nm = (npcObj.name || '').toUpperCase();
-  const isFemale = /IBU|NYOKAP|MAMA|EMA|TANTE|NENEK|CEWEK|PACAR|KAKAK CEWEK/.test(nm);
-  const isGhost = npcObj.role === 'ghost' || (Array.isArray(npcObj.acc) && npcObj.acc.includes('ghost_sheet'));
-  const accList = Array.isArray(npcObj.acc) ? [...npcObj.acc] : [];
-  if (isFemale && !accList.includes('hijab') && npcObj.hair !== 'ponytail_top') {
-    npcObj.hair = 'ponytail_top';
-  }
-  return {
-    name: nm,
-    role: npcObj.role || 'friend',
-    skin: isGhost ? '#e2e8f0' : sk.skin,
-    skinShade: isGhost ? '#94a3b8' : sk.skinShade,
-    hair: isFemale ? 'ponytail_top' : (npcObj.hair || 'side_part_soft'),
-    hairC: hc,
-    top: (npcObj.role === 'boss' || npcObj.role === 'teacher') ? 'hoodie' : 'tee',
-    topC: isGhost ? '#f8fafc' : (npcObj.shirtColor || '#3b7a8c'),
-    topD: isGhost ? '#cbd5e1' : '#1e293b',
-    pants: npcObj.pantsColor || '#1f2937',
-    stripe: slotIdx % 2 === 1,
-    shoe: '#e9edf2',
-    emblem: false,
-    acc: accList,
-    isGhost
-  };
-}
-
-function buildStoryboardFromVoDirector() {
-  const titleEl = document.getElementById('customTitle');
-  VIDEO_TITLE = ((titleEl && titleEl.value.trim()) || STORY_DATA.title || 'CERITA HARI INI').toUpperCase();
-
-  SHOTS = [
-    {
-      isIntro: true,
-      speaker: 'andi',
-      bgTheme: 'intro_zigzag',
-      bgLabel: '',
-      andiHeldItem: '',
-      npcHeldItem: '',
-      showVisualCard: false,
-      abstractIcon: '',
-      abstractLabel: '',
-      transition: 'zoom_punch',
-      comedyCue: 'none',
-      npcCount: 0,
-      npcDefs: [],
-      activeNpcIdx: 0,
-      focusNpcIdx: -1,
-      andi: { expr: 'happy_wave', hands: ['wave_both'], turn: 0, lean: 0, dir: 1, visible: true },
-      npcStyle: { expr: 'deadpan', hands: ['idle_relaxed'] },
-      vo: VIDEO_TITLE
-    }
-  ];
-
-  const dirScenes = (STORY_DATA.direction && Array.isArray(STORY_DATA.direction.scenes) && STORY_DATA.direction.scenes.length > 0)
-    ? STORY_DATA.direction.scenes
-    : [{
-        vo: STORY_DATA.script || 'Cerita dimulai hari ini.',
-        speaker: 'andi',
-        npcCast: [],
-        bgTheme: 'studio_warm',
-        bgLabel: '',
-        andiHeldItem: '',
-        npcHeldItem: '',
-        showVisualCard: false,
-        abstractIcon: '',
-        abstractLabel: '',
-        andiExpr: 'smug_talk',
-        andiHand: 'explain_one',
-        npcExpr: 'deadpan',
-        npcHand: 'idle_relaxed',
-        cameraShot: 'wide',
-        transition: 'cut',
-        comedyCue: 'none'
-      }];
-
-  dirScenes.forEach((sc, idx) => {
-    const npcList = Array.isArray(sc.npcCast) ? sc.npcCast : [];
-    const npcDefs = npcList.map((n, k) => buildNpcDefFromDirector(n, k));
-    let activeNpcIdx = npcList.findIndex(n => n.isSpeaking);
-    if (activeNpcIdx < 0) activeNpcIdx = 0;
-
-    const andiHeld = String(sc.andiHeldItem || '').trim();
-    const npcHeld = String(sc.npcHeldItem || '').trim();
-    const allowCard = Boolean(sc.showVisualCard) && !andiHeld && !npcHeld;
-    const isGhostMode = npcDefs.some(d => d.isGhost) || sc.bgTheme === 'haunted_hall';
-    const isFaintScene = sc.andiExpr === 'faint_dizzy';
-
-    SHOTS.push({
-      isIntro: false,
-      sceneIndex: idx,
-      speaker: sc.speaker === 'npc' && npcDefs.length > 0 ? 'npc' : 'andi',
-      npcCount: npcDefs.length,
-      npcDefs,
-      activeNpcIdx,
-      focusNpcIdx: sc.cameraShot === 'focus_npc' && npcDefs.length > 0 ? activeNpcIdx : -1,
-      cameraShot: sc.cameraShot || 'wide',
-      bgTheme: sc.bgTheme || 'studio_warm',
-      bgLabel: sc.bgLabel || '',
-      andiHeldItem: andiHeld,
-      npcHeldItem: npcHeld,
-      showVisualCard: allowCard,
-      abstractIcon: allowCard ? (sc.abstractIcon || '') : '',
-      abstractLabel: allowCard ? (sc.abstractLabel || '') : '',
-      transition: sc.transition || 'cut',
-      comedyCue: sc.comedyCue || 'none',
-      isGhostMode,
-      isFaintScene,
-      andi: {
-        expr: sc.andiExpr || (sc.speaker === 'npc' ? 'side_eye' : 'smug_talk'),
-        hands: andiHeld ? ['hold_item'] : [sc.andiHand || (sc.speaker === 'npc' ? 'crossed' : 'explain_one'), 'open_palm'],
-        turn: npcDefs.length > 0 ? 0.24 : 0,
-        lean: sc.andiExpr === 'exhausted_panda' ? 0.05 : 0.015,
-        dir: 1,
-        visible: true
-      },
-      npcStyle: {
-        expr: sc.npcExpr || 'smug_talk',
-        hands: npcHeld ? ['hold_item'] : [sc.npcHand || 'explain_one', 'point_left']
-      },
-      vo: sc.vo
-    });
-  });
-}
-
-/* ===== 2. TIMELINE & WORD-LEVEL FORCED ALIGNMENT 1:1 SYNC ===== */
-const BEAT_WORDS = 5;
-const ZOOM_WIDE = 1.03, ZOOM_FOCUS_GROUP = 1.11, ZOOM_CLOSEUP = 1.18;
-
-function splitBeats(vo) {
-  if (!vo) return [''];
-  const cleanVo = vo.replace(/^["“]|["”]$/g, '');
-  const out = []; let cur = [];
-  cleanVo.split(/\s+/).forEach(w => {
-    if (!w) return;
-    cur.push(w);
-    if (cur.length >= BEAT_WORDS || (cur.length >= 3 && /[,.?!…]$/.test(w))) { out.push(cur.join(' ')); cur = []; }
-  });
-  if (cur.length) { if (cur.length === 1 && out.length) out[out.length - 1] += ' ' + cur[0]; else out.push(cur.join(' ')); }
-  return out.length ? out : [cleanVo];
-}
-
-function pickFrame(s, i) {
-  if (s.isIntro) return 'wide';
-  if (s.cameraShot === 'focus_npc' && s.npcCount > 0) return 'focus_npc_in_group';
-  if (s.cameraShot === 'closeup_andi' && s.npcCount === 0) return 'closeup_andi';
-  if (s.cameraShot === 'medium' && s.npcCount <= 1) return 'medium';
-  if (s.npcCount >= 2) return 'wide';
-  return (i % 2 === 0) ? 'medium' : 'wide';
-}
-
-let totalDuration = 60.0, isRunning = false, isExporting = false, startTime = 0, elapsed = 0;
-let lastBeatIdx = -1, lastShotIdx = -1;
-let ENV = null, BRIGHT = null, ampS = 0, brightS = 0, punchS = 0;
-let ENVR = null, VOICED = null, PAUSES = [], CUMM = null, SPEECH_TH = 0.045, firstVoiceT = 0, lastVoiceT = 0;
-let shotStartT = 0, clkCT = -1, clkPerf = 0;
+/* ===== 1. AUDIO ANALYSER & WORD-LEVEL FORCED ALIGNMENT ===== */
+let ENV = null, ENVR = null, VOICED = null, PAUSES = [], CUMM = null, NUC = [], NUCS = null;
+let SPEECH_TH = 0.045, firstVoiceT = 0, lastVoiceT = 0, totalDuration = 30.0;
+let ampS = 0, punchS = 0, elapsed = 0;
 
 async function analyzeAudioFromArrayBuffer(arrayBuf) {
   const AC = window.AudioContext || window.webkitAudioContext, c = new AC();
   const buf = await c.decodeAudioData(arrayBuf);
   await c.close();
   const d = buf.getChannelData(0), hop = Math.floor(buf.sampleRate / 50), n = Math.floor(d.length / hop);
-  const e = new Float32Array(n), br = new Float32Array(n); let mx = 0;
+  const e = new Float32Array(n); let mx = 0;
   for (let i = 0; i < n; i++) {
-    let s = 0, zc = 0;
-    for (let j = 0; j < hop; j += 2) {
-      const v = d[i * hop + j]; s += v * v;
-      if (j > 0 && ((v >= 0) !== (d[i * hop + j - 2] >= 0))) zc++;
-    }
-    e[i] = Math.sqrt(s / (hop / 2)); br[i] = Math.min(1, zc / (hop / 5)); mx = Math.max(mx, e[i]);
+    let s = 0;
+    for (let j = 0; j < hop; j += 2) { const v = d[i * hop + j]; s += v * v; }
+    e[i] = Math.sqrt(s / (hop / 2));
+    mx = Math.max(mx, e[i]);
   }
   for (let i = 0; i < n; i++) e[i] /= mx || 1;
   const sm = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let s = 0, c2 = 0; for (let k = -2; k <= 2; k++) { if (e[i + k] !== undefined) { s += e[i + k]; c2++; } } sm[i] = s / c2; }
+  for (let i = 0; i < n; i++) {
+    let s = 0, cnt = 0;
+    for (let k = -2; k <= 2; k++) { if (e[i + k] !== undefined) { s += e[i + k]; cnt++; } }
+    sm[i] = s / cnt;
+  }
   const sorted = Array.from(sm).sort((a, b) => a - b);
   const lo = sorted[Math.floor(n * 0.2)] || 0, hi = sorted[Math.floor(n * 0.9)] || 1;
   SPEECH_TH = Math.max(0.028, lo + (hi - lo) * 0.15);
-  ENV = sm; ENVR = e; BRIGHT = br; totalDuration = Math.max(8, buf.duration);
+  ENV = sm; ENVR = e; totalDuration = Math.max(5, buf.duration);
   buildVoiceMap();
-}
-
-async function analyzeAudio(file) {
-  return analyzeAudioFromArrayBuffer(await file.arrayBuffer());
 }
 
 function buildVoiceMap() {
@@ -361,54 +95,36 @@ function buildVoiceMap() {
     const vWeight = VOICED[i] ? (RAWV[i] ? (0.78 + Math.min(0.42, ENV[i] * 0.8)) : 0.3) : 0.012;
     CUMM[i + 1] = CUMM[i] + vWeight;
   }
-  detectNuclei();
-}
-
-let NUC = [], NUCS = null;
-function detectNuclei() {
-  NUC = []; NUCS = null;
-  if (!ENVR) return;
-  const n = ENVR.length, S = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let k = -1; k <= 1; k++) { if (ENVR[i + k] !== undefined) { a += ENVR[i + k]; c++; } } S[i] = a / c; }
-  const REL = 0.08, MINABS = 0.015, WIN = 10;
+  NUC = [];
+  const S = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = 0, cnt = 0;
+    for (let k = -1; k <= 1; k++) { if (ENVR[i + k] !== undefined) { a += ENVR[i + k]; cnt++; } }
+    S[i] = a / cnt;
+  }
   for (let i = 2; i < n - 2; i++) {
-    if (!(S[i] >= S[i - 1] && S[i] > S[i + 1])) continue;
-    if (S[i] < MINABS) continue;
+    if (!(S[i] >= S[i - 1] && S[i] > S[i + 1]) || S[i] < 0.015) continue;
     let lm = S[i], rm = S[i];
-    for (let k = i - 1; k >= Math.max(0, i - WIN); k--) { lm = Math.min(lm, S[k]); if (S[k] > S[i]) break; }
-    for (let k = i + 1; k < Math.min(n, i + WIN); k++) { rm = Math.min(rm, S[k]); if (S[k] > S[i]) break; }
-    if (S[i] - Math.max(lm, rm) >= REL * S[i]) {
+    for (let k = i - 1; k >= Math.max(0, i - 10); k--) { lm = Math.min(lm, S[k]); if (S[k] > S[i]) break; }
+    for (let k = i + 1; k < Math.min(n, i + 10); k++) { rm = Math.min(rm, S[k]); if (S[k] > S[i]) break; }
+    if (S[i] - Math.max(lm, rm) >= 0.08 * S[i]) {
       if (NUC.length && i - NUC[NUC.length - 1] < 4) { if (S[i] > S[NUC[NUC.length - 1]]) NUC[NUC.length - 1] = i; }
       else NUC.push(i);
     }
   }
   NUCS = S;
 }
-function nucLB(f) { let lo = 0, hi = NUC.length; while (lo < hi) { const m = (lo + hi) >> 1; if (NUC[m] < f) lo = m + 1; else hi = m; } return lo; }
-function nucTimeAt(Ta, Tb, s, S) {
-  if (!NUC.length || !NUCS || S <= 0 || !(Tb > Ta)) return null;
-  const lo = nucLB(Math.ceil(Ta * 50)), hi = nucLB(Math.floor(Tb * 50)), N = hi - lo;
-  if (N < 2 || N < 0.55 * S || N > 1.7 * S) return null;
-  const k = Math.round(s * N / S);
-  if (k <= 0) return Ta;
-  if (k >= N) return Tb;
-  const p0 = NUC[lo + k - 1], p1 = NUC[lo + k];
-  let bf = p0, bv = 1e9;
-  for (let f = p0; f <= p1; f++) { if (NUCS[f] < bv) { bv = NUCS[f]; bf = f; } }
-  return Math.min(Tb, Math.max(Ta, bf / 50));
-}
-const massAtT = t => CUMM[Math.max(0, Math.min(CUMM.length - 1, Math.round(t * 50)))];
-function timeAtMass(m) { let lo = 0, hi = CUMM.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (CUMM[mid] < m) lo = mid + 1; else hi = mid; } return lo / 50; }
 
+const massAtT = t => CUMM[Math.max(0, Math.min(CUMM.length - 1, Math.round(t * 50)))];
+function timeAtMass(m) {
+  let lo = 0, hi = CUMM.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (CUMM[mid] < m) lo = mid + 1; else hi = mid; }
+  return lo / 50;
+}
 const sylOf = w => Math.max(1, (w.toLowerCase().replace(/ai|au|oi|ei/g, 'a').match(/[aiueo]/g) || []).length);
 const pauseTypeOf = t => /[.?!…]$/.test(t.trim()) ? 2 : (/[,;:]$/.test(t.trim()) ? 1 : 0);
 
 function detectTitleEndTime() {
-  const ovEl = document.getElementById('titleDur');
-  const ov = ovEl ? parseFloat(ovEl.value) : NaN;
-  if (ov > 0) return ov;
-  const rd = document.getElementById('voReadsTitle');
-  if (rd && !rd.checked) return 0.001;
   if (!ENV || !VOICED) return 2.2;
   const est = Math.max(0.9, VIDEO_TITLE.split(/\s+/).length * 0.36);
   const lo = firstVoiceT + est * 0.55, hi = firstVoiceT + est * 2.0 + 0.8;
@@ -417,183 +133,51 @@ function detectTitleEndTime() {
   return best ? Math.max(0.8, best.e - 0.04) : firstVoiceT + est + 0.25;
 }
 
-function snapWordOnset(t, lo, hi) {
-  if (!ENVR) return t;
-  const c = Math.round(t * 50); let best = c, bv = 1e9, sum = 0, cnt = 0;
-  for (let f = c - 5; f <= c + 5; f++) {
-    const v = ENVR[f]; if (v === undefined) continue;
-    sum += v; cnt++;
-    if (f >= c - 3 && f <= c + 3 && v < bv) { bv = v; best = f; }
-  }
-  if (!cnt || bv > (sum / cnt) * 0.7) return t;
-  return Math.min(hi, Math.max(lo, best / 50 + 0.015));
-}
+/* ===== 2. TIMELINE BUILDER (100% NPC-ONLY DARI HASIL ANALISA VO) ===== */
+let SHOTS = [], TL = [];
 
-function alignWordsToNuclei(words, Ta, Te) {
-  const W = words.length;
-  if (W === 0) return [];
-  if (W === 1) return [Ta];
-  if (!NUC.length || !NUCS || !(Te > Ta + 0.2)) return null;
-  const lo = nucLB(Math.ceil((Ta + 0.03) * 50)), hi = nucLB(Math.floor(Te * 50) + 1);
-  const N = hi - lo;
-  if (N < W) return null;
-  const P = new Array(N); for (let i = 0; i < N; i++) P[i] = NUC[lo + i];
-  const syl = words.map(sylOf), S = syl.reduce((x, y) => x + y, 0);
-  const gapP = new Array(N + 1).fill(null);
-  let pp = 0;
-  for (let i = 1; i < N; i++) {
-    const a = P[i - 1] / 50, b = P[i] / 50;
-    while (pp > 0 && PAUSES[pp - 1].e >= a) pp--;
-    let best = null;
-    for (let q = pp; q < PAUSES.length; q++) {
-      const p = PAUSES[q];
-      if (p.e < a) { pp = q + 1; continue; }
-      if (p.s > b) break;
-      if (p.s >= a - 0.02 && p.e <= b + 0.05 && p.len >= 0.14 && (!best || p.len > best.len)) best = p;
-    }
-    gapP[i] = best;
-  }
-  let pauseSum = 0; for (let i = 1; i < N; i++) if (gapP[i]) pauseSum += gapP[i].len;
-  const r = Math.max(0.08, ((Te - Ta) - pauseSum) / Math.max(1, S));
-  const INF = 1e18;
-  const F = [], BK = [];
-  for (let j = 0; j <= W; j++) { F.push(new Float64Array(N + 1).fill(INF)); BK.push(new Int16Array(N + 1).fill(-1)); }
-  F[0][0] = 0;
-  for (let j = 0; j < W; j++) {
-    const s = syl[j], punct = pauseTypeOf(words[j]), last = (j === W - 1);
-    for (let b = j; b < N; b++) {
-      const f = F[j][b]; if (f >= INF) continue;
-      const cMax = Math.min(s + 3, N - b);
-      for (let c = 1; c <= cMax; c++) {
-        const b2 = b + c;
-        if (!last && b2 > N - (W - 1 - j)) continue;
-        let cost = 0.9 * (c - s) * (c - s) / (s + 0.6);
-        let inPause = 0;
-        for (let i = b + 1; i < b2; i++) if (gapP[i]) { cost += 4.0 * Math.min(gapP[i].len, 0.5); inPause += gapP[i].len; }
-        let bPause = 0;
-        if (!last) {
-          const g = gapP[b2];
-          if (g) { bPause = g.len; cost -= (punct > 0) ? (0.2 + 2.2 * Math.min(g.len, 0.6) / 0.6) : 0.25; }
-          else { if (punct === 2) cost += 0.8; else if (punct === 1) cost += 0.3; }
-        }
-        const tEnd = last ? Te : P[b2] / 50;
-        const d = Math.max(0.03, (tEnd - P[b] / 50) - inPause - bPause);
-        cost += 0.6 * Math.abs(Math.log((d + 0.1) / (s * r + 0.1)));
-        if (last) cost += 0.8 * (N - b2);
-        const nf = f + cost;
-        if (nf < F[j + 1][b2]) { F[j + 1][b2] = nf; BK[j + 1][b2] = b; }
-      }
-    }
-  }
-  let bestB = -1, bv = INF;
-  for (let b2 = W; b2 <= N; b2++) { const v = F[W][b2] + 0.8 * (N - b2); if (v < bv) { bv = v; bestB = b2; } }
-  if (bestB < 0) return null;
-  const bj = new Array(W); let cur = bestB;
-  for (let j = W; j >= 1; j--) { const pb = BK[j][cur]; bj[j - 1] = pb; cur = pb; if (pb < 0) return null; }
-  const out = new Array(W); out[0] = Ta;
-  for (let j = 1; j < W; j++) {
-    const i = bj[j], pF = P[i - 1], cF = P[i], g = gapP[i];
-    let t;
-    if (g) t = g.e - 0.04;
-    else {
-      let vf = pF, vv = 1e9;
-      for (let f = pF; f <= cF; f++) { if (NUCS[f] < vv) { vv = NUCS[f]; vf = f; } }
-      let rf = cF;
-      const thr = vv + 0.2 * (NUCS[cF] - vv);
-      for (let f = vf; f <= cF; f++) { if (NUCS[f] >= thr) { rf = f; break; } }
-      t = (vf + (rf - vf) * 0.5) / 50;
-    }
-    t = Math.min(t, cF / 50 - 0.02);
-    t = Math.max(t, pF / 50 + 0.03, out[j - 1] + 0.06);
-    out[j] = Math.min(t, Te - 0.02 * (W - j));
-    if (out[j] < out[j - 1] + 0.05) out[j] = out[j - 1] + 0.05;
-  }
-  return out;
-}
-
-function fallbackWordTimes(seg, Ta, Te) {
-  const wt = seg.map(w => sylOf(w) + 0.35), tot = wt.reduce((x, y) => x + y, 0);
-  const m0 = massAtT(Ta), m1 = massAtT(Math.max(Te, Ta + 0.3));
-  const out = []; let acc = 0;
-  seg.forEach((w, k) => {
-    let t = (k === 0) ? Ta : timeAtMass(m0 + (m1 - m0) * acc / tot);
-    if (k > 0) {
-      const P = PAUSES.find(p => p.len >= 0.14 && t >= p.s - 0.04 && t < p.e - 0.04);
-      if (P) t = P.e - 0.04;
-      t = Math.max(t, out[k - 1] + 0.06);
-    }
-    out.push(t); acc += wt[k];
+function splitBeats(vo) {
+  const clean = (vo || '').replace(/^["“]|["”]$/g, '');
+  const out = []; let cur = [];
+  clean.split(/\s+/).forEach(w => {
+    if (!w) return;
+    cur.push(w);
+    if (cur.length >= 5 || (cur.length >= 3 && /[,.?!…]$/.test(w))) { out.push(cur.join(' ')); cur = []; }
   });
-  return out;
-}
-
-function computeWordTimes(b) {
-  const words = b.text.split(/\s+/).filter(Boolean);
-  b.words = words; b.wordT = []; b.wordVowel = [];
-  if (b.preWordT && b.preWordT.length === words.length) {
-    words.forEach((w, k) => { const vm = w.toLowerCase().match(/[aiueo]/); b.wordVowel.push(vm ? vm[0] : 'a'); b.wordT.push(b.preWordT[k]); });
-    return;
+  if (cur.length) {
+    if (cur.length === 1 && out.length) out[out.length - 1] += ' ' + cur[0];
+    else out.push(cur.join(' '));
   }
-  const wt = words.map(w => sylOf(w) + 0.35), tot = wt.reduce((x, y) => x + y, 0);
-  const hasA = !!(ENV && VOICED && CUMM);
-  let effectiveEnd = b.t1;
-  if (hasA) {
-    const tailPause = PAUSES.find(p => p.e >= b.t1 - 0.08 && p.e <= b.t1 + 0.12 && p.s > b.t0 + 0.15);
-    if (tailPause) effectiveEnd = Math.max(b.t0 + 0.2, tailPause.s + 0.05);
-  }
-  const m0 = hasA ? massAtT(b.t0) : 0, m1 = hasA ? massAtT(effectiveEnd) : 0;
-  const sylW = words.map(sylOf), totSyl = sylW.reduce((x, y) => x + y, 0); let cumSyl = 0;
-  let acc = 0;
-  words.forEach((w, k) => {
-    const cleanW = w.toLowerCase();
-    const vm = cleanW.match(/[aiueo]/);
-    b.wordVowel.push(vm ? vm[0] : 'a');
-    let t;
-    if (k === 0) t = b.t0;
-    else {
-      const f = acc / tot;
-      t = hasA ? timeAtMass(m0 + (m1 - m0) * f) : b.t0 + (effectiveEnd - b.t0) * f;
-      if (hasA) {
-        const tn = nucTimeAt(b.t0, effectiveEnd, cumSyl, totSyl);
-        if (tn !== null) t = tn;
-        const prevT = b.wordT[k - 1];
-        const afterPunct = /[,.?!…;:]$/.test(words[k - 1]);
-        let P = null, bd = 1e9;
-        for (let pi = 0; pi < PAUSES.length; pi++) {
-          const p = PAUSES[pi];
-          if (p.s > t + 0.45) break;
-          if (p.s <= prevT + 0.10 || p.e >= effectiveEnd) continue;
-          const inside = (t >= p.s - 0.04 && t < p.e - 0.04);
-          const near = afterPunct && p.s >= t - 0.30 && p.s <= t + 0.40;
-          if (!inside && !near) continue;
-          const d = Math.abs(p.s - t);
-          if (d < bd) { bd = d; P = p; }
-        }
-        if (P) t = Math.min(P.e - 0.04, effectiveEnd - 0.04);
-        else t = snapWordOnset(t, prevT + 0.075, effectiveEnd - 0.04);
-      }
-      t = Math.max(t, b.wordT[k - 1] + 0.06);
-    }
-    b.wordT.push(t); acc += wt[k]; cumSyl += sylW[k];
-  });
+  return out.length ? out : [clean];
 }
 
 function buildTimeline() {
-  buildStoryboardFromVoDirector();
+  SHOTS = [{ isIntro: true, vo: VIDEO_TITLE }];
+  const rawScenes = Array.isArray(STORY_DATA.scenes) ? STORY_DATA.scenes : [];
+  rawScenes.forEach(sc => {
+    SHOTS.push({
+      isIntro: false,
+      vo: sc.vo,
+      camera: sc.camera || 'wide',
+      transition: sc.transition || 'cut',
+      environment: sc.environment || {},
+      npcs: Array.isArray(sc.npcs) ? sc.npcs : []
+    });
+  });
+
   const hasAudio = !!(ENV && VOICED && CUMM);
   const introEnd = detectTitleEndTime();
-  const intro = { si: 0, i: 0, n: 1, text: VIDEO_TITLE, frame: 'wide', t0: 0, t1: introEnd };
+  const intro = { si: 0, text: VIDEO_TITLE, t0: 0, t1: introEnd };
 
-  const storyBeats = [];
+  const beats = [];
   for (let si = 1; si < SHOTS.length; si++) {
-    splitBeats(SHOTS[si].vo).forEach((c, i, arr) => storyBeats.push({ si, i, n: arr.length, text: c, frame: 'wide' }));
+    splitBeats(SHOTS[si].vo).forEach(txt => beats.push({ si, text: txt }));
   }
 
   const merged = [];
-  storyBeats.forEach(b => {
+  beats.forEach(b => {
     b.syl = Math.max(2, b.text.split(/\s+/).reduce((a, w) => a + sylOf(w), 0));
     const p = merged[merged.length - 1];
-    // JANGAN gabungkan beat lintas scene (p.si === b.si) agar ganti adegan tepat pada kata VO!
     if (p && p.si === b.si && (p.syl < 5 || b.syl < 4)) {
       p.text += ' ' + b.text;
       p.syl += b.syl;
@@ -604,1032 +188,532 @@ function buildTimeline() {
   merged.forEach(b => { b.pauseAfter = pauseTypeOf(b.text); });
 
   const n = merged.length, storyStart = introEnd;
-  if (n) {
-    const sylCum = [0]; merged.forEach(b => sylCum.push(sylCum[sylCum.length - 1] + b.syl));
+  if (n > 0) {
     if (hasAudio) {
-      const voiceEnd = lastVoiceT, T = new Array(n + 1).fill(0); T[0] = storyStart;
-      const isAnch = new Array(n + 1).fill(false); isAnch[0] = true;
-      const pauseOf = new Array(n + 1).fill(-1);
-      const mEndV = massAtT(voiceEnd);
-      const strong = [];
-      for (let j = 1; j < n; j++) {
-        const prevB = merged[j - 1], curB = merged[j];
-        const sceneSwitch = (prevB.si !== curB.si);
-        if (prevB.pauseAfter === 2 || sceneSwitch) strong.push({ j, soft: (prevB.pauseAfter < 2) });
-      }
-      if (strong.length) {
-        const cand = [];
-        for (let p = 0; p < PAUSES.length; p++) { const P = PAUSES[p]; if (P.e > T[0] + 0.18 && P.e <= voiceEnd) cand.push(p); }
-        const NC = cand.length, S = strong.length, mStart = massAtT(T[0]);
-        const mP = cand.map(p => massAtT(PAUSES[p].e - 0.04));
-        const rateG = (mEndV - mStart) / Math.max(1, sylCum[n]);
-        const segCost = (mact, syl) => 2.0 * Math.abs(Math.log((Math.max(0, mact) + 6) / (rateG * syl + 6)));
-        const skipPen = s => strong[s].soft ? 0.65 : 1.6;
-        const rew = (s, c) => (strong[s].soft ? 1.6 : 3.0) * Math.min(PAUSES[cand[c]].len, 0.8);
-        const okc = (s, c) => !(strong[s].soft && PAUSES[cand[c]].len < 0.14);
-        const INF = 1e9, F = [], BS = [], BC = [];
-        for (let s = 0; s < S; s++) {
-          F.push(new Float64Array(NC).fill(INF)); BS.push(new Int16Array(NC).fill(-1)); BC.push(new Int16Array(NC).fill(-1));
-          const js = strong[s].j;
-          let skip0 = 0; for (let q = 0; q < s; q++) skip0 += skipPen(q);
-          for (let c = 0; c < NC; c++) {
-            if (!okc(s, c)) continue;
-            const Pc = PAUSES[cand[c]], un = -rew(s, c);
-            let best = skip0 + segCost(mP[c] - mStart, sylCum[js]) + un, bs = -1, bc = -1;
-            for (let ps = s - 1; ps >= Math.max(0, s - 4); ps--) {
-              let skip = 0; for (let q = ps + 1; q < s; q++) skip += skipPen(q);
-              const sylD = sylCum[js] - sylCum[strong[ps].j];
-              for (let pc = Math.max(0, c - 80); pc < c; pc++) {
-                const fv = F[ps][pc]; if (fv >= INF) continue;
-                if (Pc.s - PAUSES[cand[pc]].e < 0.10) continue;
-                const cost = fv + skip + segCost(mP[c] - mP[pc], sylD) + un;
-                if (cost < best) { best = cost; bs = ps; bc = pc; }
-              }
-            }
-            F[s][c] = best; BS[s][c] = bs; BC[s][c] = bc;
-          }
+      const mStart = massAtT(storyStart), mEnd = massAtT(lastVoiceT);
+      const totSyl = merged.reduce((s, b) => s + b.syl + b.pauseAfter * 1.4, 0);
+      let acc = 0;
+      merged.forEach((b, k) => {
+        const w = b.syl + b.pauseAfter * 1.4;
+        b.t0 = (k === 0) ? storyStart : timeAtMass(mStart + (mEnd - mStart) * (acc / totSyl));
+        if (k > 0) {
+          const P = PAUSES.find(p => p.len >= 0.14 && b.t0 >= p.s - 0.05 && b.t0 < p.e - 0.03);
+          if (P) b.t0 = P.e - 0.03;
+          b.t0 = Math.max(b.t0, merged[k - 1].t0 + 0.15);
         }
-        let skipAll = 0; for (let q = 0; q < S; q++) skipAll += skipPen(q);
-        let bestEnd = skipAll + segCost(mEndV - mStart, sylCum[n]), es = -1, ec = -1;
-        for (let s = 0; s < S; s++) {
-          let skipAft = 0; for (let q = s + 1; q < S; q++) skipAft += skipPen(q);
-          for (let c = 0; c < NC; c++) {
-            if (F[s][c] >= INF) continue;
-            const cost = F[s][c] + skipAft + segCost(mEndV - mP[c], sylCum[n] - sylCum[strong[s].j]);
-            if (cost < bestEnd) { bestEnd = cost; es = s; ec = c; }
-          }
-        }
-        const picked = [];
-        while (es >= 0) { picked.push([es, ec]); const ns = BS[es][ec], nc = BC[es][ec]; es = ns; ec = nc; }
-        picked.reverse().forEach(([s, c]) => {
-          const j = strong[s].j;
-          T[j] = PAUSES[cand[c]].e - 0.04; pauseOf[j] = cand[c]; isAnch[j] = true;
-        });
-      }
-      if (!isAnch[n]) { isAnch[n] = true; T[n] = voiceEnd; }
-      const anchors = []; for (let j = 0; j <= n; j++) if (isAnch[j]) anchors.push(j);
-
-      const bw = merged.map(x => x.text.split(/\s+/).filter(Boolean));
-      const gw = [0]; bw.forEach(a => gw.push(gw[gw.length - 1] + a.length));
-      const allW = [].concat(...bw);
-      const WT = new Array(allW.length).fill(0);
-      for (let ai = 0; ai < anchors.length - 1; ai++) {
-        const i1 = anchors[ai], i2 = anchors[ai + 1];
-        const w0 = gw[i1], w1 = gw[i2];
-        if (w1 <= w0) continue;
-        const seg = allW.slice(w0, w1);
-        const Ta = T[i1];
-        const Te = (i2 < n && pauseOf[i2] >= 0) ? PAUSES[pauseOf[i2]].s : voiceEnd;
-        let times = alignWordsToNuclei(seg, Ta, Te);
-        if (!times) times = fallbackWordTimes(seg, Ta, Te);
-        times.forEach((t, q) => { WT[w0 + q] = t; });
-      }
-      for (let k = 0; k < n; k++) {
-        T[k] = (gw[k] < WT.length) ? WT[gw[k]] : T[k];
-        if (k > 0) T[k] = Math.max(T[k], T[k - 1] + 0.12);
-        merged[k].preWordT = WT.slice(gw[k], gw[k + 1]);
-      }
-      merged.forEach((b, k) => { b.t0 = T[k]; b.t1 = k < n - 1 ? T[k + 1] : Math.max(T[k] + 0.6, Math.min(totalDuration, voiceEnd + 0.35)); });
+        acc += w;
+      });
+      merged.forEach((b, k) => {
+        b.t1 = k < n - 1 ? merged[k + 1].t0 : Math.max(b.t0 + 0.6, lastVoiceT + 0.35);
+      });
     } else {
-      const wts = merged.map(b => b.syl + b.pauseAfter * 2.4), tot = wts.reduce((x, y) => x + y, 0);
-      const avail = Math.max(8, totalDuration - storyStart - 1.6); let t = storyStart;
-      merged.forEach((b, k) => { b.t0 = t; t += avail * wts[k] / tot; b.t1 = t; });
+      const avail = Math.max(6, totalDuration - storyStart - 1.5);
+      const tot = merged.reduce((s, b) => s + b.syl, 0);
+      let t = storyStart;
+      merged.forEach(b => { b.t0 = t; t += avail * (b.syl / tot); b.t1 = t; });
     }
 
-    for (let si = 1; si < SHOTS.length; si++) {
-      const g = merged.filter(b => b.si === si);
-      g.forEach((b, i) => { b.i = i; b.n = g.length; b.frame = pickFrame(SHOTS[si], i); });
-    }
-    merged.forEach(computeWordTimes);
+    merged.forEach(b => {
+      const words = b.text.split(/\s+/).filter(Boolean);
+      b.words = words;
+      b.wordT = [];
+      b.wordVowel = [];
+      const dur = Math.max(0.2, b.t1 - b.t0);
+      const totS = words.reduce((s, w) => s + sylOf(w), 0);
+      let curS = 0;
+      words.forEach(w => {
+        const vm = w.toLowerCase().match(/[aiueo]/);
+        b.wordVowel.push(vm ? vm[0] : 'a');
+        b.wordT.push(b.t0 + dur * (curS / totS));
+        curS += sylOf(w);
+      });
+    });
 
     for (let si = 1; si < SHOTS.length; si++) {
-      const s = SHOTS[si]; s.words = [];
-      const shotBeats = merged.filter(b => b.si === si);
-      s.tStart = shotBeats.length ? shotBeats[0].t0 : 0;
-      s.tEnd = shotBeats.length ? shotBeats[shotBeats.length - 1].t1 : 0;
-      shotBeats.forEach(b => b.words.forEach((w, k) => s.words.push({ w, t: b.wordT[k], v: b.wordVowel[k] })));
+      const sb = merged.filter(b => b.si === si);
+      SHOTS[si].tStart = sb.length ? sb[0].t0 : 0;
+      SHOTS[si].tEnd = sb.length ? sb[sb.length - 1].t1 : 0;
+      SHOTS[si].words = [];
+      sb.forEach(b => b.words.forEach((w, idx) => SHOTS[si].words.push({ w, t: b.wordT[idx], v: b.wordVowel[idx] })));
     }
   }
 
-  const lastStoryEnd = merged.length ? merged[merged.length - 1].t1 : introEnd;
-  const tamatEnd = Math.max(lastStoryEnd + 1.6, totalDuration);
+  const lastEnd = merged.length ? merged[merged.length - 1].t1 : introEnd;
+  const tamatEnd = Math.max(lastEnd + 1.6, totalDuration);
   totalDuration = tamatEnd;
+
   const tamatSi = SHOTS.length;
-  SHOTS.push({
-    isIntro: false, isOutroTamat: true, speaker: 'andi', bgTheme: 'tamat_outro', bgLabel: '',
-    andiHeldItem: '', npcHeldItem: '', showVisualCard: false, abstractIcon: '', abstractLabel: '',
-    transition: 'flash_white', comedyCue: 'cekrek', npcCount: 0, npcDefs: [], activeNpcIdx: 0, focusNpcIdx: -1,
-    andi: { expr: 'faint_dizzy', hands: ['both_up'], turn: 0, lean: 0, dir: 1, visible: false },
-    npcStyle: { expr: 'deadpan', hands: ['idle_relaxed'] },
-    vo: 'TAMAT', tStart: lastStoryEnd, tEnd: tamatEnd
-  });
-  const outro = { si: tamatSi, i: 0, n: 1, text: 'TAMAT', frame: 'wide', t0: lastStoryEnd, t1: tamatEnd };
+  SHOTS.push({ isOutroTamat: true, tStart: lastEnd, tEnd: tamatEnd });
+  const outro = { si: tamatSi, text: 'TAMAT', t0: lastEnd, t1: tamatEnd };
 
   TL = [intro, ...merged, outro];
 
   const sfxList = [];
   for (let si = 1; si < SHOTS.length; si++) {
     const sh = SHOTS[si];
-    if (!sh || sh.tStart === undefined) continue;
-    if (sh.isOutroTamat) {
-      sfxList.push({ t: sh.tStart, type: 'cekrek' });
-      continue;
-    }
-    if (sh.transition === 'whoosh_left') sfxList.push({ t: sh.tStart, type: 'whoosh' });
-    if (sh.comedyCue && sh.comedyCue !== 'none') {
-      sfxList.push({ t: sh.tStart + 0.08, type: sh.comedyCue });
-    } else {
-      sfxList.push({ t: sh.tStart, type: 'pop' });
-    }
+    if (sh.isOutroTamat) sfxList.push({ t: sh.tStart, type: 'cekrek' });
+    else if (sh.transition === 'whoosh_left') sfxList.push({ t: sh.tStart, type: 'whoosh' });
+    else sfxList.push({ t: sh.tStart, type: 'pop' });
   }
-
-  window.__V43_TOTAL_DURATION__ = totalDuration;
-  window.__V43_SFX_EVENTS__ = sfxList;
-
-  const qcEl = document.getElementById('qcReport');
-  if (qcEl) {
-    qcEl.innerHTML = `✅ <b>VO-Director V44 Aktif (${SHOTS.length - 2} Frasa VO):</b> Benda fisik dipegang tangan, kotak visual kecil hanya untuk konsep abstrak.`;
-  }
+  window.__V45_TOTAL_DURATION__ = totalDuration;
+  window.__V45_SFX_EVENTS__ = sfxList;
 }
 
-document.getElementById('audioUpload').addEventListener('change', async e => {
-  const f = e.target.files && e.target.files[0]; if (!f) return;
-  uploadedAudioUrl = URL.createObjectURL(f);
-  if (uploadedAudioEl) { try { uploadedAudioEl.pause(); } catch (_) {} }
-  uploadedAudioEl = null; uploadedSourceNode = null; ENV = null; ENVR = null; BRIGHT = null; VOICED = null; CUMM = null; PAUSES = [];
-  const nm = document.getElementById('audioFileName'); nm.textContent = '⏳ memetakan jeda napas & intonasi VO...';
-  try { await analyzeAudio(f); nm.textContent = `✅ ${f.name} (${totalDuration.toFixed(1)} dtk)`; buildTimeline(); }
-  catch (err) { nm.textContent = '⚠️ gagal analisa audio'; }
-});
-
-function getVoiceDynamics() {
-  let a = 0, br = .5;
-  if (ENV) {
-    const idx = Math.min(ENV.length - 1, Math.floor(elapsed * 50));
-    a = Math.min(1, (ENV[idx] || 0) * 2.6);
-    br = BRIGHT ? BRIGHT[idx] : .5;
-  } else if (isRunning || IS_HEADLESS) {
-    const phrase = Math.sin(elapsed * 2.3);
-    const syl = Math.sin(elapsed * 12) * Math.sin(elapsed * 4.5);
-    a = (phrase > -0.2 && syl > 0.1) ? Math.min(1, syl * 1.1) : 0;
-    br = .5 + .3 * Math.sin(elapsed * 5);
-  }
-  const delta = Math.max(0, a - ampS);
-  punchS = Math.max(punchS * .82, delta * 2.8);
-  ampS += (a - ampS) * .55;
-  brightS += (br - brightS) * .35;
-  return { amp: ampS, bright: brightS, punch: Math.min(1, punchS) };
-}
-
-/* ===== 3. SPRING CAMERA & TRANSISI ADEGAN ===== */
-class SnappySpring {
-  constructor(v = 0, k = 420, d = 28) { this.val = v; this.target = v; this.vel = 0; this.k = k; this.d = d; }
-  update(dt) { this.vel = (this.vel + (this.target - this.val) * this.k * dt) * Math.exp(-this.d * dt); this.val += this.vel * dt; return this.val; }
-  snap(v) { this.val = v; this.vel = 0; }
-}
-const camX = new SnappySpring(0, 140, 22), camY = new SnappySpring(0, 140, 22), camZoom = new SnappySpring(1, 140, 22), camTilt = new SnappySpring(0, 160, 22);
-const andiSquash = new SnappySpring(1, 500, 26), npcSquash = new SnappySpring(1, 500, 26);
-const turnA = new SnappySpring(0, 320, 26), leanA = new SnappySpring(0, 300, 25), headTiltA = new SnappySpring(0, 360, 26), poseSnapA = new SnappySpring(0, 420, 24);
-let flashA = 0, shakeMag = 0, slideOffsetX = 0;
-
-const NPC_PRESENCE = [{ alpha: 0, x: 850 }, { alpha: 0, x: 520 }, { alpha: 0, x: 700 }, { alpha: 0, x: 880 }];
-const ANDI_X_SPRING = new SnappySpring(640, 140, 22);
-
-function getCharacterPositions(s) {
-  const npcCount = s.isIntro ? 0 : (s.npcCount || 0);
-  const andiX = s.isIntro ? W / 2 : (npcCount === 0 ? W / 2 : (npcCount === 1 ? 430 : 255));
-  const npcXs = [];
-  if (npcCount > 0) {
-    const startX = npcCount === 1 ? 850 : 535;
-    const spacing = npcCount === 1 ? 0 : Math.min(185, 520 / Math.max(1, npcCount - 1));
-    for (let k = 0; k < npcCount; k++) npcXs.push(startX + k * spacing);
-  }
-  return { andiX, npcXs };
-}
-
-function setFrame(b) {
-  const s = SHOTS[b.si] || SHOTS[0];
-  if (!s || s.isIntro || s.isOutroTamat) {
-    camX.snap(0); camX.target = 0; camY.snap(0); camY.target = 0;
-    camZoom.snap(1); camZoom.target = 1; camTilt.snap(0); camTilt.target = 0;
-    return;
-  }
-  const { andiX, npcXs } = getCharacterPositions(s);
-  let z = ZOOM_WIDE, px = W / 2, py = 415, tilt = 0;
-  if (s.focusNpcIdx >= 0 && npcXs.length > 0) {
-    const targetNpcX = npcXs[Math.min(npcXs.length - 1, s.focusNpcIdx)];
-    z = ZOOM_FOCUS_GROUP; px = W / 2 + (targetNpcX - W / 2) * 0.24; py = 408; tilt = 0.0025;
-  } else if (b.frame === 'closeup_andi' && s.npcCount === 0) {
-    z = ZOOM_CLOSEUP; px = andiX; py = 382; tilt = -0.004;
-  } else if (b.frame === 'medium' && s.npcCount <= 1) {
-    z = 1.12; px = andiX; py = 400; tilt = -0.002;
-  } else {
-    z = ZOOM_WIDE; px = W / 2; py = 415;
-  }
-  const halfW = (W / 2) / z;
-  const leftMost = andiX - 85;
-  const rightMost = (npcXs.length ? npcXs[npcXs.length - 1] : andiX) + 85;
-  const minCenter = rightMost - halfW, maxCenter = leftMost + halfW;
-  if (minCenter <= maxCenter) px = Math.max(minCenter, Math.min(maxCenter, px));
-  else px = (leftMost + rightMost) / 2;
-  camX.target = (W / 2 - px) * z; camY.target = Math.max(-70, Math.min(70, (H / 2 - py) * z)); camZoom.target = z; camTilt.target = tilt;
-}
-
-/* ===== 4. AUDIO PREVIEW BROWSER ===== */
-let audioCtx = null, exportAudioDest = null, analyserNode = null, freqData = null, bgmMasterGain = null;
-let uploadedAudioUrl = null, uploadedAudioEl = null, uploadedSourceNode = null, bgmTimer = null, mediaRecorder = null, recordedChunks = [];
-
-function initAudio() {
-  try {
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        audioCtx = new AC(); exportAudioDest = audioCtx.createMediaStreamDestination();
-        analyserNode = audioCtx.createAnalyser(); analyserNode.fftSize = 64; analyserNode.smoothingTimeConstant = .65;
-        freqData = new Uint8Array(analyserNode.frequencyBinCount);
-        bgmMasterGain = audioCtx.createGain();
-        bgmMasterGain.gain.setValueAtTime(0.85, audioCtx.currentTime);
-        bgmMasterGain.connect(audioCtx.destination);
-        if (exportAudioDest) bgmMasterGain.connect(exportAudioDest);
-      }
-    }
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  } catch (_) {}
-}
-function updateAudioDucking(voiceAmp) {
-  if (!audioCtx || !bgmMasterGain) return;
-  bgmMasterGain.gain.setTargetAtTime(voiceAmp > 0.12 ? 0.24 : 0.85, audioCtx.currentTime, 0.08);
-}
-function tone(type, f0, f1, vol, dur, at = 0) {
-  if (!audioCtx) return;
-  try {
-    const n = audioCtx.currentTime + at, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.type = type; o.frequency.setValueAtTime(f0, n);
-    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, n + dur * .9);
-    g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + dur);
-    o.connect(g); g.connect(audioCtx.destination); if (exportAudioDest) g.connect(exportAudioDest);
-    o.start(n); o.stop(n + dur + .02);
-  } catch (_) {}
-}
-function startLofiBgm() {
-  stopLofiBgm(); if (!audioCtx || !bgmMasterGain) return;
-  let step = 0;
-  const play = () => {
-    if (!isRunning || !audioCtx || !bgmMasterGain) return;
-    try {
-      const now = audioCtx.currentTime, f = (step++ % 2 === 0) ? 130.81 : 110.00;
-      const bo = audioCtx.createOscillator(), bg = audioCtx.createGain();
-      bo.type = 'sine'; bo.frequency.setValueAtTime(f, now);
-      bg.gain.setValueAtTime(.001, now); bg.gain.linearRampToValueAtTime(.022, now + .12); bg.gain.exponentialRampToValueAtTime(.001, now + 1.8);
-      bo.connect(bg); bg.connect(bgmMasterGain); bo.start(now); bo.stop(now + 1.85);
-    } catch (_) {}
-  };
-  play(); bgmTimer = setInterval(play, 1950);
-}
-function stopLofiBgm() { if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; } }
-function playCuePreview(c) {
-  if (c === 'intro') [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone('triangle', f, f * 1.01, .08, .22, i * .12));
-  else if (c === 'cekrek') { tone('triangle', 1400, 520, 0.12, 0.06, 0); tone('triangle', 1800, 760, 0.10, 0.07, 0.065); }
-  else if (c === 'shock_boom') tone('sine', 135, 32, .24, .45);
-  else if (c === 'angry_slap') tone('sawtooth', 220, 55, .18, .15);
-  else if (c === 'win_ding' || c === 'wa_ping') { tone('triangle', 987.77, 987.77, .08, .1); tone('triangle', 1318.5, 1318.5, .08, .2, .08); }
-  else if (c === 'funny_laugh') tone('triangle', 523.25, 659.25, .09, .18);
-  else tone('sine', 420, 660, .018, .05);
-}
-
-/* ===== 5. BACKGROUND DINAMIS SESUAI LOKASI VO ===== */
+/* ===== 3. PROCEDURAL ENVIRONMENT PAINTER (100% SESUAI VO) ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 4) => {
   bCtx.fillStyle = f; bCtx.strokeStyle = s; bCtx.lineWidth = lw;
   bCtx.beginPath(); bCtx.roundRect(x, y, w, h, r); bCtx.fill(); if (s) bCtx.stroke();
 };
-const PL = (c, a) => { c.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) c.lineTo(a[i], a[i + 1]); c.closePath(); };
 
-function drawZigZagIntro(t) {
-  bCtx.fillStyle = '#ffffff'; bCtx.fillRect(0, 0, W, H);
-  bCtx.save(); bCtx.strokeStyle = DIRECTOR_PALETTE.accent || '#facc15'; bCtx.lineWidth = 18; bCtx.lineCap = 'round'; bCtx.lineJoin = 'round';
-  const stepX = 115, ampY = 135; bCtx.beginPath(); let dir = -1;
-  for (let x = 95; x <= W - 95; x += stepX) {
-    const y = H * 0.56 + dir * ampY + Math.sin(t * 3.2 + x * 0.02) * 10;
-    if (x === 95) bCtx.moveTo(x, y); else bCtx.lineTo(x, y);
-    dir *= -1;
-  }
-  bCtx.stroke(); bCtx.restore();
-  const k = Math.min(1, t / 0.35), bounceY = k < 1 ? (1 - Math.pow(1 - k, 3)) * 104 - Math.sin(k * Math.PI) * 14 : 104;
-  bCtx.save(); bCtx.translate(W / 2, bounceY);
-  bCtx.font = '900 50px "Comic Sans MS","Segoe UI",sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-  const titleStr = `“${VIDEO_TITLE}”`;
-  const mw = W - 120, tw = bCtx.measureText(titleStr).width;
-  if (tw > mw) bCtx.scale(mw / tw, mw / tw);
-  bCtx.lineWidth = 12; bCtx.strokeStyle = '#ffffff'; bCtx.strokeText(titleStr, 0, 0);
-  bCtx.fillStyle = '#111827'; bCtx.fillText(titleStr, 0, 0);
-  bCtx.restore();
-}
-
-function drawTamatCekrekOutro(dtSinceStart) {
-  const g = bCtx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 760);
-  g.addColorStop(0, '#1e293b'); g.addColorStop(1, '#060913');
-  bCtx.fillStyle = g; bCtx.fillRect(0, 0, W, H);
-  const snapP = Math.min(1, dtSinceStart / 0.28), scalePop = snapP < 1 ? 1.18 - 0.18 * Math.pow(snapP, 0.5) : 1.0;
-  bCtx.save(); bCtx.translate(W / 2, H / 2); bCtx.scale(scalePop, scalePop); bCtx.rotate(-0.025);
-  BOX(-360, -210, 720, 420, 18, '#f8fafc', '#111827', 6);
-  BOX(-332, -182, 664, 315, 10, '#0f172a', '#334155', 3);
-  bCtx.strokeStyle = DIRECTOR_PALETTE.accent || '#facc15'; bCtx.lineWidth = 4; const bLen = 34;
-  [[-310, -160, 1, 1], [310, -160, -1, 1], [-310, 112, 1, -1], [310, 112, -1, -1]].forEach(([bx, by, sx, sy]) => {
-    bCtx.beginPath(); bCtx.moveTo(bx + sx * bLen, by); bCtx.lineTo(bx, by); bCtx.lineTo(bx, by + sy * bLen); bCtx.stroke();
-  });
-  bCtx.fillStyle = '#ef4444'; bCtx.beginPath(); bCtx.arc(-275, -132, 8, 0, 7); bCtx.fill();
-  bCtx.fillStyle = '#f8fafc'; bCtx.font = '900 16px monospace'; bCtx.textAlign = 'left'; bCtx.fillText('CEKREK! 📸', -256, -126);
-  bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-  bCtx.font = '900 108px "Comic Sans MS","Segoe UI",sans-serif';
-  bCtx.lineWidth = 14; bCtx.strokeStyle = '#111827'; bCtx.strokeText('TAMAT', 0, -26);
-  bCtx.fillStyle = DIRECTOR_PALETTE.accent || '#facc15'; bCtx.fillText('TAMAT', 0, -26);
-  bCtx.fillStyle = '#1e293b'; bCtx.font = '900 22px "Segoe UI",sans-serif';
-  bCtx.fillText(`“${OUTRO_PUNCHLINE}”`, 0, 172);
-  bCtx.restore();
-  if (dtSinceStart < 0.38) { bCtx.fillStyle = `rgba(255,255,255,${Math.max(0, 1 - (dtSinceStart / 0.38)) * 0.92})`; bCtx.fillRect(0, 0, W, H); }
-}
-
-function drawFloatingDust(t, color = 'rgba(255,255,255,0.16)') {
-  bCtx.save(); bCtx.fillStyle = color;
-  for (let i = 0; i < 14; i++) {
-    const x = ((i * 193 + Math.sin(t * 0.7 + i) * 45 + t * 18) % (W + 200)) - 100;
-    const y = ((i * 131 + Math.cos(t * 0.6 + i) * 35 - t * 14) % 540 + 540) % 540;
-    bCtx.beginPath(); bCtx.arc(x, y, 2.2 + (i % 3) * 1.5, 0, 7); bCtx.fill();
-  }
-  bCtx.restore();
-}
-
-const THEME_PALETTES = {
-  kitchen_home:    ['#334155', '#1e293b'],
-  living_room:     ['#3b2f2f', '#1c1917'],
-  bathroom_sink:   ['#0e7490', '#164e63'],
-  studio_warm:     ['#24324d', '#111827'],
-  office_work:     ['#1e293b', '#0f172a'],
-  classroom_stage: ['#d6d1c4', '#b3ada0'],
-  cafe_hangout:    ['#3d2b1f', '#1c130d'],
-  night_street:    ['#090d16', '#1e1b4b'],
-  haunted_hall:    ['#281454', '#0c0f1d'],
-  supermarket:     ['#065f46', '#022c22'],
-  hospital_room:   ['#cbd5e1', '#64748b'],
-  bedroom_messy:   ['#312e81', '#0f172a'],
-  rain_campus:     ['#1e3a5f', '#0f172a'],
-  chat_room:       ['#134e4a', '#09191f'],
-  city_horizon:    ['#1d4ed8', '#0f172a']
-};
-
-function drawVoDirectedBackground(shot, t, par = 0) {
-  const bg = shot.bgTheme || 'studio_warm';
-  if (bg === 'intro_zigzag') { drawZigZagIntro(t); return; }
-
-  const PAL = THEME_PALETTES[bg] || [DIRECTOR_PALETTE.bgTop || '#24324d', DIRECTOR_PALETTE.bgBottom || '#111827'];
-  const g = bCtx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, PAL[0]); g.addColorStop(1, PAL[1]);
-  bCtx.fillStyle = g; bCtx.fillRect(-600, -300, W + 1200, H + 600);
-
-  const lightG = bCtx.createRadialGradient(W / 2 + par * 0.4, 120, 40, W / 2 + par * 0.4, 240, 620);
-  lightG.addColorStop(0, 'rgba(255,255,255,0.09)'); lightG.addColorStop(1, 'rgba(0,0,0,0)');
-  bCtx.fillStyle = lightG; bCtx.fillRect(-600, -300, W + 1200, H + 600);
-
-  bCtx.save(); bCtx.translate(par, 0);
-  if (bg === 'kitchen_home') {
-    BOX(120, 120, 170, 320, 14, '#e2e8f0', '#475569', 5);
-    bCtx.strokeStyle = '#64748b'; bCtx.lineWidth = 4;
-    bCtx.beginPath(); bCtx.moveTo(120, 240); bCtx.lineTo(290, 240); bCtx.stroke();
-    bCtx.fillStyle = '#38bdf8'; bCtx.font = '800 13px sans-serif'; bCtx.textAlign = 'center';
-    bCtx.fillText('KULKAS', 205, 185);
-    drawFloatingDust(t);
-  } else if (bg === 'bathroom_sink') {
-    BOX(150, 340, 210, 220, 10, '#f8fafc', '#64748b', 4);
-    bCtx.strokeStyle = '#94a3b8'; bCtx.lineWidth = 8;
-    bCtx.beginPath(); bCtx.moveTo(255, 340); bCtx.lineTo(255, 290); bCtx.quadraticCurveTo(255, 270, 285, 295); bCtx.stroke();
-    bCtx.fillStyle = '#38bdf8';
-    for (let w = 0; w < 5; w++) {
-      bCtx.beginPath(); bCtx.arc(285, 305 + ((t * 140 + w * 22) % 85), 4.5, 0, 7); bCtx.fill();
-    }
-  } else if (bg === 'haunted_hall') {
-    for (let i = 0; i < 4; i++) {
-      bCtx.fillStyle = 'rgba(167,139,250,0.12)';
-      bCtx.beginPath(); bCtx.arc(260 + i * 240 + Math.sin(t * 1.5 + i) * 24, 230, 75, 0, 7); bCtx.fill();
-    }
-    drawFloatingDust(t, 'rgba(196,181,253,0.22)');
-  } else if (bg === 'rain_campus') {
-    bCtx.strokeStyle = 'rgba(147,197,253,0.45)'; bCtx.lineWidth = 2;
-    for (let i = 0; i < 28; i++) {
-      const rx = ((i * 53 + t * 180) % W), ry = ((i * 47 + t * 360) % 540);
-      bCtx.beginPath(); bCtx.moveTo(rx, ry); bCtx.lineTo(rx - 8, ry + 20); bCtx.stroke();
-    }
-  } else if (bg === 'classroom_stage' || bg === 'hospital_room') {
-    BOX(240, 88, 800, 235, 12, '#f8fafc', '#475569', 5);
-    bCtx.fillStyle = '#1e293b'; bCtx.font = '900 22px sans-serif'; bCtx.textAlign = 'center';
-    bCtx.fillText(shot.bgLabel || 'RUANG', 640, 145);
-  } else {
-    BOX(110, 85, 220, 190, 12, 'rgba(12,25,46,0.85)', '#475569', 4);
-    bCtx.fillStyle = '#475569'; bCtx.fillRect(218, 85, 4, 190); bCtx.fillRect(110, 178, 220, 4);
-    drawFloatingDust(t);
-  }
-
-  if (shot.bgLabel && bg !== 'classroom_stage' && bg !== 'hospital_room') {
-    BOX(W / 2 - 135, 26, 270, 32, 16, 'rgba(9,13,22,0.75)', DIRECTOR_PALETTE.accent || '#facc15', 2);
-    bCtx.fillStyle = DIRECTOR_PALETTE.accent || '#facc15';
-    bCtx.font = '900 13px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-    bCtx.fillText(`📍 ${shot.bgLabel}`, W / 2, 42);
-  }
-  bCtx.restore();
-
-  const lightFloor = (bg === 'classroom_stage' || bg === 'hospital_room');
-  bCtx.fillStyle = lightFloor ? '#968f82' : '#0f1420';
-  bCtx.fillRect(-600, 560, W + 1200, 400);
-  const floorShadow = bCtx.createLinearGradient(0, 560, 0, 610);
-  floorShadow.addColorStop(0, 'rgba(0,0,0,0.42)'); floorShadow.addColorStop(1, 'rgba(0,0,0,0)');
-  bCtx.fillStyle = floorShadow; bCtx.fillRect(-600, 560, W + 1200, 50);
-  bCtx.strokeStyle = 'rgba(0,0,0,.3)'; bCtx.lineWidth = 3;
-  bCtx.beginPath(); bCtx.moveTo(-600, 560); bCtx.lineTo(W + 600, 560); bCtx.stroke();
-}
-
-/* ===== VISUAL KECIL KHUSUS KONSEP ABSTRAK / TIDAK BISA DIPEGANG TANGAN ===== */
-function drawAbstractConceptCard(shot, t, dtInShot) {
-  if (!shot || shot.isIntro || shot.isOutroTamat) return;
-  // Hanya tampil jika showVisualCard true DAN tidak ada benda yang dipegang di tangan!
-  if (!shot.showVisualCard || shot.andiHeldItem || shot.npcHeldItem) return;
-  if (!shot.abstractIcon && !shot.abstractLabel) return;
-
-  const pop = easeOutBack(Math.min(1, dtInShot / 0.30));
-  const bob = Math.sin(t * 3.4) * 5;
-  const cardX = shot.npcCount > 0 ? 640 : 945;
-  const cardY = shot.npcCount > 0 ? 155 : 215;
+function drawEnvironmentFromVO(env, t, par = 0) {
+  const topC = env.skyTop || '#1e293b';
+  const botC = env.skyBottom || '#090d16';
+  const g = bCtx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, topC);
+  g.addColorStop(1, botC);
+  bCtx.fillStyle = g;
+  bCtx.fillRect(-500, -200, W + 1000, H + 400);
 
   bCtx.save();
-  bCtx.translate(cardX, cardY + bob);
-  bCtx.scale(pop, pop);
+  bCtx.translate(par, 0);
 
-  const w = 230, h = shot.abstractLabel ? 116 : 88;
-  BOX(-w / 2, -h / 2, w, h, 20, 'rgba(15,23,42,0.90)', DIRECTOR_PALETTE.npcAccent || '#38bdf8', 3);
+  const props = Array.isArray(env.props) ? env.props : [];
+  const weather = env.weather || 'none';
 
-  if (shot.abstractIcon) {
-    bCtx.font = '44px sans-serif';
-    bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-    bCtx.fillText(shot.abstractIcon, 0, shot.abstractLabel ? -14 : 2);
-  }
-  if (shot.abstractLabel) {
-    bCtx.fillStyle = '#e0f2fe';
-    bCtx.font = '900 13px "Segoe UI",sans-serif';
-    bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-    bCtx.fillText(shot.abstractLabel.slice(0, 24), 0, 34);
-  }
-  bCtx.restore();
-}
-
-/* ===== EFEK REAKSI KOMEDI OTOMATIS DARI NASKAH VO ===== */
-function drawComedyCueOverlay(shot, t, dtInShot) {
-  const cue = shot.comedyCue || 'none';
-  if (cue === 'none' || dtInShot > 2.0) return;
-
-  const pop = easeOutBack(Math.min(1, dtInShot / 0.25));
-  const fade = dtInShot > 1.5 ? Math.max(0, (2.0 - dtInShot) / 0.5) : 1;
-
-  bCtx.save();
-  bCtx.globalAlpha = fade;
-  bCtx.translate(215, 165 + Math.sin(t * 7) * 4);
-  bCtx.scale(pop, pop);
-  bCtx.rotate(-0.08);
-
-  let badgeTxt = '', badgeBg = '#facc15', badgeCol = '#090d16';
-  if (cue === 'funny_laugh') { badgeTxt = '😂 WKWKWK!'; badgeBg = '#facc15'; }
-  else if (cue === 'shock_boom') { badgeTxt = '😱 PLOT TWIST!'; badgeBg = '#ef4444'; badgeCol = '#ffffff'; }
-  else if (cue === 'angry_slap') { badgeTxt = '💢 EMOSI!'; badgeBg = '#dc2626'; badgeCol = '#ffffff'; }
-  else if (cue === 'sad_violin') { badgeTxt = '😭 NASIB...'; badgeBg = '#3b82f6'; badgeCol = '#ffffff'; }
-  else if (cue === 'win_ding') { badgeTxt = '✨ MANTAP!'; badgeBg = '#10b981'; badgeCol = '#090d16'; }
-  else if (cue === 'wa_ping') { badgeTxt = '💬 TING! CHAT'; badgeBg = '#25D366'; badgeCol = '#090d16'; }
-
-  if (badgeTxt) {
-    BOX(-105, -22, 210, 44, 14, badgeBg, '#ffffff', 3);
-    bCtx.fillStyle = badgeCol;
-    bCtx.font = '900 17px "Comic Sans MS","Segoe UI",sans-serif';
-    bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-    bCtx.fillText(badgeTxt, 0, 1);
-  }
-  bCtx.restore();
-}
-
-/* ===== 6. KARAKTER 2D, EKSPRESI & BENDA DIPEGANG DI TANGAN ===== */
-const K = '#11131e';
-const HAIR = {
-  fluffy_spiky: c => { c.beginPath(); c.moveTo(-72, -14); c.quadraticCurveTo(-92, -38, -78, -58); c.quadraticCurveTo(-92, -88, -60, -92); c.quadraticCurveTo(-52, -124, -20, -106); c.quadraticCurveTo(2, -130, 26, -104); c.quadraticCurveTo(60, -122, 66, -88); c.quadraticCurveTo(94, -78, 80, -48); c.quadraticCurveTo(92, -24, 72, -12); c.lineTo(58, -34); c.quadraticCurveTo(44, -16, 32, -30); c.quadraticCurveTo(16, -10, 2, -28); c.quadraticCurveTo(-14, -10, -28, -30); c.quadraticCurveTo(-44, -16, -58, -32); c.closePath(); },
-  side_part_soft: c => { c.beginPath(); c.moveTo(-70, -14); c.quadraticCurveTo(-82, -98, 6, -100); c.quadraticCurveTo(84, -96, 70, -14); c.quadraticCurveTo(46, -38, 12, -26); c.quadraticCurveTo(-18, -20, -42, -36); c.quadraticCurveTo(-58, -24, -70, -14); c.closePath(); },
-  bowl_cut: c => { c.beginPath(); c.moveTo(-70, -16); c.quadraticCurveTo(-76, -98, 0, -98); c.quadraticCurveTo(76, -98, 70, -16); c.lineTo(-70, -16); c.closePath(); },
-  messy_curl: c => { c.beginPath(); c.arc(-45, -62, 32, 0, 7); c.arc(-15, -78, 36, 0, 7); c.arc(22, -76, 35, 0, 7); c.arc(50, -56, 30, 0, 7); c.closePath(); },
-  ponytail_top: c => { c.beginPath(); c.moveTo(-68, -14); c.quadraticCurveTo(-78, -94, 0, -96); c.quadraticCurveTo(78, -94, 68, -14); c.quadraticCurveTo(30, -34, -68, -14); c.moveTo(12, -94); c.quadraticCurveTo(56, -132, 74, -92); c.quadraticCurveTo(50, -76, 12, -94); c.closePath(); },
-  spiky_short: c => { c.beginPath(); c.moveTo(-68, -14); c.lineTo(-74, -68); c.lineTo(-42, -96); c.lineTo(-18, -76); c.lineTo(0, -108); c.lineTo(22, -76); c.lineTo(48, -96); c.lineTo(74, -64); c.lineTo(68, -14); c.quadraticCurveTo(0, -36, -68, -14); c.closePath(); }
-};
-const CHAR_ANDI = { skin: '#f7d4b2', skinShade: '#e2b48b', hair: 'fluffy_spiky', hairC: '#1b1c26', top: 'hoodie', topC: '#f5b82e', topD: '#c98f18', pants: '#1c2038', stripe: true, shoe: '#c93a3a', emblem: true, acc: [] };
-const EX = {
-  smug_talk: { e: 'oval', b: 'smug', m: 'smirk' }, hype_eyes: { e: 'oval', b: 'up', m: 'smile' }, happy_wave: { e: 'oval', b: 'up', m: 'smile' },
-  side_eye: { e: 'half', b: 'flat', m: 'flat' }, awkward_grin: { e: 'oval', b: 'worry', m: 'smile', sw: 1 },
-  deadpan: { e: 'half', b: 'flat', m: 'flat' }, shock_deadpan: { e: 'shock_glasses', b: 'flat', m: 'flat' }, exhausted_panda: { e: 'half', b: 'worry', m: 'wavy', panda: 1, sw: 1 },
-  angry_shout: { e: 'angry_glare', b: 'angry', m: 'grit_teeth', angryMode: 1 }, sweat_nervous: { e: 'oval', b: 'worry', m: 'wavy', sw: 1 },
-  ghost_smug: { e: 'happy', b: 'smug', m: 'smirk' }, panic_wide: { e: 'shock_glasses', b: 'worry', m: 'wavy', sw: 1 },
-  faint_dizzy: { e: 'dizzy_spiral', b: 'worry', m: 'wavy', dizzy: 1, sw: 1 }
-};
-
-const ARM_STATE = {};
-function getSmoothArmCoords(id, targetL, targetR, dt) {
-  if (!ARM_STATE[id]) ARM_STATE[id] = { lx: targetL.x, ly: targetL.y, lvx: 0, lvy: 0, rx: targetR.x, ry: targetR.y, rvx: 0, rvy: 0 };
-  const st = ARM_STATE[id], stepDt = Math.min(0.033, Math.max(0.008, dt)), k = 95, d = 15.5;
-  st.lvx = (st.lvx + (targetL.x - st.lx) * k * stepDt) * Math.exp(-d * stepDt); st.lvy = (st.lvy + (targetL.y - st.ly) * k * stepDt) * Math.exp(-d * stepDt);
-  st.lx += st.lvx * stepDt; st.ly += st.lvy * stepDt;
-  st.rvx = (st.rvx + (targetR.x - st.rx) * k * stepDt) * Math.exp(-d * stepDt); st.rvy = (st.rvy + (targetR.y - st.ry) * k * stepDt) * Math.exp(-d * stepDt);
-  st.rx += st.rvx * stepDt; st.ry += st.rvy * stepDt;
-  return st;
-}
-function drawNaturalArm(x0, y0, x1, y1, velX, velY, outSign, shirtC, skinC, isPocket = false) {
-  bCtx.save(); bCtx.lineCap = 'round'; bCtx.lineJoin = 'round';
-  const lagX = Math.max(-9, Math.min(9, -velX * 0.025)), lagY = Math.max(-9, Math.min(9, -velY * 0.025));
-  const midX = (x0 + x1) * 0.5 + outSign * 15 + lagX, midY = (y0 + y1) * 0.5 + 7 + lagY;
-  bCtx.strokeStyle = K; bCtx.lineWidth = 21; bCtx.beginPath(); bCtx.moveTo(x0, y0); bCtx.quadraticCurveTo(midX, midY, x1, y1); bCtx.stroke();
-  bCtx.strokeStyle = shirtC; bCtx.lineWidth = 14; bCtx.beginPath(); bCtx.moveTo(x0, y0); bCtx.quadraticCurveTo(midX, midY, x1, y1); bCtx.stroke();
-  bCtx.fillStyle = shirtC; bCtx.beginPath(); bCtx.arc(x0, y0, 8.5, 0, 7); bCtx.fill();
-  if (isPocket) { bCtx.strokeStyle = K; bCtx.lineWidth = 3.5; bCtx.beginPath(); bCtx.moveTo(x1 - 5, y1 - 5); bCtx.lineTo(x1 + 5, y1 + 5); bCtx.stroke(); }
-  else { bCtx.fillStyle = skinC; bCtx.strokeStyle = K; bCtx.lineWidth = 3.8; bCtx.beginPath(); bCtx.arc(x1, y1, 9.5, 0, 7); bCtx.fill(); bCtx.stroke(); }
-  bCtx.restore();
-}
-
-/* ===== GAMBAR BENDA FISIK LANGSUNG MENEMPEL DI TANGAN KARAKTER ===== */
-function drawItemInHand(handX, handY, dir, heldStr, t) {
-  if (!heldStr) return;
-  const parts = heldStr.split('|');
-  const icon = (parts[0] || '').trim();
-  const label = (parts[1] || '').trim();
-  if (!icon) return;
-
-  bCtx.save();
-  const bob = Math.sin(t * 6) * 2.5;
-  bCtx.translate(handX + dir * 18, handY - 14 + bob);
-
-  // Efek aura/lingkaran lembut di belakang benda biar kontras & jelas terbaca
-  bCtx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  bCtx.beginPath();
-  bCtx.arc(0, 0, 28, 0, Math.PI * 2);
-  bCtx.fill();
-
-  bCtx.font = '44px sans-serif';
-  bCtx.textAlign = 'center';
-  bCtx.textBaseline = 'middle';
-  bCtx.fillText(icon, 0, 0);
-
-  if (label) {
-    const tw = Math.max(66, label.length * 8.5 + 16);
-    BOX(-tw / 2, -46, tw, 22, 11, 'rgba(9,13,22,0.88)', '#facc15', 2);
-    bCtx.fillStyle = '#facc15';
-    bCtx.font = '900 11px "Segoe UI",sans-serif';
-    bCtx.fillText(label.slice(0, 16), 0, -35);
-  }
-  bCtx.restore();
-}
-
-function drawDizzyHalo(t) {
-  bCtx.save(); bCtx.translate(0, -108); bCtx.strokeStyle = 'rgba(250,204,21,0.75)'; bCtx.lineWidth = 3;
-  bCtx.beginPath(); bCtx.ellipse(0, 0, 58, 15, 0, 0, Math.PI * 2); bCtx.stroke();
-  for (let i = 0; i < 3; i++) {
-    const ang = t * 5.5 + i * (Math.PI * 2 / 3), sx = Math.cos(ang) * 58, sy = Math.sin(ang) * 15, sc = 0.85 + 0.25 * Math.sin(ang);
-    bCtx.save(); bCtx.translate(sx, sy); bCtx.scale(sc, sc); bCtx.rotate(t * 6 + i);
-    bCtx.fillStyle = i % 2 === 0 ? '#facc15' : '#38bdf8'; bCtx.strokeStyle = '#111827'; bCtx.lineWidth = 2; bCtx.beginPath();
-    for (let p = 0; p < 10; p++) { const r = p % 2 === 0 ? 11 : 4.8, a = p * Math.PI / 5; if (p === 0) bCtx.moveTo(Math.cos(a) * r, Math.sin(a) * r); else bCtx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-    bCtx.closePath(); bCtx.fill(); bCtx.stroke(); bCtx.restore();
-  }
-  bCtx.restore();
-}
-
-function drawStorytimeCharacter(c) {
-  const { x, y, t, dt = 0.016, isTalking, dyn, state, activeHand, squash, def: D, poseSnap, turn, lean, headTilt, seed, isIntro, scaleChar = 1, isGhost = false, ghostFade = 1, vowel = 'a', isFainting = false, alpha = 1, heldItem = '' } = c;
-  const finalAlpha = (isGhost ? Math.max(0.35, ghostFade) : 1) * alpha;
-  if (!state || state.visible === false || finalAlpha <= 0.01) return;
-  const { amp, punch } = dyn, dir = state.dir || 1, E = EX[state.expr] || EX.deadpan;
-  const hd = heldItem ? 'hold_item' : (activeHand || 'idle_relaxed');
-  const breathe = Math.sin(t * 2.6 + seed) * 0.012, talkHop = isTalking ? (punch * 2.0 + amp * 1.2) : 0, ghostFloat = isGhost ? Math.sin(t * 3 + seed) * 12 - 14 : 0;
-  const clampedHeadTilt = Math.max(-0.04, Math.min(0.04, headTilt)) * 0.5 + (isTalking ? (punch * 0.026) : Math.sin(t * 1.8 + seed) * 0.008);
-  const voiceBeat = isTalking ? (Math.sin(t * 7.5) * 5 * amp - amp * 10 - punch * 7) : 0, raise = isTalking ? (amp * 3.5 + punch * 4.5) : 0;
-  const idleSway = Math.sin(t * 2.4 + seed) * 5, idleLift = Math.cos(t * 2.4 + seed) * 4;
-  const shade = (a, b, w, h) => { bCtx.save(); bCtx.clip(); bCtx.fillStyle = 'rgba(10,12,28,.16)'; bCtx.fillRect(a, b, w, h); bCtx.restore(); };
-  const ink = w => { bCtx.strokeStyle = K; bCtx.lineWidth = w; bCtx.lineJoin = 'round'; bCtx.lineCap = 'round'; };
-
-  bCtx.save(); bCtx.globalAlpha = finalAlpha; bCtx.translate(x, y - talkHop + ghostFloat);
-  bCtx.scale((1 / (squash + breathe * 0.4)) * scaleChar, (squash + breathe) * scaleChar);
-  if (!isGhost) { bCtx.fillStyle = 'rgba(0,0,0,.32)'; bCtx.beginPath(); bCtx.ellipse(0, 0, 66, 13, 0, 0, 7); bCtx.fill(); }
-  [-20, 20].forEach((lx, k) => {
-    bCtx.fillStyle = D.pants; ink(4.2); bCtx.beginPath(); bCtx.roundRect(lx - 12.5, -58, 25, 52, 6); bCtx.fill(); shade(lx + 2, -60, 14, 58); bCtx.stroke();
-    if (D.stripe) { bCtx.strokeStyle = '#f1f5f9'; bCtx.lineWidth = 3; bCtx.beginPath(); bCtx.moveTo(lx + (k ? 8.5 : -8.5), -54); bCtx.lineTo(lx + (k ? 8.5 : -8.5), -12); bCtx.stroke(); }
-    bCtx.fillStyle = D.shoe; ink(4.2); bCtx.beginPath(); bCtx.roundRect(lx - 16 + (k ? 5 : -5), -16, 34, 15, 7); bCtx.fill(); bCtx.stroke();
-    bCtx.fillStyle = '#f8fafc'; bCtx.fillRect(lx - 14 + (k ? 5 : -5), -6, 30, 4);
-  });
-  bCtx.save(); bCtx.translate(0, -56); bCtx.rotate((lean * 0.55 + (isTalking ? Math.sin(t * 4) * 0.015 : 0)) * dir);
-  const torsoShift = turn * 8 * dir;
-  bCtx.fillStyle = D.topC; ink(4.8); bCtx.beginPath(); bCtx.moveTo(-40, 4); bCtx.quadraticCurveTo(-46 + torsoShift, -68, torsoShift, -74); bCtx.quadraticCurveTo(46 + torsoShift, -68, 40, 4); bCtx.closePath();
-  bCtx.fill(); shade(dir > 0 ? 10 + torsoShift : -66 + torsoShift, -84, 56, 96); bCtx.stroke();
-
-  if (D.acc && D.acc.includes('tie')) {
-    bCtx.fillStyle = '#dc2626'; ink(2.5);
-    bCtx.beginPath(); bCtx.moveTo(torsoShift - 5, -62); bCtx.lineTo(torsoShift + 5, -62); bCtx.lineTo(torsoShift + 8, -22); bCtx.lineTo(torsoShift, -12); bCtx.lineTo(torsoShift - 8, -22); bCtx.closePath();
-    bCtx.fill(); bCtx.stroke();
-  }
-  if (D.acc && D.acc.includes('apron')) {
-    BOX(-26 + torsoShift, -48, 52, 48, 6, '#f8fafc', K, 3);
+  if (weather === 'stars' || env.timeOfDay === 'night') {
+    bCtx.fillStyle = '#fef08a';
+    for (let i = 0; i < 18; i++) {
+      const sx = (i * 197 + 60) % W, sy = (i * 89 + 40) % 280;
+      const r = 1.5 + Math.sin(t * 3 + i) * 0.8;
+      bCtx.beginPath(); bCtx.arc(sx, sy, Math.max(0.5, r), 0, 7); bCtx.fill();
+    }
   }
 
-  if (D.top === 'hoodie') {
-    bCtx.fillStyle = D.topD; ink(4); bCtx.beginPath(); bCtx.ellipse(torsoShift, -72, 30, 10, 0, 0, 7); bCtx.fill(); bCtx.stroke();
-    bCtx.fillStyle = D.topC; ink(3.5); bCtx.beginPath(); bCtx.moveTo(-25 + torsoShift, -10); bCtx.lineTo(25 + torsoShift, -10); bCtx.lineTo(31, 4); bCtx.lineTo(-31, 4); bCtx.closePath(); bCtx.fill(); bCtx.stroke();
-  } else { bCtx.strokeStyle = D.topD; bCtx.lineWidth = 4; bCtx.beginPath(); bCtx.arc(torsoShift, -72, 18, .1 * Math.PI, .9 * Math.PI); bCtx.stroke(); }
-  if (D.emblem) { bCtx.fillStyle = '#fff7cc'; ink(2.5); bCtx.beginPath(); PL(bCtx, [4 + torsoShift, -44, -8 + torsoShift, -28, -1 + torsoShift, -28, -5 + torsoShift, -14, 10 + torsoShift, -31, 2 + torsoShift, -31]); bCtx.fill(); bCtx.stroke(); }
-
-  const neckX = torsoShift * 1.05; bCtx.fillStyle = D.skin; ink(4.5); bCtx.beginPath(); bCtx.roundRect(neckX - 13, -86, 26, 22, 6); bCtx.fill(); bCtx.fillStyle = D.skinShade; bCtx.fillRect(neckX - 10, -85, 20, 8); bCtx.stroke();
-
-  const shL = { x: -33 + torsoShift, y: -54 }, shR = { x: 33 + torsoShift, y: -54 };
-  let tgtL = { x: -48 + torsoShift - idleSway * 0.35, y: -14 + idleLift, pocket: false }, tgtR = { x: 48 + torsoShift + idleSway * 0.35, y: -14 - idleLift, pocket: false };
-  if (hd === 'hold_item') {
-    // Tangan terangkat memamerkan/memegang benda fisik yang sedang diucapkan VO!
-    if (dir > 0) {
-      tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false };
-      tgtR = { x: 66 + torsoShift, y: -54 + voiceBeat * 0.45, pocket: false };
+  // Gambar properti latar sesuai VO
+  props.forEach((p, idx) => {
+    const px = 220 + idx * 340;
+    if (p === 'bed_pillow') {
+      // Kasur lengkap untuk adegan tidur
+      BOX(280, 440, 720, 130, 16, '#334155', '#0f172a', 5); // Rangka kasur
+      BOX(295, 415, 690, 55, 14, '#f8fafc', '#cbd5e1', 4); // Kasur putih
+      BOX(315, 390, 145, 40, 14, '#e0f2fe', '#94a3b8', 3); // Bantal empuk
+    } else if (p === 'lamp_night') {
+      BOX(170, 390, 80, 170, 8, '#78350f', '#451a03', 4); // Nakas
+      bCtx.fillStyle = '#facc15';
+      bCtx.beginPath(); bCtx.moveTo(190, 340); bCtx.lineTo(230, 340); bCtx.lineTo(245, 385); bCtx.lineTo(175, 385); bCtx.closePath(); bCtx.fill();
+      const glow = bCtx.createRadialGradient(210, 365, 10, 210, 365, 160);
+      glow.addColorStop(0, 'rgba(250,204,21,0.32)'); glow.addColorStop(1, 'rgba(250,204,21,0)');
+      bCtx.fillStyle = glow; bCtx.beginPath(); bCtx.arc(210, 365, 160, 0, 7); bCtx.fill();
+    } else if (p === 'wardrobe') {
+      BOX(960, 150, 210, 410, 10, '#92400e', '#451a03', 5);
+      bCtx.strokeStyle = '#451a03'; bCtx.lineWidth = 4;
+      bCtx.beginPath(); bCtx.moveTo(1065, 150); bCtx.lineTo(1065, 560); bCtx.stroke();
+    } else if (p === 'car_windshield_fog' || p === 'steering_wheel') {
+      // Kabin mobil & kaca depan berembun/malam
+      BOX(140, 90, 1000, 360, 24, 'rgba(148,163,184,0.22)', '#0f172a', 14);
+      // Efek embun kaca
+      bCtx.fillStyle = 'rgba(255,255,255,0.18)';
+      for (let f = 0; f < 8; f++) {
+        bCtx.beginPath(); bCtx.arc(260 + f * 105, 250 + Math.sin(f) * 35, 65, 0, 7); bCtx.fill();
+      }
+      // Dashboard bawah
+      BOX(120, 440, 1040, 130, 16, '#1e293b', '#090d16', 5);
+    } else if (p === 'street_food_cart' || p === 'wok_fire') {
+      // Gerobak Nasi Goreng + Wajan Api
+      BOX(680, 240, 380, 320, 12, '#dc2626', '#111827', 5);
+      BOX(700, 260, 340, 120, 8, '#fef08a', '#111827', 4);
+      bCtx.fillStyle = '#111827'; bCtx.font = '900 26px sans-serif'; bCtx.textAlign = 'center';
+      bCtx.fillText('NASI GORENG', 870, 330);
+      // Api wajan menyala
+      bCtx.fillStyle = '#f97316';
+      bCtx.beginPath(); bCtx.arc(630, 410 + Math.sin(t * 18) * 5, 26, 0, 7); bCtx.fill();
+    } else if (p === 'fridge') {
+      BOX(140, 130, 175, 430, 12, '#f1f5f9', '#475569', 5);
+      bCtx.strokeStyle = '#64748b'; bCtx.lineWidth = 4;
+      bCtx.beginPath(); bCtx.moveTo(140, 280); bCtx.lineTo(315, 280); bCtx.stroke();
+    } else if (p === 'school_board' || p === 'office_desk') {
+      BOX(260, 100, 760, 240, 12, '#065f46', '#78350f', 8);
+    } else if (p === 'sofa_tv') {
+      BOX(220, 390, 420, 170, 18, '#b91c1c', '#450a0a', 5);
     } else {
-      tgtL = { x: -66 + torsoShift, y: -54 + voiceBeat * 0.45, pocket: false };
-      tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false };
+      BOX(px, 140, 180, 160, 12, 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.2)', 3);
     }
-  } else if (hd === 'wave_both') { const wv = Math.sin(t * 6.5) * 11; tgtL = { x: -68 + torsoShift, y: -108 + wv, pocket: false }; tgtR = { x: 68 + torsoShift, y: -108 - wv, pocket: false }; }
-  else if (hd === 'crossed') { tgtL = { x: 12 + torsoShift, y: -24, pocket: false }; tgtR = { x: -12 + torsoShift, y: -22, pocket: false }; }
-  else if (hd === 'both_up') { tgtL = { x: -62 + torsoShift - idleSway * 0.4, y: -80 + voiceBeat * 0.8, pocket: false }; tgtR = { x: 64 + torsoShift + idleSway * 0.4, y: -82 + voiceBeat * 0.8, pocket: false }; }
-  else if (hd === 'typing') { const tp = Math.sin(t * 24) * 5; if (dir > 0) { tgtL = { x: 34 + torsoShift, y: -28 + tp, pocket: false }; tgtR = { x: 50 + torsoShift, y: -24 - tp, pocket: false }; } else { tgtL = { x: -50 + torsoShift, y: -24 - tp, pocket: false }; tgtR = { x: -34 + torsoShift, y: -28 + tp, pocket: false }; } }
-  else if (hd === 'explain_one') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 62 + torsoShift + idleSway * 0.5, y: -44 + voiceBeat * 0.75, pocket: false }; } else { tgtL = { x: -62 + torsoShift - idleSway * 0.5, y: -44 + voiceBeat * 0.75, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-  else if (hd === 'open_palm') { if (dir > 0) { tgtL = { x: -54 + torsoShift, y: -34 - idleLift * 0.6, pocket: false }; tgtR = { x: 66 + torsoShift + idleSway * 0.5, y: -50 + voiceBeat * 0.8, pocket: false }; } else { tgtL = { x: -66 + torsoShift - idleSway * 0.5, y: -50 + voiceBeat * 0.8, pocket: false }; tgtR = { x: 54 + torsoShift, y: -34 - idleLift * 0.6, pocket: false }; } }
-  else if (hd === 'hand_chest') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 12 + torsoShift, y: -46 + voiceBeat * 0.35, pocket: false }; } else { tgtL = { x: -12 + torsoShift, y: -46 + voiceBeat * 0.35, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-  else if (hd === 'point_up') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 62 + torsoShift, y: -78 + voiceBeat * 0.75, pocket: false }; } else { tgtL = { x: -62 + torsoShift, y: -78 + voiceBeat * 0.75, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-  else if (hd === 'fist_pump') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 56 + torsoShift, y: -62 + voiceBeat * 0.7, pocket: false }; } else { tgtL = { x: -56 + torsoShift, y: -62 + voiceBeat * 0.7, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-  else if (hd === 'chin_think') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 18 + torsoShift, y: -80 + idleLift * 0.4, pocket: false }; } else { tgtL = { x: -18 + torsoShift, y: -80 + idleLift * 0.4, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-  else if (hd === 'scratch_head') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 44 + torsoShift, y: -128 + idleLift * 0.4, pocket: false }; } else { tgtL = { x: -44 + torsoShift, y: -128 + idleLift * 0.4, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-  else if (hd === 'point_left') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 74 + torsoShift - poseSnap * 4, y: -42 + voiceBeat * 0.35, pocket: false }; } else { tgtL = { x: -74 + torsoShift + poseSnap * 4, y: -42 + voiceBeat * 0.35, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-
-  const smArm = getSmoothArmCoords((seed === 0) ? 'andi_main' : 'npc_slot_' + seed, tgtL, tgtR, dt);
-  drawNaturalArm(shL.x, shL.y, smArm.lx, smArm.ly, smArm.lvx, smArm.lvy, -1, D.topC, D.skin, tgtL.pocket);
-  drawNaturalArm(shR.x, shR.y, smArm.rx, smArm.ry, smArm.rvx, smArm.rvy, 1, D.topC, D.skin, tgtR.pocket);
-
-  const actHandX = dir > 0 ? smArm.rx : smArm.lx, actHandY = dir > 0 ? smArm.ry : smArm.ly;
-  if (heldItem) {
-    drawItemInHand(actHandX, actHandY, dir, heldItem, t);
-  }
-
-  bCtx.save(); bCtx.translate(neckX, -82); bCtx.rotate(clampedHeadTilt * dir); bCtx.translate(0, -54);
-  [-66 + turn * 8 * dir, 66 + turn * 6 * dir].forEach(exPos => { bCtx.fillStyle = D.skin; ink(4.5); bCtx.beginPath(); bCtx.arc(exPos, 10, 13.5, 0, 7); bCtx.fill(); bCtx.stroke(); });
-  bCtx.fillStyle = D.skin; ink(5); bCtx.beginPath(); bCtx.moveTo(-66, -14); bCtx.quadraticCurveTo(-70, -64, 0, -64); bCtx.quadraticCurveTo(70, -64, 66, -14); bCtx.quadraticCurveTo(70, 52, 0, 52); bCtx.quadraticCurveTo(-70, 52, -66, -14); bCtx.closePath(); bCtx.fill(); shade(dir > 0 ? 20 : -78, -68, 58, 126); bCtx.stroke();
-
-  const fShift = turn * 20 * dir;
-  if (E.panda) { bCtx.fillStyle = 'rgba(30,27,75,0.52)'; bCtx.beginPath(); bCtx.ellipse(fShift - 22, 7, 17, 13, 0, 0, 7); bCtx.ellipse(fShift + 22, 7, 17, 13, 0, 0, 7); bCtx.fill(); }
-  bCtx.fillStyle = E.angryMode ? 'rgba(239,68,68,.38)' : 'rgba(244,63,94,.18)'; bCtx.beginPath(); bCtx.ellipse(-44 + fShift, 22, 12, 6, 0, 0, 7); bCtx.ellipse(44 + fShift, 22, 12, 6, 0, 0, 7); bCtx.fill();
-
-  const ex = fShift, ey = 2, blink = ((t + seed * 1.7) % 3.4) < .11 && ['oval', 'half', 'shock_glasses'].includes(E.e), eyeTrackX = isTalking ? Math.sin(t * 3) * 1.5 : (dir * 2.5);
-  [ex - 22, ex + 22].forEach((a, idxEye) => {
-    bCtx.fillStyle = K; ink(4);
-    if (blink) { bCtx.beginPath(); bCtx.moveTo(a - 10, ey); bCtx.lineTo(a + 10, ey); bCtx.stroke(); return; }
-    if (E.e === 'dizzy_spiral') {
-      bCtx.fillStyle = '#ffffff'; ink(3.5); bCtx.beginPath(); bCtx.arc(a, ey, 15, 0, 7); bCtx.fill(); bCtx.stroke();
-      bCtx.save(); bCtx.translate(a, ey); bCtx.rotate(t * (idxEye === 0 ? 9 : -9)); bCtx.strokeStyle = '#11131e'; bCtx.lineWidth = 3; bCtx.beginPath();
-      for (let sAng = 0; sAng < Math.PI * 3.2; sAng += 0.35) { const r = (sAng / (Math.PI * 3.2)) * 11.5; if (sAng === 0) bCtx.moveTo(Math.cos(sAng) * r, Math.sin(sAng) * r); else bCtx.lineTo(Math.cos(sAng) * r, Math.sin(sAng) * r); }
-      bCtx.stroke(); bCtx.restore();
-    } else if (E.e === 'happy') { bCtx.beginPath(); bCtx.arc(a, ey + 4, 11, Math.PI * 1.12, Math.PI * 1.88); bCtx.stroke(); }
-    else if (E.e === 'shock_glasses') { bCtx.fillStyle = '#ffffff'; ink(4); bCtx.beginPath(); bCtx.arc(a, ey, 19, 0, 7); bCtx.fill(); bCtx.stroke(); bCtx.fillStyle = K; bCtx.beginPath(); bCtx.arc(a + eyeTrackX, ey, 4.5, 0, 7); bCtx.fill(); }
-    else if (E.e === 'angry_glare') { bCtx.fillStyle = '#ffffff'; ink(3.5); bCtx.beginPath(); bCtx.ellipse(a, ey + 1, 11, 10, 0, 0, 7); bCtx.fill(); bCtx.stroke(); bCtx.fillStyle = K; bCtx.beginPath(); bCtx.arc(a + eyeTrackX * 0.6, ey + 1, 5.5, 0, 7); bCtx.fill(); }
-    else { bCtx.beginPath(); bCtx.ellipse(a, ey, 8.5, 12.5, 0, 0, 7); bCtx.fill(); bCtx.fillStyle = '#ffffff'; bCtx.beginPath(); bCtx.arc(a + 2.5 + eyeTrackX * 0.4, ey - 4.5, 3, 0, 7); bCtx.fill(); if (E.e === 'half') { bCtx.fillStyle = D.skin; bCtx.fillRect(a - 12, ey - 15, 24, 15); ink(3.8); bCtx.beginPath(); bCtx.moveTo(a - 11, ey); bCtx.lineTo(a + 11, ey); bCtx.stroke(); } }
   });
-  if (D.acc && D.acc.includes('glasses') && !blink) { bCtx.fillStyle = 'rgba(186,230,253,0.22)'; bCtx.strokeStyle = '#1e293b'; bCtx.lineWidth = 3.8; bCtx.beginPath(); bCtx.arc(ex - 22, ey, 21, 0, 7); bCtx.fill(); bCtx.stroke(); bCtx.beginPath(); bCtx.arc(ex + 22, ey, 21, 0, 7); bCtx.fill(); bCtx.stroke(); bCtx.beginPath(); bCtx.moveTo(ex - 2, ey); bCtx.lineTo(ex + 2, ey); bCtx.stroke(); }
 
-  const bt = E.b;
-  if (bt !== 'none') {
-    ink(4.5); bCtx.beginPath();
-    [[ex - 22, 1], [ex + 22, -1]].forEach(([a, s]) => {
-      let o = -20, n = -20;
-      if (bt === 'up') { o = -24 - raise * .5; n = -28 - raise * .5; } else if (bt === 'smug') { o = s * dir > 0 ? -23 : -19; n = s * dir > 0 ? -19 : -25; } else if (bt === 'worry') { o = -18; n = -26; } else if (bt === 'angry') { o = -27; n = -12; }
-      bCtx.moveTo(a - s * 11, ey + o); bCtx.lineTo(a + s * 11, ey + n);
-    });
-    bCtx.stroke();
-  }
-  if (E.sw) { bCtx.fillStyle = '#7dd3fc'; ink(2.5); bCtx.beginPath(); bCtx.arc((dir > 0 ? -48 : 48) + fShift * .5, -14 + ((t * 24) % 20), 6.5, 0, 7); bCtx.fill(); bCtx.stroke(); }
-
-  const mo = isTalking && !isIntro ? amp : 0;
-  bCtx.fillStyle = '#e11d48'; ink(3.8); bCtx.beginPath();
-  if (mo > .12 && !isFainting) {
-    let openH = Math.min(16, 3.5 + mo * 19 + punch * 3.5), openW = E.angryMode ? 15 : 9.5;
-    if (vowel === 'o' || vowel === 'u') { openW = 6.8; openH = Math.min(15, openH * 1.05); } else if (vowel === 'i' || vowel === 'e') { openW = 12.5; openH = Math.max(4.5, openH * 0.62); }
-    bCtx.ellipse(ex, 31, openW, openH, 0, 0, 7); bCtx.fill(); bCtx.stroke();
-    if (openH > 7.5) { bCtx.fillStyle = '#fda4af'; bCtx.beginPath(); bCtx.ellipse(ex, 31 + openH * .45, openW * .55, openH * .32, 0, 0, 7); bCtx.fill(); }
-  } else {
-    const m = E.m;
-    if (m === 'smile') { bCtx.moveTo(ex - 12, 29); bCtx.quadraticCurveTo(ex, 40, ex + 12, 29); } else if (m === 'smirk') { bCtx.moveTo(ex - 10 * dir, 32); bCtx.quadraticCurveTo(ex + 3 * dir, 36, ex + 15 * dir, 26); }
-    else if (m === 'grit_teeth') { bCtx.fillStyle = '#ffffff'; bCtx.roundRect(ex - 14, 25, 28, 12, 4); bCtx.fill(); bCtx.stroke(); bCtx.beginPath(); bCtx.moveTo(ex - 14, 31); bCtx.lineTo(ex + 14, 31); }
-    else if (m === 'wavy') { bCtx.moveTo(ex - 12, 32); bCtx.quadraticCurveTo(ex - 6, 27, ex, 32); bCtx.quadraticCurveTo(ex + 6, 37, ex + 12, 32); } else { bCtx.moveTo(ex - 11, 32); bCtx.lineTo(ex + 11, 32); }
-    bCtx.stroke();
+  if (weather === 'rain') {
+    bCtx.strokeStyle = 'rgba(147,197,253,0.55)'; bCtx.lineWidth = 2.5;
+    for (let i = 0; i < 32; i++) {
+      const rx = (i * 47 + t * 190) % W, ry = (i * 53 + t * 380) % 560;
+      bCtx.beginPath(); bCtx.moveTo(rx, ry); bCtx.lineTo(rx - 9, ry + 22); bCtx.stroke();
+    }
   }
 
-  bCtx.save(); bCtx.translate(fShift * .3, 0); bCtx.rotate(-clampedHeadTilt * 0.35 * dir); bCtx.fillStyle = D.hairC; ink(4.8);
-  (HAIR[D.hair] || HAIR.side_part_soft)(bCtx); bCtx.fill(); bCtx.stroke(); bCtx.restore();
-  if (E.dizzy || isFainting) drawDizzyHalo(t);
-  bCtx.restore(); bCtx.restore();
+  if (env.roomSign) {
+    BOX(W / 2 - 150, 28, 300, 34, 17, 'rgba(9,13,22,0.82)', '#facc15', 2);
+    bCtx.fillStyle = '#facc15'; bCtx.font = '900 14px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText(`📍 ${env.roomSign}`, W / 2, 45);
+  }
+  bCtx.restore();
 
-  if (D.name && seed > 0) {
+  // Lantai
+  bCtx.fillStyle = env.floorColor || '#0f1420';
+  bCtx.fillRect(-500, 560, W + 1000, 300);
+  bCtx.strokeStyle = 'rgba(0,0,0,0.4)'; bCtx.lineWidth = 4;
+  bCtx.beginPath(); bCtx.moveTo(-500, 560); bCtx.lineTo(W + 500, 560); bCtx.stroke();
+}
+
+/* ===== 4. NPC PAINTER (MENDUKUNG TIDUR REBAHAN, NYETIR, DUDUK, BERLARI, BERDIRI) ===== */
+const K = '#11131e';
+const HAIR_PATHS = {
+  side_part: c => { c.beginPath(); c.moveTo(-70, -14); c.quadraticCurveTo(-82, -98, 6, -100); c.quadraticCurveTo(84, -96, 70, -14); c.quadraticCurveTo(46, -38, 12, -26); c.quadraticCurveTo(-18, -20, -42, -36); c.closePath(); },
+  messy_short: c => { c.beginPath(); c.moveTo(-72, -14); c.quadraticCurveTo(-88, -60, -64, -90); c.quadraticCurveTo(-30, -118, 0, -102); c.quadraticCurveTo(35, -118, 66, -88); c.quadraticCurveTo(88, -58, 72, -14); c.quadraticCurveTo(0, -35, -72, -14); c.closePath(); },
+  ponytail: c => { c.beginPath(); c.moveTo(-68, -14); c.quadraticCurveTo(-78, -94, 0, -96); c.quadraticCurveTo(78, -94, 68, -14); c.quadraticCurveTo(30, -34, -68, -14); c.moveTo(12, -94); c.quadraticCurveTo(56, -132, 74, -92); c.quadraticCurveTo(50, -76, 12, -94); c.closePath(); },
+  spiky: c => { c.beginPath(); c.moveTo(-68, -14); c.lineTo(-74, -68); c.lineTo(-42, -96); c.lineTo(-18, -76); c.lineTo(0, -108); c.lineTo(22, -76); c.lineTo(48, -96); c.lineTo(74, -64); c.lineTo(68, -14); c.closePath(); },
+  bowl: c => { c.beginPath(); c.moveTo(-70, -16); c.quadraticCurveTo(-76, -98, 0, -98); c.quadraticCurveTo(76, -98, 70, -16); c.closePath(); }
+};
+
+function drawNpcCharacter(npc, slotIdx, totalNpcs, t, amp, vowel) {
+  const pose = npc.pose || 'standing';
+  const expr = npc.expression || 'talk_normal';
+  const isTalk = Boolean(npc.isSpeaking);
+  const skin = '#f2c9a0';
+
+  // Tentukan posisi X berdasarkan jumlah NPC
+  let x = W / 2;
+  if (totalNpcs === 2) x = slotIdx === 0 ? 440 : 840;
+  else if (totalNpcs >= 3) x = 320 + slotIdx * 320;
+  const dir = (totalNpcs > 1 && slotIdx > 0) ? -1 : 1;
+
+  // === POSE 1: TIDUR REBAHAN DI KASUR (sleeping_bed) ===
+  if (pose === 'sleeping_bed') {
     bCtx.save();
-    bCtx.translate(x, y - 245 * scaleChar);
-    BOX(-75, -15, 150, 26, 13, 'rgba(9,13,22,0.85)', DIRECTOR_PALETTE.npcAccent || '#38bdf8', 2);
-    bCtx.fillStyle = DIRECTOR_PALETTE.npcAccent || '#38bdf8';
-    bCtx.font = '800 12px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-    bCtx.fillText(D.name.slice(0, 18), 0, -2);
+    bCtx.translate(580, 412); // Posisi di atas kasur & bantal
+    const breath = Math.sin(t * 2.4) * 3;
+
+    // Badan rebahan horizontal tertutup selimut
+    BOX(-140, -18 + breath * 0.4, 380, 56, 22, npc.shirtColor || '#38bdf8', K, 4.5);
+
+    // Kepala miring di atas bantal kiri
+    bCtx.save();
+    bCtx.translate(-165, -8);
+    bCtx.rotate(-0.18);
+    bCtx.fillStyle = skin; bCtx.strokeStyle = K; bCtx.lineWidth = 4.5;
+    bCtx.beginPath(); bCtx.arc(0, 0, 52, 0, Math.PI * 2); bCtx.fill(); bCtx.stroke();
+
+    // Rambut
+    bCtx.fillStyle = npc.hairColor || '#1e1b18';
+    bCtx.beginPath(); bCtx.arc(-8, -10, 52, Math.PI * 0.65, Math.PI * 1.85); bCtx.fill(); bCtx.stroke();
+
+    // Mata merem nyenyak (garis lengkung tidur)
+    bCtx.strokeStyle = K; bCtx.lineWidth = 4;
+    bCtx.beginPath(); bCtx.arc(-16, 4, 10, 0.1 * Math.PI, 0.9 * Math.PI); bCtx.stroke();
+    bCtx.beginPath(); bCtx.arc(14, 4, 10, 0.1 * Math.PI, 0.9 * Math.PI); bCtx.stroke();
+
+    // Mulut tidur ngorok halus
+    bCtx.fillStyle = '#e11d48';
+    bCtx.beginPath(); bCtx.ellipse(0, 24, 7 + Math.abs(breath), 5 + Math.abs(breath) * 0.8, 0, 0, 7); bCtx.fill(); bCtx.stroke();
+    bCtx.restore();
+
+    // Animasi huruf Zzz melayang ke atas!
+    for (let z = 0; z < 3; z++) {
+      const cycle = ((t * 0.7 + z * 0.33) % 1);
+      const zx = -185 - cycle * 35 + Math.sin(t * 3 + z) * 8;
+      const zy = -65 - cycle * 95;
+      bCtx.save();
+      bCtx.globalAlpha = 1 - cycle;
+      bCtx.fillStyle = '#facc15';
+      bCtx.font = `900 ${22 + z * 6}px "Comic Sans MS",sans-serif`;
+      bCtx.fillText('Z', zx, zy);
+      bCtx.restore();
+    }
+    bCtx.restore();
+    return;
+  }
+
+  // === POSE 2: DUDUK MENYETIR MOBIL (driving_car) ===
+  const isDriving = (pose === 'driving_car');
+  const isSitting = (pose === 'sitting_chair' || isDriving);
+  const isRunning = (pose === 'running');
+  const y = isSitting ? 520 : 560;
+  const runBob = isRunning ? Math.abs(Math.sin(t * 14)) * 18 : 0;
+  const talkHop = isTalk ? amp * 4 : 0;
+
+  bCtx.save();
+  bCtx.translate(x, y - runBob - talkHop);
+
+  // Bayangan lantai
+  if (!isSitting) {
+    bCtx.fillStyle = 'rgba(0,0,0,0.32)';
+    bCtx.beginPath(); bCtx.ellipse(0, 0, 62, 12, 0, 0, 7); bCtx.fill();
+  }
+
+  // Kaki
+  [-18, 18].forEach((lx, k) => {
+    const legSwing = isRunning ? Math.sin(t * 14 + k * Math.PI) * 24 : 0;
+    bCtx.save();
+    bCtx.translate(lx, -55);
+    bCtx.rotate(legSwing * 0.025);
+    BOX(-12, 0, 24, isSitting ? 32 : 50, 6, npc.pantsColor || '#1e293b', K, 4);
+    BOX(-14, isSitting ? 26 : 42, 32, 14, 7, '#f8fafc', K, 4);
+    bCtx.restore();
+  });
+
+  // Badan
+  bCtx.save();
+  bCtx.translate(0, -56);
+  if (isRunning) bCtx.rotate(0.14 * dir);
+  BOX(-38, -72, 76, 74, 16, npc.shirtColor || '#38bdf8', K, 4.5);
+
+  // Leher & Kepala
+  BOX(-12, -88, 24, 20, 6, skin, K, 4);
+  bCtx.save();
+  bCtx.translate(0, -138);
+
+  // Wajah
+  bCtx.fillStyle = skin; bCtx.strokeStyle = K; bCtx.lineWidth = 4.8;
+  bCtx.beginPath();
+  bCtx.moveTo(-64, -14); bCtx.quadraticCurveTo(-68, -62, 0, -62); bCtx.quadraticCurveTo(68, -62, 64, -14);
+  bCtx.quadraticCurveTo(68, 50, 0, 50); bCtx.quadraticCurveTo(-68, 50, -64, -14);
+  bCtx.closePath(); bCtx.fill(); bCtx.stroke();
+
+  // Mata & Ekspresi sesuai VO
+  [-20, 20].forEach(ex => {
+    if (expr === 'eyes_closed_sleep') {
+      bCtx.strokeStyle = K; bCtx.lineWidth = 4;
+      bCtx.beginPath(); bCtx.arc(ex, 4, 10, 0.1 * Math.PI, 0.9 * Math.PI); bCtx.stroke();
+    } else if (expr === 'shock' || expr === 'panic') {
+      bCtx.fillStyle = '#ffffff'; bCtx.strokeStyle = K; bCtx.lineWidth = 3.5;
+      bCtx.beginPath(); bCtx.arc(ex, 0, 17, 0, 7); bCtx.fill(); bCtx.stroke();
+      bCtx.fillStyle = K; bCtx.beginPath(); bCtx.arc(ex + dir * 2, 0, 4.5, 0, 7); bCtx.fill();
+    } else if (expr === 'angry') {
+      bCtx.fillStyle = '#ffffff'; bCtx.strokeStyle = K; bCtx.lineWidth = 3.5;
+      bCtx.beginPath(); bCtx.arc(ex, 2, 11, 0, 7); bCtx.fill(); bCtx.stroke();
+      bCtx.fillStyle = K; bCtx.beginPath(); bCtx.arc(ex, 2, 5, 0, 7); bCtx.fill();
+      bCtx.strokeStyle = K; bCtx.lineWidth = 4.5;
+      bCtx.beginPath(); bCtx.moveTo(ex - 12, ex < 0 ? -14 : -8); bCtx.lineTo(ex + 12, ex < 0 ? -8 : -14); bCtx.stroke();
+    } else {
+      bCtx.fillStyle = K;
+      bCtx.beginPath(); bCtx.ellipse(ex, 0, 8, 12, 0, 0, 7); bCtx.fill();
+      bCtx.fillStyle = '#ffffff';
+      bCtx.beginPath(); bCtx.arc(ex + 2.5, -4, 3, 0, 7); bCtx.fill();
+    }
+  });
+
+  // Mulut Lip-Sync
+  bCtx.fillStyle = '#e11d48'; bCtx.strokeStyle = K; bCtx.lineWidth = 3.8;
+  if (isTalk && amp > 0.12) {
+    const openH = Math.min(16, 4 + amp * 20);
+    const openW = (vowel === 'o' || vowel === 'u') ? 7 : 11;
+    bCtx.beginPath(); bCtx.ellipse(0, 29, openW, openH, 0, 0, 7); bCtx.fill(); bCtx.stroke();
+  } else {
+    bCtx.beginPath();
+    if (expr === 'happy') { bCtx.arc(0, 26, 12, 0.1 * Math.PI, 0.9 * Math.PI); }
+    else if (expr === 'panic' || expr === 'shock') { bCtx.ellipse(0, 30, 8, 10, 0, 0, 7); bCtx.fill(); }
+    else { bCtx.moveTo(-11, 30); bCtx.lineTo(11, 30); }
+    bCtx.stroke();
+  }
+
+  // Rambut / Hijab
+  bCtx.fillStyle = npc.hairColor || '#1e1b18'; bCtx.strokeStyle = K; bCtx.lineWidth = 4.5;
+  const hFn = HAIR_PATHS[npc.hairStyle] || (npc.gender === 'female' ? HAIR_PATHS.ponytail : HAIR_PATHS.side_part);
+  hFn(bCtx); bCtx.fill(); bCtx.stroke();
+  bCtx.restore();
+
+  // Tangan & Setir Mobil / Benda Dipegang
+  const handBeat = isTalk ? Math.sin(t * 9) * 8 * amp : 0;
+  const handX = dir * (isDriving ? 56 : 62);
+  const handY = isDriving ? -42 : (-46 + handBeat);
+
+  bCtx.strokeStyle = K; bCtx.lineWidth = 18; bCtx.lineCap = 'round';
+  bCtx.beginPath(); bCtx.moveTo(dir * 32, -52); bCtx.lineTo(handX, handY); bCtx.stroke();
+  bCtx.strokeStyle = npc.shirtColor || '#38bdf8'; bCtx.lineWidth = 12;
+  bCtx.beginPath(); bCtx.moveTo(dir * 32, -52); bCtx.lineTo(handX, handY); bCtx.stroke();
+  bCtx.fillStyle = skin; bCtx.strokeStyle = K; bCtx.lineWidth = 3.5;
+  bCtx.beginPath(); bCtx.arc(handX, handY, 9, 0, 7); bCtx.fill(); bCtx.stroke();
+
+  if (isDriving) {
+    // Lingkar Setir Mobil di depan tangan
+    bCtx.strokeStyle = '#0f172a'; bCtx.lineWidth = 8;
+    bCtx.beginPath(); bCtx.ellipse(handX + dir * 10, handY, 14, 34, 0.25 * dir, 0, 7); bCtx.stroke();
+  } else if (npc.heldItem) {
+    const [icon, lbl] = npc.heldItem.split('|');
+    bCtx.font = '42px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText((icon || '').trim(), handX + dir * 22, handY - 12);
+    if (lbl) {
+      BOX(handX + dir * 22 - 48, handY - 52, 96, 20, 10, 'rgba(9,13,22,0.88)', '#facc15', 2);
+      bCtx.fillStyle = '#facc15'; bCtx.font = '900 10px sans-serif';
+      bCtx.fillText(lbl.trim().slice(0, 14), handX + dir * 22, handY - 42);
+    }
+  }
+
+  bCtx.restore();
+
+  // Label Nama NPC jika ada (misal ABANG NASGOR, TEMAN, NYOKAP)
+  if (npc.label) {
+    bCtx.save();
+    bCtx.translate(x, y - 245);
+    BOX(-80, -14, 160, 26, 13, 'rgba(9,13,22,0.85)', '#38bdf8', 2);
+    bCtx.fillStyle = '#38bdf8'; bCtx.font = '900 12px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText(npc.label.slice(0, 18), 0, -1);
     bCtx.restore();
   }
   bCtx.restore();
 }
 
-/* ===== 7. SUBTITLE KARAOKE 1:1 ===== */
-function drawKaraokeCaption(beat, shot, totalProg) {
-  if (!beat || !shot || shot.isIntro || shot.isOutroTamat || !beat.text) return;
+/* ===== 5. INTRO, OUTRO, & SUBTITLE KARAOKE ===== */
+function drawIntroTitle(t) {
+  bCtx.fillStyle = '#ffffff'; bCtx.fillRect(0, 0, W, H);
+  bCtx.strokeStyle = '#facc15'; bCtx.lineWidth = 16; bCtx.lineCap = 'round';
+  bCtx.beginPath();
+  for (let x = 100; x <= W - 100; x += 120) {
+    const y = H * 0.55 + ((x / 120) % 2 === 0 ? -90 : 90) + Math.sin(t * 3 + x) * 8;
+    if (x === 100) bCtx.moveTo(x, y); else bCtx.lineTo(x, y);
+  }
+  bCtx.stroke();
+
   bCtx.save();
-  bCtx.fillStyle = 'rgba(255,255,255,.15)'; bCtx.fillRect(0, 0, W, 4);
-  bCtx.fillStyle = shot.speaker === 'npc' ? (DIRECTOR_PALETTE.npcAccent || '#38bdf8') : (DIRECTOR_PALETTE.accent || '#facc15');
-  bCtx.fillRect(0, 0, W * totalProg, 4);
-  const words = beat.text.split(/\s+/).filter(Boolean); if (!words.length) { bCtx.restore(); return; }
-  let activeWordIdx = 0;
-  if (beat.wordT) { for (let i = 0; i < beat.wordT.length; i++) { if (elapsed + 0.02 >= beat.wordT[i]) activeWordIdx = i; else break; } }
+  bCtx.translate(W / 2, H * 0.25);
+  bCtx.font = '900 48px "Comic Sans MS","Segoe UI",sans-serif';
+  bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+  const str = `“${VIDEO_TITLE}”`;
+  const tw = bCtx.measureText(str).width;
+  if (tw > W - 120) bCtx.scale((W - 120) / tw, (W - 120) / tw);
+  bCtx.lineWidth = 12; bCtx.strokeStyle = '#ffffff'; bCtx.strokeText(str, 0, 0);
+  bCtx.fillStyle = '#111827'; bCtx.fillText(str, 0, 0);
+  bCtx.restore();
+}
+
+function drawOutroTamat() {
+  bCtx.fillStyle = '#090d16'; bCtx.fillRect(0, 0, W, H);
+  BOX(W / 2 - 340, H / 2 - 190, 680, 380, 18, '#f8fafc', '#111827', 6);
+  BOX(W / 2 - 310, H / 2 - 160, 620, 270, 10, '#0f172a', '#334155', 3);
+  bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+  bCtx.font = '900 102px "Comic Sans MS","Segoe UI",sans-serif';
+  bCtx.fillStyle = '#facc15'; bCtx.fillText('TAMAT', W / 2, H / 2 - 25);
+  bCtx.fillStyle = '#1e293b'; bCtx.font = '900 22px sans-serif';
+  bCtx.fillText(`“${OUTRO_PUNCHLINE}”`, W / 2, H / 2 + 150);
+}
+
+function drawCaption(beat, prog) {
+  if (!beat || !beat.text) return;
+  bCtx.save();
+  bCtx.fillStyle = 'rgba(255,255,255,0.18)'; bCtx.fillRect(0, 0, W, 5);
+  bCtx.fillStyle = '#facc15'; bCtx.fillRect(0, 0, W * prog, 5);
+
+  const words = beat.words || beat.text.split(/\s+/);
+  let activeIdx = 0;
+  if (beat.wordT) {
+    for (let i = 0; i < beat.wordT.length; i++) {
+      if (elapsed + 0.02 >= beat.wordT[i]) activeIdx = i; else break;
+    }
+  }
   const cut = words.length > 4 ? Math.ceil(words.length / 2) : words.length;
   const lines = [words.slice(0, cut), words.slice(cut)].filter(l => l.length);
-  bCtx.textBaseline = 'middle'; bCtx.textAlign = 'center'; bCtx.lineJoin = 'round';
-  let globalWordIdx = 0;
+  let gIdx = 0;
+
   lines.forEach((ln, li) => {
     bCtx.font = '900 34px "Segoe UI",sans-serif';
-    const slotGap = 20, slotWidths = ln.map(w => bCtx.measureText(w.toUpperCase()).width + 16);
-    const totalLineW = slotWidths.reduce((a, b) => a + b, 0) + slotGap * (ln.length - 1);
-    const scaleFit = totalLineW > W - 120 ? (W - 120) / totalLineW : 1;
-    const baseY = H - (lines.length > 1 ? 96 : 58) + li * 48;
-    bCtx.save(); bCtx.translate(W / 2, baseY); bCtx.scale(scaleFit, scaleFit);
-    BOX(-totalLineW / 2 - 20, -24, totalLineW + 40, 48, 14, 'rgba(9,13,22,0.82)', null, 0);
-    let dx = -totalLineW / 2;
-    ln.forEach((rawWord, i) => {
-      const wIdx = globalWordIdx + i, isCurrent = (wIdx === activeWordIdx), isSpoken = (wIdx < activeWordIdx);
-      const upper = rawWord.toUpperCase(), sw = slotWidths[i], cxWord = dx + sw / 2;
-      bCtx.save(); bCtx.translate(cxWord, 0);
-      if (isCurrent) {
-        BOX(-sw / 2, -19, sw, 38, 9, shot.speaker === 'npc' ? 'rgba(56,189,248,0.28)' : 'rgba(250,204,21,0.26)', null, 0);
-        bCtx.scale(1.13, 1.13); bCtx.font = '900 34px "Segoe UI",sans-serif'; bCtx.lineWidth = 8; bCtx.strokeStyle = '#090d16'; bCtx.strokeText(upper, 0, 0);
-        bCtx.fillStyle = shot.speaker === 'npc' ? (DIRECTOR_PALETTE.npcAccent || '#38bdf8') : (DIRECTOR_PALETTE.accent || '#facc15');
-        bCtx.fillText(upper, 0, 0);
-      } else {
-        bCtx.font = '800 33px "Segoe UI",sans-serif'; bCtx.lineWidth = 7; bCtx.strokeStyle = '#090d16'; bCtx.strokeText(upper, 0, 0);
-        bCtx.fillStyle = isSpoken ? '#fde68a' : '#f8fafc'; bCtx.fillText(upper, 0, 0);
-      }
-      bCtx.restore(); dx += sw + slotGap;
+    const gap = 18;
+    const widths = ln.map(w => bCtx.measureText(w.toUpperCase()).width + 14);
+    const totW = widths.reduce((a, b) => a + b, 0) + gap * (ln.length - 1);
+    const sc = totW > W - 120 ? (W - 120) / totW : 1;
+    const y = H - (lines.length > 1 ? 95 : 58) + li * 48;
+
+    bCtx.save(); bCtx.translate(W / 2, y); bCtx.scale(sc, sc);
+    BOX(-totW / 2 - 18, -24, totW + 36, 48, 12, 'rgba(9,13,22,0.84)', null, 0);
+    let dx = -totW / 2;
+    ln.forEach((w, i) => {
+      const idx = gIdx + i, cur = idx === activeIdx, past = idx < activeIdx;
+      const up = w.toUpperCase(), sw = widths[i];
+      bCtx.save(); bCtx.translate(dx + sw / 2, 0);
+      if (cur) { bCtx.scale(1.12, 1.12); bCtx.fillStyle = '#facc15'; }
+      else { bCtx.fillStyle = past ? '#fde68a' : '#f8fafc'; }
+      bCtx.lineWidth = 7; bCtx.strokeStyle = '#090d16'; bCtx.strokeText(up, 0, 0);
+      bCtx.fillText(up, 0, 0);
+      bCtx.restore();
+      dx += sw + gap;
     });
-    bCtx.restore(); globalWordIdx += ln.length;
+    bCtx.restore();
+    gIdx += ln.length;
   });
   bCtx.restore();
 }
 
-function projectBaseToOutputCanvas() {
-  if (OUT_W === W && OUT_H === H) {
-    ctx.drawImage(baseCv, 0, 0);
-    return;
-  }
-  ctx.save();
-  ctx.fillStyle = '#090d16';
-  ctx.fillRect(0, 0, OUT_W, OUT_H);
+function projectToOutput() {
+  if (OUT_W === W && OUT_H === H) { ctx.drawImage(baseCv, 0, 0); return; }
+  ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, OUT_W, OUT_H);
   const bgScale = Math.max(OUT_W / W, OUT_H / H);
-  ctx.filter = 'blur(24px) brightness(0.45)';
+  ctx.save(); ctx.filter = 'blur(22px) brightness(0.45)';
   ctx.drawImage(baseCv, (OUT_W - W * bgScale) / 2, (OUT_H - H * bgScale) / 2, W * bgScale, H * bgScale);
-  ctx.filter = 'none';
-
-  const fitScale = Math.min(OUT_W / W, OUT_H / H);
-  const dw = W * fitScale, dh = H * fitScale;
-  ctx.shadowColor = 'rgba(0,0,0,0.65)';
-  ctx.shadowBlur = 32;
-  ctx.drawImage(baseCv, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
   ctx.restore();
+  const fit = Math.min(OUT_W / W, OUT_H / H);
+  const dw = W * fit, dh = H * fit;
+  ctx.drawImage(baseCv, (OUT_W - dw) / 2, (OUT_H - dh) / 2, dw, dh);
 }
 
-/* ===== 8. RENDER CORE ===== */
-const easeOutBack = p => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
-function currentWordIdx(s) { if (!s.words) return 0; let k = 0; for (let i = 0; i < s.words.length; i++) { if (elapsed + 0.03 >= s.words[i].t) k = i; else break; } return k; }
-function currentVowel(s) { if (!s.words || !s.words.length) return 'a'; const k = currentWordIdx(s); return (s.words[k] && s.words[k].v) || 'a'; }
+/* ===== 6. RENDER STEP ===== */
+function renderStep() {
+  let bi = TL.findIndex(b => elapsed >= b.t0 && elapsed < b.t1);
+  if (bi < 0) bi = Math.max(0, TL.length - 1);
+  const beat = TL[bi] || TL[0];
+  const shot = SHOTS[beat.si] || SHOTS[0];
 
-let prevFrameMs = 0, loopTok = 0, audioPending = false, audioWaitStart = 0, pendingExport = false, lastKickT = -9;
-
-function renderStep(dt) {
-  let bi = TL.findIndex(b => elapsed >= b.t0 && elapsed < b.t1); if (bi < 0) bi = Math.max(0, TL.length - 1);
-  const beat = TL[bi] || TL[0], shot = SHOTS[beat.si] || SHOTS[0];
-
-  if (bi !== lastBeatIdx) {
-    const newShot = beat.si !== lastShotIdx;
-    lastBeatIdx = bi; lastShotIdx = beat.si;
-    setFrame(beat);
-    if (newShot) {
-      shotStartT = elapsed;
-      if (shot.transition === 'whoosh_left') slideOffsetX = 180;
-      else if (shot.transition === 'zoom_punch') camZoom.val *= 1.07;
-      else if (shot.transition === 'flash_white') flashA = 0.35;
-      else if (shot.transition === 'shake_hit') shakeMag = 10;
-
-      if (shot.comedyCue === 'shock_boom' || shot.comedyCue === 'angry_slap') {
-        shakeMag = Math.max(shakeMag, 8);
-        flashA = Math.max(flashA, 0.18);
-      }
-      if (!IS_HEADLESS) playCuePreview(shot.isIntro ? 'intro' : (shot.isOutroTamat ? 'cekrek' : shot.comedyCue));
-    }
-    if (shot.speaker === 'npc') { npcSquash.snap(1.045); npcSquash.target = 1; }
-    else { andiSquash.snap(1.04); andiSquash.target = 1; }
-    poseSnapA.snap(1); poseSnapA.target = 0;
-    headTiltA.target = (beat.i % 2 === 0 ? 0.015 : -0.015);
-    turnA.target = (shot.andi && shot.andi.turn) || 0;
-    leanA.target = (shot.andi && shot.andi.lean) || 0;
+  let a = 0;
+  if (ENV) {
+    const idx = Math.min(ENV.length - 1, Math.floor(elapsed * 50));
+    a = Math.min(1, (ENV[idx] || 0) * 2.6);
   }
+  ampS += (a - ampS) * 0.55;
 
-  const dyn = getVoiceDynamics();
-  if (!IS_HEADLESS) updateAudioDucking(dyn.amp);
-  if (!shot.isIntro && !shot.isOutroTamat && dyn.punch > 0.85 && elapsed - lastKickT > 0.8) { camZoom.val *= 1.01; lastKickT = elapsed; }
-
-  const z = camZoom.update(dt), cx = camX.update(dt), cy = camY.update(dt), tilt = camTilt.update(dt);
-  const sqA = andiSquash.update(dt), sqN = npcSquash.update(dt), tA = turnA.update(dt), lA = leanA.update(dt), htA = headTiltA.update(dt);
-  poseSnapA.update(dt);
-  flashA = Math.max(0, flashA - dt * 4.5);
-  shakeMag = Math.max(0, shakeMag - dt * 28);
-  slideOffsetX *= Math.exp(-16 * dt);
-
-  const dtInShot = Math.max(0, elapsed - shotStartT);
+  if (shot.isIntro) {
+    drawIntroTitle(elapsed);
+    projectToOutput();
+    return;
+  }
   if (shot.isOutroTamat) {
-    drawTamatCekrekOutro(dtInShot);
-    projectBaseToOutputCanvas();
+    drawOutroTamat();
+    projectToOutput();
     return;
   }
 
-  const sx = shakeMag > 0 ? (Math.random() - .5) * shakeMag * 2 : 0;
-  const sy = shakeMag > 0 ? (Math.random() - .5) * shakeMag * 2 : 0;
-  bCtx.fillStyle = '#090d16'; bCtx.fillRect(0, 0, W, H);
-
-  const zE = shot.isIntro ? z : z * (1 + Math.min(0.025, dtInShot * 0.008));
-  bCtx.save();
-  bCtx.translate(W / 2 + cx + sx + slideOffsetX, H / 2 + cy + sy);
-  bCtx.rotate(tilt);
-  bCtx.scale(zE, zE);
-  bCtx.translate(-W / 2, -H / 2);
-
-  drawVoDirectedBackground(shot, elapsed, -(cx / zE) * .25);
-
-  const { andiX: targetAndiX, npcXs } = getCharacterPositions(shot);
-  ANDI_X_SPRING.target = targetAndiX;
-  const andiX = shot.isIntro ? W / 2 : ANDI_X_SPRING.update(dt);
-  const wi = currentWordIdx(shot), gStep = Math.floor(wi / 4), vw = currentVowel(shot);
-  const handA = shot.andi && shot.andi.hands ? shot.andi.hands[gStep % shot.andi.hands.length] : 'idle_relaxed';
-  const isAndiTalking = (shot.speaker !== 'npc');
-  const isFainting = Boolean(shot.isFaintScene);
-
-  drawStorytimeCharacter({
-    x: andiX, y: shot.isIntro ? 610 : 560, t: elapsed, dt,
-    isTalking: isAndiTalking, dyn: isAndiTalking ? dyn : { amp: 0, punch: 0 },
-    state: Object.assign({}, shot.andi, { dir: 1 }), activeHand: handA,
-    squash: sqA, poseSnap: poseSnapA.val, turn: tA, lean: lA, headTilt: htA,
-    seed: 0, def: CHAR_ANDI, isIntro: shot.isIntro, vowel: vw, isFainting, alpha: 1,
-    heldItem: shot.andiHeldItem || ''
-  });
-
-  const activeNpcCount = shot.isIntro ? 0 : npcXs.length;
-  const fadeSpeed = Math.min(1, dt * 8.0);
-  for (let k = 0; k < NPC_PRESENCE.length; k++) {
-    NPC_PRESENCE[k].alpha += ((k < activeNpcCount ? 1 : 0) - NPC_PRESENCE[k].alpha) * fadeSpeed;
-    if (k < activeNpcCount) NPC_PRESENCE[k].x += (npcXs[k] - NPC_PRESENCE[k].x) * Math.min(1, dt * 12);
-    if (NPC_PRESENCE[k].alpha > 0.02 && shot.npcDefs && shot.npcDefs[k]) {
-      const npcDef = shot.npcDefs[k];
-      const isTalk = (shot.speaker === 'npc' && k === (shot.activeNpcIdx || 0));
-      const nHands = (shot.npcStyle && shot.npcStyle.hands) || ['idle_relaxed'];
-      const nh = isTalk ? nHands[(gStep + k) % nHands.length] : 'idle_relaxed';
-      const baseExpr = isTalk ? ((shot.npcStyle && shot.npcStyle.expr) || 'smug_talk') : (npcDef.isGhost ? 'ghost_smug' : 'deadpan');
-      drawStorytimeCharacter({
-        x: NPC_PRESENCE[k].x + (1 - NPC_PRESENCE[k].alpha) * 35, y: 560, t: elapsed, dt,
-        isTalking: isTalk, dyn: isTalk ? dyn : { amp: 0, punch: 0 },
-        state: { expr: baseExpr, dir: -1, visible: true }, activeHand: nh,
-        squash: isTalk ? sqN : 1, poseSnap: isTalk ? poseSnapA.val : 0,
-        turn: 0.26, lean: isTalk ? 0.03 : 0, headTilt: Math.sin(elapsed * 2 + k) * 0.01,
-        seed: k + 1, def: npcDef, isIntro: false,
-        scaleChar: activeNpcCount >= 3 ? 0.90 : 1.0,
-        isGhost: npcDef.isGhost, ghostFade: 0.85, vowel: vw, alpha: NPC_PRESENCE[k].alpha,
-        heldItem: (k === (shot.activeNpcIdx || 0)) ? (shot.npcHeldItem || '') : ''
-      });
-    }
+  let vowel = 'a';
+  if (shot.words && shot.words.length) {
+    let k = 0;
+    for (let i = 0; i < shot.words.length; i++) { if (elapsed + 0.02 >= shot.words[i].t) k = i; else break; }
+    vowel = (shot.words[k] && shot.words[k].v) || 'a';
   }
 
-  drawAbstractConceptCard(shot, elapsed, dtInShot);
-  drawComedyCueOverlay(shot, elapsed, dtInShot);
+  bCtx.save();
+  const zoom = shot.camera === 'closeup' ? 1.14 : 1.03;
+  bCtx.translate(W / 2, H / 2); bCtx.scale(zoom, zoom); bCtx.translate(-W / 2, -H / 2);
+
+  drawEnvironmentFromVO(shot.environment || {}, elapsed, Math.sin(elapsed * 0.8) * 12);
+
+  const npcs = shot.npcs || [];
+  npcs.forEach((npc, idx) => {
+    drawNpcCharacter(npc, idx, npcs.length, elapsed, ampS, vowel);
+  });
 
   bCtx.restore();
-  if (flashA > 0) { bCtx.fillStyle = `rgba(255,255,255,${flashA})`; bCtx.fillRect(0, 0, W, H); }
-  drawKaraokeCaption(beat, shot, Math.min(1, elapsed / totalDuration));
-  projectBaseToOutputCanvas();
+  drawCaption(beat, Math.min(1, elapsed / totalDuration));
+  projectToOutput();
 }
 
-/* ===== 9. BRIDGE HEADLESS UNTUK PLAYWRIGHT + FFMPEG ===== */
-let __lastHeadlessT = 0;
-window.__V43_READY__ = false;
-window.__renderV43At = function(tSec) {
-  const t = Math.max(0, Number(tSec) || 0);
-  const dt = Math.min(0.05, Math.max(0.001, t - __lastHeadlessT || (1 / 30)));
-  __lastHeadlessT = t;
-  elapsed = t;
-  renderStep(dt);
+window.__V45_READY__ = false;
+window.__renderV45At = function(tSec) {
+  elapsed = Math.max(0, Number(tSec) || 0);
+  renderStep();
 };
 
-function render(nowMs) {
-  if (IS_HEADLESS) return;
-  try {
-    const dt = Math.min(.05, (nowMs - prevFrameMs) / 1000 || .016); prevFrameMs = nowMs;
-    if (audioPending && nowMs - audioWaitStart > 3000) { audioPending = false; startTime = nowMs; if (pendingExport) { pendingExport = false; mulaiRekamEkspor(); } }
-    let rawElapsed;
-    if (audioPending) rawElapsed = 0;
-    else if (uploadedAudioEl && !uploadedAudioEl.paused && uploadedAudioEl.readyState >= 2) {
-      const ct = uploadedAudioEl.currentTime; if (ct !== clkCT) { clkCT = ct; clkPerf = nowMs; }
-      rawElapsed = ct + Math.min(0.12, Math.max(0, (nowMs - clkPerf) / 1000));
-    } else rawElapsed = (nowMs - startTime) / 1000;
-    const outLat = (!isExporting && audioCtx && uploadedAudioEl && !audioPending) ? Math.min(0.35, (audioCtx.outputLatency || 0) + (audioCtx.baseLatency || 0)) : 0;
-    elapsed = Math.max(0, rawElapsed - outLat + syncOffsetSec);
-    if (!audioPending && rawElapsed >= totalDuration) { isRunning = false; stopLofiBgm(); if (isExporting) hentikanRekamEkspor(); }
-    renderStep(dt);
-  } catch (err) { console.error('Render error:', err); }
-}
-
-function mulaiRekamEkspor() {
-  try {
-    recordedChunks = [];
-    const tracks = [...cv.captureStream(30).getVideoTracks()];
-    if (exportAudioDest && exportAudioDest.stream) tracks.push(...exportAudioDest.stream.getAudioTracks());
-    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
-    mediaRecorder = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 2500000 });
-    mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
-    mediaRecorder.onstop = () => {
-      document.getElementById('recIndicator').classList.remove('active'); isExporting = false;
-      if (!recordedChunks.length) return;
-      const url = URL.createObjectURL(new Blob(recordedChunks, { type: 'video/webm' }));
-      const a = document.createElement('a'); a.href = url; a.download = `storytime_v44_${Date.now()}.webm`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-    };
-    mediaRecorder.start(250); isExporting = true; document.getElementById('recIndicator').classList.add('active');
-  } catch (err) { alert('Gagal merekam: ' + err.message); }
-}
-function hentikanRekamEkspor() {
-  stopLofiBgm(); if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-  if (uploadedAudioEl) { try { uploadedAudioEl.pause(); } catch (_) {} }
-}
-
-function startLoop() { const tok = ++loopTok; const step = ms => { if (tok !== loopTok || !isRunning) return; render(ms); if (tok === loopTok && isRunning) requestAnimationFrame(step); }; requestAnimationFrame(step); }
-function startStory(withExport = false) {
-  initAudio(); if (isExporting) hentikanRekamEkspor(); loopTok++; isRunning = false;
-  buildTimeline();
-  audioPending = false; pendingExport = false;
-  if (uploadedAudioUrl) {
-    try {
-      if (!uploadedAudioEl) {
-        uploadedAudioEl = new Audio(uploadedAudioUrl);
-        if (audioCtx && !uploadedSourceNode) { uploadedSourceNode = audioCtx.createMediaElementSource(uploadedAudioEl); uploadedSourceNode.connect(analyserNode); uploadedSourceNode.connect(audioCtx.destination); if (exportAudioDest) uploadedSourceNode.connect(exportAudioDest); }
-      }
-      uploadedAudioEl.onplaying = () => { if (!audioPending) return; audioPending = false; startTime = performance.now(); if (pendingExport) { pendingExport = false; mulaiRekamEkspor(); } };
-      uploadedAudioEl.currentTime = 0; audioPending = true; audioWaitStart = performance.now(); pendingExport = withExport;
-      const p = uploadedAudioEl.play(); if (p && p.catch) p.catch(() => {});
-    } catch (_) { audioPending = false; }
-  }
-  clkCT = -1; clkPerf = 0; lastBeatIdx = -1; lastShotIdx = -1; shotStartT = 0; lastKickT = -9;
-  NPC_PRESENCE.forEach((p, idx) => { p.alpha = 0; p.x = 535 + idx * 185; }); ANDI_X_SPRING.snap(W / 2);
-  startTime = performance.now(); prevFrameMs = startTime; isRunning = true; startLofiBgm();
-  document.getElementById('startScreen').classList.add('hidden');
-  if (withExport && !pendingExport) mulaiRekamEkspor(); startLoop();
-}
-function advanceBeatManual() {
-  if (!isRunning || !TL.length || audioPending) return;
-  const nb = TL[(lastBeatIdx + 1) % TL.length], target = Math.max(0, nb.t0 - syncOffsetSec);
-  if (uploadedAudioEl && !uploadedAudioEl.paused) uploadedAudioEl.currentTime = target; else startTime = performance.now() - target * 1000;
-}
-function openMenu() { loopTok++; isRunning = false; audioPending = false; pendingExport = false; stopLofiBgm(); if (isExporting) hentikanRekamEkspor(); if (uploadedAudioEl) { try { uploadedAudioEl.pause(); } catch (_) {} } document.getElementById('startScreen').classList.remove('hidden'); }
-
-window.addEventListener('keydown', e => { if (e.code === 'Space' && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); advanceBeatManual(); } });
-document.getElementById('btnMenu').addEventListener('click', openMenu);
-document.getElementById('btnNextShot').addEventListener('click', advanceBeatManual);
-document.getElementById('btnStart').addEventListener('click', () => startStory(false));
-document.getElementById('btnReplay').addEventListener('click', () => startStory(false));
-document.getElementById('btnExportStart').addEventListener('click', () => startStory(true));
-document.getElementById('btnExportTop').addEventListener('click', () => startStory(true));
-
-/* ===== BOOT OTOMATIS SAAT DIJALANKAN OLEH buat_video.js ===== */
-(async function bootV44() {
+(async function bootV45() {
   try {
     if (STORY_DATA.audioUrl) {
       const res = await fetch(STORY_DATA.audioUrl);
-      if (res.ok) {
-        const arrBuf = await res.arrayBuffer();
-        uploadedAudioUrl = STORY_DATA.audioUrl;
-        await analyzeAudioFromArrayBuffer(arrBuf);
-      }
+      if (res.ok) await analyzeAudioFromArrayBuffer(await res.arrayBuffer());
     }
-  } catch (e) {
-    console.warn('Gagal muat audio otomatis:', e);
-  }
+  } catch (e) { console.warn(e); }
   buildTimeline();
-  window.__V43_READY__ = true;
+  window.__V45_READY__ = true;
 })();
 </script>
 </body>
