@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (V45.0 — Zero-Hardcode VO-Driven NPC Engine) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (V45.1 — Auto-Detect Command + Pre-Render VO Analyzer) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -11,16 +11,46 @@ const ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || '';
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_TOKEN || process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 
-const JUDUL = (process.env.INPUT_JUDUL || process.env.JUDUL || '').trim();
-const BAHASA = (process.env.INPUT_BAHASA || process.env.BAHASA || 'Indonesia').trim();
-const UKURAN = (process.env.INPUT_UKURAN || process.env.UKURAN || '9:16').trim();
-
 if (!GEMINI_API_KEY) {
   console.error('ERROR: GEMINI_API_KEY belum diisi!');
   process.exit(1);
 }
+
+/* ===== 1. DETEKSI OTOMATIS PERINTAH /cut SEPERTI BIASA (TANPA SETTING MANUAL) ===== */
+function bacaPerintahOtomatis() {
+  // Baca dari semua kemungkinan sumber perintah bot (/cut via argv, ENV, atau file input jika ada)
+  const dariArgv = process.argv.slice(2).join(' ');
+  const dariEnv = process.env.INPUT_JUDUL || process.env.JUDUL || process.env.TOPIC || process.env.TEXT || process.env.PROMPT || '';
+  let teks = (dariEnv || dariArgv || '').trim();
+
+  // Bersihkan awalan /cut atau /cut@namabot kalau ikut terbawa
+  teks = teks.replace(/^\/cut(?:@\w+)?\s*/i, '').trim();
+
+  // Deteksi rasio jika diselipkan di perintah (default 9:16)
+  let ukuran = (process.env.INPUT_UKURAN || process.env.UKURAN || '').trim();
+  const matchRasio = teks.match(/\b(9:16|16:9|1:1|4:5)\b/);
+  if (matchRasio) {
+    if (!ukuran) ukuran = matchRasio[1];
+    teks = teks.replace(matchRasio[0], '').replace(/\s+/g, ' ').trim();
+  }
+
+  // Deteksi bahasa jika diselipkan di ENV (default Indonesia)
+  const bahasa = (process.env.INPUT_BAHASA || process.env.BAHASA || 'Indonesia').trim();
+
+  return {
+    judul: teks,
+    ukuran: ukuran || '9:16',
+    bahasa
+  };
+}
+
+const INPUT = bacaPerintahOtomatis();
+const JUDUL = INPUT.judul;
+const UKURAN = INPUT.ukuran;
+const BAHASA = INPUT.bahasa;
+
 if (!JUDUL) {
-  console.error('ERROR: INPUT_JUDUL masih kosong! Masukkan topik/judul saat menjalankan render.');
+  console.error('ERROR: Perintah topik/judul tidak terbaca. Pastikan argumen /cut diteruskan ke buat_video.js.');
   process.exit(1);
 }
 
@@ -121,7 +151,7 @@ Topik Video: "${JUDUL}"
 Bahasa: ${BAHASA}
 
 ATURAN PENULISAN:
-1. Tulis "script": 10-13 kalimat narasi orang pertama ("gue" atau "aku" konsisten) yang sangat visual, spesifik lokasi & aksinya (misal di kamar tidur rebahan, di dalam mobil malam hari, di pinggir jalan depan gerobak nasi goreng, di dapur, di kelas, dll), lengkap dengan 2-4 dialog karakter lain di dalam tanda kutip ganda "...".
+1. Tulis "script": 10-13 kalimat narasi orang pertama ("gue" atau "aku" konsisten) yang sangat visual, jelas lokasi & aksinya (misal di kamar tidur rebahan, di dalam mobil malam hari, di depan gerobak nasi goreng, di dapur, di kelas, dll), lengkap dengan 2-4 dialog karakter lain di dalam tanda kutip ganda "...".
 2. Tentukan "voiceProfile":
    - "gender": "male" atau "female"
    - "style": "energetic_comedy" | "chill_sarcastic" | "dramatic_tense"
@@ -167,43 +197,40 @@ KELUARKAN HANYA JSON MURNI:
   };
 }
 
-/* ===== TAHAP 2: SUTRADARA ANALISA NASKAH VO -> NPC-ONLY + BACKGROUND + POSE NYATA ===== */
+/* ===== TAHAP 2: SISTEM ANALISA NASKAH VO SEBELUM RENDER (VO NGOMONG APA -> NPC NGAPAIN) ===== */
 async function analisaNaskahKeAdeganNPC(storyData) {
-  const prompt = `Kamu adalah SUTRADARA ANIMASI 2D BERGAYA TEKOTOK.
-Dalam sistem ini **TIDAK ADA KARAKTER UTAMA TETAP!**
-Di dalam layar **HANYA ADA karakter-karakter NPC** yang muncul, berganti pakaian/rambut/peran, berpose nyata, dan berdialog **1000% NURUT PADA KATA-KATA NASKAH VO DI BAWAH INI**.
+  const prompt = `Kamu adalah SISTEM ANALISA VISUAL OTOMATIS UNTUK ANIMASI 2D GAYA TEKOTOK.
+Tugasmu: Baca NASKAH VO di bawah ini dari awal sampai akhir sebelum video dirender, lalu petakan SETIAP POTONGAN KATA VO menjadi aksi nyata para **NPC** (TIDAK ADA karakter utama tetap!).
 
-NASKAH VO LENGKAP YANG AKAN DIANALISA:
+NASKAH VO YANG AKAN DIRENDER:
 """
 ${storyData.script}
 """
 
-ATURAN MUTLAK (WAJIB DIPATUHI):
-1. **ANALISA KATA PER KATA NASKAH VO:** Pecah naskah di atas menjadi potongan adegan pendek (4-10 kata per adegan) secara berurutan dari kata pertama sampai kata terakhir tanpa mengurangi/mengubah satu kata pun.
+ATURAN MUTLAK (WAJIB 100% NURUT VO):
+1. **PECAH NASKAH VO PER FRASA PENDEK (4-10 KATA PER ADEGAN):** Berurutan 100% dari awal sampai akhir tanpa mengurangi/mengubah satu kata pun.
 2. **100% NPC-ONLY (TIDAK ADA KARAKTER UTAMA):**
-   - Setiap adegan berisi daftar \`"npcs"\` (1 sampai 3 NPC yang sedang diperankan di frasa VO tersebut).
-   - Jika VO bercerita *"gue lagi tiduran di kamar tidur"*, buat NPC yang berperan sebagai si pencerita di adegan itu (misal \`"role": "storyteller_npc"\`, \`"label": ""\`) dengan pose \`"sleeping_bed"\` dan latar \`"bedroom"\`!
-   - Jika VO memunculkan tokoh lain (misal *"teman gue bangun dari kursi belakang"*, *"abang nasi goreng"*, *"nyokap"*, *"kasir"*), munculkan NPC dengan penampilan, gender, dan aksesori yang 100% cocok dengan ucapan VO!
-   - Jika kalimatnya dialog kutipan \`"..."\`, wajib set \`"isSpeaking": true\` pada NPC yang mengucapkan dialog tersebut agar mulutnya bergerak bicara dan kamera fokus ke dia.
-3. **POSE TUBUH NYATA SESUAI VO (\`"pose"\`):**
-   - \`"sleeping_bed"\`: karakter benar-benar berbaring di atas kasur dengan bantal, selimut, mata merem, dan animasi Zzz (WAJIB dipakai saat VO menyebut tidur / kasur / kamar tidur / bangun tidur!).
-   - \`"driving_car"\`: karakter duduk di kursi pengemudi memegang setir mobil (WAJIB dipakai saat VO menyebut nyetir / di dalam mobil / kaca mobil!).
-   - \`"sitting_chair"\`: karakter duduk di kursi/meja (kelas, kantor, kafe, kursi penumpang).
-   - \`"running"\`: karakter berlari kencang dengan kaki & tangan mengayun.
-   - \`"crying_knees"\`: karakter jongkok/lemas menangis atau frustrasi.
-   - \`"standing"\`: karakter berdiri berinteraksi / menunjuk / memegang benda.
-4. **BACKGROUND DINAMIS & PROPERTI LINGKUNGAN (\`"environment"\`):**
-   Jangan gunakan template kaku! Rancang komposisi lingkungan visual yang langsung digambar canvas sesuai ucapan VO saat itu:
-   - \`"setting"\`: deskripsi singkat tempat sesuai VO (misal \`"bedroom"\`, \`"car_interior_night"\`, \`"street_food_cart"\`, \`"kitchen"\`, \`"classroom"\`, \`"living_room"\`, \`"office"\`, \`"hospital"\`, \`"rainy_street"\`, \`"haunted_corridor"\`, \`"supermarket"\`, \`"bathroom"\`).
-   - \`"skyTop"\` & \`"skyBottom"\`: warna hex gradasi suasana (malam gelap \`"#090d16"\`, siang cerah \`"#38bdf8"\`, kamar hangat \`"#312e81"\`, horor ungu \`"#2e1065"\`, dll).
-   - \`"floorColor"\`: warna hex lantai/aspal/karpet.
+   - Di layar hanya muncul NPC yang sedang diceritakan di potongan VO itu (1 sampai 3 NPC).
+   - Jika VO menyebut *"gue lagi tiduran di kamar"*, tampilkan NPC dengan pose \`"sleeping_bed"\` di atas kasur kamar tidur!
+   - Jika VO menyebut tokoh lain (*"nyokap"*, *"teman gue"*, *"abang nasi goreng"*, *"bos"*, *"hantu"*), ganti/munculkan NPC dengan wujud, gender, dan pakaian yang 100% sesuai ucapan VO!
+   - Jika potongan VO berupa dialog kutipan \`"..."\`, wajib set \`"isSpeaking": true\` pada NPC yang mengucapkan dialog itu agar mulutnya bicara dan berekspresi.
+3. **POSE TUBUH NPC (\`"pose"\`) WAJIB SESUAI UCAPAN VO:**
+   - \`"sleeping_bed"\`: NPC berbaring tidur beneran di kasur dengan bantal & Zzz (wajib saat VO menyebut tidur / kasur / kamar tidur / bangun tidur).
+   - \`"driving_car"\`: NPC duduk menyetir memegang setir mobil (wajib saat VO menyebut nyetir / dalam mobil).
+   - \`"sitting_chair"\`: NPC duduk di kursi/meja.
+   - \`"running"\`: NPC berlari kencang.
+   - \`"standing"\`: NPC berdiri berinteraksi / menunjuk / memegang benda.
+4. **BACKGROUND & PROPERTI (\`"environment"\`) WAJIB SESUAI LOKASI DI VO:**
+   - \`"setting"\`: nama tempat sesuai VO (misal \`"bedroom"\`, \`"car_interior_night"\`, \`"street_food_cart"\`, \`"kitchen"\`, \`"classroom"\`, \`"living_room"\`, \`"office"\`, \`"rainy_street"\`).
+   - \`"skyTop"\` & \`"skyBottom"\`: warna hex suasana.
+   - \`"floorColor"\`: warna hex lantai.
    - \`"timeOfDay"\`: \`"day"\` | \`"night"\` | \`"indoor"\`
-   - \`"weather"\`: \`"none"\` | \`"rain"\` | \`"fog_mist"\` | \`"stars"\` | \`"sparks"\`
-   - \`"props"\`: array 1-4 objek lingkungan yang digambar langsung di background sesuai VO! Pilih dari:
-     \`"bed_pillow"\`, \`"wardrobe"\`, \`"lamp_night"\`, \`"car_windshield_fog"\`, \`"steering_wheel"\`, \`"street_food_cart"\`, \`"wok_fire"\`, \`"fridge"\`, \`"stove"\`, \`"sink_water"\`, \`"sofa_tv"\`, \`"school_board"\`, \`"office_desk"\`, \`"hospital_bed"\`, \`"rain_puddle"\`, \`"ghost_orb"\`, \`"tree_street"\`
-   - \`"roomSign"\`: teks papan/label lokasi singkat jika relevan (misal \`"KAMAR TIDUR"\`, \`"NASI GORENG"\`, atau \`""\`).
+   - \`"weather"\`: \`"none"\` | \`"rain"\` | \`"stars"\`
+   - \`"props"\`: array objek latar yang langsung digambar canvas sesuai VO:
+     \`"bed_pillow"\`, \`"wardrobe"\`, \`"lamp_night"\`, \`"car_windshield_fog"\`, \`"steering_wheel"\`, \`"street_food_cart"\`, \`"wok_fire"\`, \`"fridge"\`, \`"school_board"\`, \`"office_desk"\`, \`"sofa_tv"\`
+   - \`"roomSign"\`: label tempat 1-2 kata jika VO menyebut ruangan/tempat (misal \`"KAMAR TIDUR"\`, atau \`""\`).
 5. **BENDA DI TANGAN NPC (\`"heldItem"\`):**
-   - Jika VO menyebut NPC memegang/mengelap/membawa benda fisik (lap kain, hp, wajan, sendok, gelas, es batu, payung, buku, dll), isi \`"heldItem": "emoji|NAMA BENDA"\` langsung di tangan NPC tersebut. TIDAK ADA KOTAK KARTU VISUAL MELAYANG!
+   - Jika VO menyebut NPC memegang/membawa benda (lap, hp, wajan, sendok, es batu, payung, dll), isi \`"heldItem": "emoji|NAMA BENDA"\` agar langsung dipegang tangan NPC.
 
 KELUARKAN HANYA JSON MURNI:
 {
@@ -242,9 +269,9 @@ KELUARKAN HANYA JSON MURNI:
   ]
 }`;
 
-  const result = await panggilGeminiJSON(prompt, 'Tahap2-SutradaraVO-NPC');
+  const result = await panggilGeminiJSON(prompt, 'Tahap2-AnalisaNaskahVO');
   if (!result || !Array.isArray(result.scenes) || result.scenes.length === 0) {
-    throw new Error('Sutradara AI gagal menyusun adegan NPC dari VO.');
+    throw new Error('Sistem gagal menganalisa adegan NPC dari naskah VO.');
   }
 
   storyData.scenes = result.scenes.map((sc) => {
@@ -429,9 +456,9 @@ function mulaiServerLokal(dir) {
 async function kirimVideoTelegram(videoPath, data) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   const caption =
-    `🎬 STORYTIME NPC-ONLY V45.0 SELESAI!\n\n` +
+    `🎬 STORYTIME NPC-ONLY V45.1 SELESAI!\n\n` +
     `📍 Judul: ${bersihkanMarkdown(data.title)}\n` +
-    `🎭 Total Adegan VO: ${data.scenes.length} adegan (100% NPC & Background Dinamis)\n\n` +
+    `🎭 Total Adegan VO: ${data.scenes.length} adegan (100% NPC & Background sesuai VO)\n\n` +
     `📝 ${bersihkanMarkdown(data.desc)}\n` +
     `🏷️ ${bersihkanMarkdown(data.tags)}`;
 
@@ -445,25 +472,25 @@ async function kirimVideoTelegram(videoPath, data) {
   if (!json.ok) throw new Error(`Telegram Error ${json.error_code}: ${json.description}`);
 }
 
-/* ===== PROSES UTAMA ===== */
+/* ===== PROSES UTAMA (OTOMATIS AKTIF SAAT DIPANGGIL BOT) ===== */
 (async () => {
   try {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 MEMASAK STORYTIME V45.0 (NPC-ONLY)\nTopik: ${JUDUL}\n1️⃣ Menulis naskah & menganalisa setiap adegan VO...`);
+    await kirimPesanTelegram(`🔔 MEMPROSES PERINTAH: ${JUDUL}\n1️⃣ Menyusun naskah & menganalisa setiap adegan VO untuk NPC...`);
 
-    console.log('1. Menulis naskah VO dari topik...');
+    console.log('1. Menyusun naskah VO...');
     const storyData = await tulisNaskahVO(dim, ttsInfo);
 
-    console.log('2. Menganalisa naskah VO kata-per-kata ke adegan NPC + Background + Pose nyata...');
+    console.log('2. Sistem analisa aktif: mengecek VO ngomong apa -> menentukan pose NPC & latar belakang...');
     await analisaNaskahKeAdeganNPC(storyData);
     storyData.audioUrl = 'vo.mp3';
 
     console.log('3. Merekam audio Voice Over...');
     await buatAudioVO(storyData, 'vo.mp3', ttsInfo);
 
-    console.log('4. Mengisi data hasil analisa VO ke template.html kosongan -> index.html...');
+    console.log('4. Merakit index.html dari hasil analisa VO...');
     let tpl = fs.readFileSync('template.html', 'utf8');
     const safeTitle = storyData.title.replace(/"/g, '&quot;');
     const safeJson = JSON.stringify(storyData).replace(/<\/script>/gi, '<\\/script>');
@@ -472,7 +499,7 @@ async function kirimVideoTelegram(videoPath, data) {
              .replace('__STORY_DATA_JSON__', () => safeJson);
     fs.writeFileSync('index.html', tpl, 'utf8');
 
-    console.log('5. Merender frame animasi V45.0...');
+    console.log('5. Merender animasi 100% NPC sesuai VO...');
     const { server, port } = await mulaiServerLokal(process.cwd());
     const browser = await chromium.launch({
       headless: true,
@@ -513,12 +540,12 @@ async function kirimVideoTelegram(videoPath, data) {
       { stdio: 'inherit' }
     );
 
-    console.log('7. Mengirim ke Telegram...');
+    console.log('7. Mengirim video ke Telegram...');
     await kirimVideoTelegram('output_final.mp4', storyData);
     console.log('=== SELESAI 100%! ===');
   } catch (err) {
     console.error('ERROR:', err);
-    await kirimPesanTelegram(`❌ GAGAL RENDER V45.0: ${err.message}`);
+    await kirimPesanTelegram(`❌ GAGAL RENDER: ${err.message}`);
     process.exit(1);
   }
 })();
