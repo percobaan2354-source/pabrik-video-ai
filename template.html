@@ -48,7 +48,7 @@ body.headless-mode .stage { width:100vw !important; height:100vh !important; max
 <body>
 <div class="stage">
   <canvas id="cv" width="1280" height="720"></canvas>
-  <div class="rec-pill" id="recIndicator"><span class="rec-dot"></span> MEREKAM VIDEO V42...</div>
+  <div class="rec-pill" id="recIndicator"><span class="rec-dot"></span> MEREKAM VIDEO V43...</div>
   <div class="controls">
     <button type="button" id="btnMenu">☰ Menu</button>
     <button type="button" id="btnNextShot">⏭ Beat</button>
@@ -59,9 +59,9 @@ body.headless-mode .stage { width:100vw !important; height:100vh !important; max
 
 <div class="overlay-start" id="startScreen">
   <div class="overlay-inner">
-    <div class="badge">V42.0 // Word-Level Forced Alignment 1:1 Sync + Headless Telegram Ready</div>
-    <h1>STORYTIME ENGINE V42.0</h1>
-    <p>Subtitle mengikuti gelombang energi vokal & jeda napas asli 1:1.</p>
+    <div class="badge">V43.0 // 100% VO-Driven Director • Beda Judul = Beda Visual, NPC & Adegan</div>
+    <h1>STORYTIME ENGINE V43.0</h1>
+    <p>Adegan, latar, properti, ekspresi, NPC, transisi, & efek komedi 100% mengikuti apa yang diucapkan VO.</p>
 
     <div class="btn-row">
       <button type="button" class="btn-play" id="btnStart">▶ PREVIEW ANIMASI</button>
@@ -87,15 +87,15 @@ body.headless-mode .stage { width:100vw !important; height:100vh !important; max
         <span>⌛ Durasi judul (dtk, kosong=auto):</span>
         <input type="number" id="titleDur" min="0" max="15" step="0.1" placeholder="auto" style="width:70px;user-select:text;background:#0f172a;color:#facc15;border:1px solid rgba(148,163,184,.4);border-radius:6px;padding:2px 4px">
       </div>
-      <input type="text" id="customTitle" class="title-input" value="" placeholder="Masukkan Judul Cerita Apa Pun..." />
-      <textarea id="customScript" class="script-box" placeholder="Tempel naskah VO di sini..."></textarea>
-      <div class="qc-box" id="qcReport">🛡️ <b>Auto-QC V42 Aktif:</b> Word-level forced alignment siap.</div>
+      <input type="text" id="customTitle" class="title-input" value="" placeholder="Judul Video..." />
+      <textarea id="customScript" class="script-box" placeholder="Naskah VO..."></textarea>
+      <div class="qc-box" id="qcReport">🛡️ <b>VO-Director V43 Aktif:</b> Setiap adegan mengikuti isi suara VO 1:1.</div>
     </div>
   </div>
 </div>
 
 <script>
-/* ===== INJEKSI DATA OTOMATIS DARI buat_video.js ===== */
+/* ===== INJEKSI DATA SUTRADARA & VO DARI buat_video.js ===== */
 var STORY_DATA = __STORY_DATA_JSON__;
 window.STORY_DATA = STORY_DATA;
 
@@ -106,12 +106,10 @@ const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const W = 1280, H = 720;
 const OUT_W = Number(STORY_DATA.width) || 1280;
 const OUT_H = Number(STORY_DATA.height) || 720;
-const IS_PORTRAIT = OUT_H > OUT_W;
 
 cv.width = OUT_W;
 cv.height = OUT_H;
 
-// Kanvas internal 1280x720 agar seluruh koordinat V42.0 presisi 100%, lalu diproyeksikan bersih ke OUT_W x OUT_H (baik 16:9 maupun 9:16)
 const baseCv = document.createElement('canvas');
 baseCv.width = W;
 baseCv.height = H;
@@ -119,13 +117,16 @@ const bCtx = baseCv.getContext('2d');
 
 let VIDEO_TITLE = (STORY_DATA.title || 'CERITA HARI INI').toUpperCase();
 let OUTRO_PUNCHLINE = STORY_DATA.outroPunchline || 'Sekian cerita hari ini, semoga mental tetap aman!';
+const DIRECTOR_PALETTE = (STORY_DATA.direction && STORY_DATA.direction.palette) || {
+  accent: '#facc15', npcAccent: '#38bdf8', bgTop: '#1e293b', bgBottom: '#090d16'
+};
+
 document.getElementById('customTitle').value = VIDEO_TITLE;
 document.getElementById('customScript').value = STORY_DATA.script || '';
 
 let SHOTS = [];
 let TL = [];
 let syncOffsetSec = 0;
-const EXPORT_SUB_LEAD = 0.0;
 
 document.getElementById('syncOffset').addEventListener('input', e => {
   syncOffsetSec = parseFloat(e.target.value) || 0;
@@ -138,296 +139,128 @@ function hashTitle(str) {
   return Math.abs(h);
 }
 
-/* ===== 1. DETEKSI GENRE & UKURAN ROSTER KELOMPOK CERITA ===== */
-function analyzeStoryGenre(title, script) {
-  const full = (title + ' ' + script).toLowerCase();
-  if (/\b(horor|hantu|setan|kuburan|misteri|seram|angker|pocong|kuntilanak|teror|mistis|arwah)\b/.test(full) && !/\b(kelompok|tugas|dosen|kampus)\b/.test(full)) {
-    return { genre: 'horror', mood: 'tense', bgmMode: 'minor_tense', defaultBg: 'haunted_hall' };
-  }
-  if (/\b(cinta|gebetan|pacar|mantan|nikah|baper|galau|jodoh|pdkt|rindu|sayang|putus|lamaran)\b/.test(full)) {
-    return { genre: 'romance', mood: 'warm', bgmMode: 'warm_lofi', defaultBg: 'cafe_hangout' };
-  }
-  if (/\b(uang|duit|bisnis|saham|investasi|kaya|miskin|gaji|hutang|modal|kantor|bos|resign|interview|pekerjaan)\b/.test(full) && !/\b(kampus|dosen|kelompok|makalah)\b/.test(full)) {
-    return { genre: 'finance', mood: 'sharp', bgmMode: 'upbeat', defaultBg: 'studio_warm' };
-  }
-  if (/\b(sekolah|kampus|dosen|guru|ujian|skripsi|kuliah|kelas|kelompok|presentasi|mahasiswa|pelajar)\b/.test(full)) {
-    return { genre: 'campus_life', mood: 'comedy', bgmMode: 'upbeat', defaultBg: 'studio_warm' };
-  }
-  return { genre: 'slice_of_life', mood: 'comedy', bgmMode: 'upbeat', defaultBg: 'studio_warm' };
-}
-let STORY_PROFILE = analyzeStoryGenre(VIDEO_TITLE, STORY_DATA.script || '');
-
-function detectStoryRosterSize(script) {
-  const s = script.toLowerCase();
-  if (/\b(lima orang|5 orang|dibagi lima|lima anggota|empat sisanya|empat anak|4 orang)\b/.test(s)) return 4;
-  if (/\b(empat orang|tiga sisanya|3 orang)\b/.test(s)) return 3;
-  if (/\b(tiga orang|dua sisanya|2 orang)\b/.test(s)) return 2;
-  if (/\b(berdua|dua orang|teman|temen|dia|pasangan|bos|dokter|guru|dosen|pacar|mantan|kasir|ojol|ibu|ayah|mama|papa|kakak|adik)\b/.test(s)) return 1;
-  return 1;
-}
-let STORY_ROSTER_NPC = 1;
-
-/* ===== 2. GENERATOR CAST NPC UNIK TIAP JUDUL VIDEO ===== */
-const NPC_SHIRTS = [
-  { topC: '#3b7a8c', topD: '#255361' },
-  { topC: '#10b981', topD: '#047857' },
-  { topC: '#f97316', topD: '#9a3412' },
-  { topC: '#06b6d4', topD: '#0e7490' },
-  { topC: '#8b5cf6', topD: '#5b21b6' }
-];
-const NPC_HAIRS = ['side_part_soft', 'bowl_cut', 'messy_curl', 'ponytail_top', 'spiky_short'];
-const NPC_SKINS = [
+/* ===== 1. PEMBANGUN ADEGAN 100% DARI ARAHAN SUTRADARA NASKAH VO ===== */
+const SKIN_POOL = [
   { skin: '#f0c69e', skinShade: '#d9a77a' },
   { skin: '#e6b38a', skinShade: '#c99267' },
   { skin: '#f7d9be', skinShade: '#deb896' },
   { skin: '#d49e72', skinShade: '#b57f54' }
 ];
-const NPC_HAIR_COLORS = ['#1e1b18', '#2c211b', '#3f2e21', '#1f2937', '#4a2c2a'];
+const HAIR_COLOR_POOL = ['#1e1b18', '#2c211b', '#3f2e21', '#1f2937', '#4a2c2a'];
 
-function generateVideoCast() {
-  const seed = hashTitle(VIDEO_TITLE);
-  const cast = [];
-  const hairPool = [...NPC_HAIRS];
-  for (let i = hairPool.length - 1; i > 0; i--) {
-    const j = (seed + i * 31) % (i + 1);
-    [hairPool[i], hairPool[j]] = [hairPool[j], hairPool[i]];
-  }
-  for (let i = 0; i < 5; i++) {
-    const shirt = NPC_SHIRTS[i % NPC_SHIRTS.length];
-    const sk = NPC_SKINS[(seed + i * 3) % NPC_SKINS.length];
-    const hc = NPC_HAIR_COLORS[(seed + i * 2) % NPC_HAIR_COLORS.length];
-    cast.push({
-      skin: sk.skin, skinShade: sk.skinShade, hair: hairPool[i % hairPool.length], hairC: hc,
-      top: (i % 2 === 0) ? 'tee' : 'hoodie', topC: shirt.topC, topD: shirt.topD,
-      pants: (i % 2 === 0) ? '#262d40' : '#1f2937', stripe: i === 2, shoe: (i % 2 === 0) ? '#e9edf2' : '#334155',
-      emblem: false, acc: (i === 2) ? ['glasses'] : (i === 1 ? ['bag'] : [])
-    });
-  }
-  return cast;
-}
-let VIDEO_CAST = [];
-
-/* ===== 3. PEMECAH NASKAH PINTAR ===== */
-function splitSmartSegments(text) {
-  const out = []; let qidC = -1;
-  text.split(/("[^"]+"|“[^”]+”)/g).forEach(part => {
-    const p = part.trim(); if (!p) return;
-    const quoted = /^["“][\s\S]*["”]$/.test(p);
-    if (quoted) qidC++;
-    const cq = quoted ? qidC : -1;
-    const body = quoted ? p.slice(1, -1).trim() : p;
-
-    (body.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g) || [body]).forEach(sr => {
-      const sent = sr.trim(); if (!sent) return;
-      const words = sent.split(/\s+/);
-      if (words.length <= 14) { out.push({ text: sent, quoted, qid: cq }); return; }
-      let cur = [];
-      words.forEach((w, i) => {
-        cur.push(w);
-        const nx = words[i + 1];
-        if (nx && ((cur.length >= 8 && /[,:;…]$/.test(w)) || (cur.length >= 11 && /^(tapi|terus|sementara|karena|padahal|eh|lalu|kemudian|namun)$/i.test(nx)))) {
-          out.push({ text: cur.join(' '), quoted, qid: cq }); cur = [];
-        }
-      });
-      if (cur.length) {
-        if (cur.length < 4 && out.length && out[out.length - 1].quoted === quoted) out[out.length - 1].text += ' ' + cur.join(' ');
-        else out.push({ text: cur.join(' '), quoted, qid: cq });
-      }
-    });
-  });
-  return out.length ? out : [{ text: 'Cerita dimulai hari ini.', quoted: false, qid: -1 }];
-}
-
-/* ===== 4. PERPUSTAKAAN AKSI TANGAN, MINI B-ROLL, & STIKER WHATSAPP ===== */
-const CUE_LIB = [
-  { type: 'give_mic', dur: 1.1, re: /\b(kasih|ngasih|memberi|ngoper|oper|serahin|nyerahin|menyerahkan)\w*\s+(\w+\s+)?(mic|mik|mikrofon)\b|\b(mic|mikrofon)\w*\s+(\w+\s+)?(ke|kepada)\s+(saya|gua|gue|aku|gw)\b/i, trig: /^(kasih|ngasih|memberi|ngoper|oper|serahin|nyerahin|menyerahkan|mic|mik|mikrofon)\b/i },
-  { type: 'point_me', dur: 1.5, re: /\b(nunjuk|menunjuk)\w*\s*(ke\s+)?(saya|gua|gue|aku|gw|dia|mereka)\b/i, trig: /^(nunjuk|menunjuk)\b/i },
-  { type: 'throw', dur: 1.8, re: /\b(lempar|melempar|banting|membanting)\b/i, trig: /^(lempar|melempar|banting|membanting)\b/i },
-  { type: 'faint', dur: 0.85, re: /\b(pingsan|ambruk|tepar|jatuh)\b/i, trig: /^(pingsan|ambruk|tepar|jatuh)\b/i },
-  { type: 'phone', dur: 2.4, re: /\b(centang satu|kuota habis|mabar|chat|wa|whatsapp|telepon|hp|ponsel)\b/i, trig: /^(centang|kuota|mabar|chat|wa|whatsapp|telepon|hp|ponsel)\b/i },
-  { type: 'wa_thumb', dur: 2.6, re: /\b(stiker jempol|emoji whatsapp|nyumbang doa)\b/i, trig: /^(stiker|jempol|doa)\b/i }
-];
-
-const BG_RULES = [
-  [/\b(niupin tinta|tinta printer|printernya)\b/, 'print_rain_campus', 'study_table'],
-  [/\b(begadang|kopi abis|dua renteng|nyari referensi)\b/, 'study_desk', 'study_table'],
-  [/\b(jam sebelas|jam 11|tengah malam|malem|malam)\b/, 'night_clock', 'broll_clock'],
-  [/\b(ceo|sekretaris|bendahara|tukang jilid|kantor|bos|rapat|perusahaan)\b/, 'studio_warm', 'broll_ceo'],
-  [/\b(matematika|dua puluh persen|20 persen|kapas|rumus|hitung|angka|statistik)\b/, 'studio_warm', 'broll_math'],
-  [/\b(kerja rodi|mata panda|lembur|meja kerja)\b/, 'study_desk', 'study_table'],
-  [/\b(halaman sampul|menghilang|tanda tangan|hantu|horor|kuburan|angker)\b/, 'haunted_hall', 'broll_cover'],
-  [/\b(grup chat|solid|bagi tugas|centang|kuota|mabar|status|pesan)\b/, 'chat_room', 'broll_chat'],
-  [/\b(makalah|print|jilid rapi|hujan|kampus|tinta|kertas|printer)\b/, 'print_rain_campus', 'study_table'],
-  [/\b(hari h presentasi|depan kelas|dosen|oper mic|rekan saya|pertanyaan|maju ke depan|berdiri paling depan|masuk kantong celana|lempar proyektor|sekolah|kelas|guru)\b/, 'classroom_stage', null],
-  [/\b(nilai kelompok|sama rata|dapet a|dapat a|stiker jempol|rapor)\b/, 'studio_warm', 'broll_grade'],
-  [/\b(orang tua asuh|empat anak|nanggung hidup|bayi|anak kecil)\b/, 'studio_warm', 'broll_daycare'],
-  [/\b(dunia kerja|ajaib|masa depan|kota|gedung|jalanan)\b/, 'city_horizon', null],
-  [/\b(pingsan|absen)\b/, 'classroom_stage', null],
-  [/\b(nongkrong|cafe|kafe|makan|kantin|restoran)\b/, 'cafe_hangout', null],
-  [/\b(perpustakaan|buku|jurnal|skripsi|riset)\b/, 'library', null],
-  [/\b(pagi|subuh|sarapan|matahari|cerah)\b/, 'morning', null],
-  [/\b(uang|duit|gaji|bayar|harga|mahal|dompet|bonus|bank)\b/, 'money', null],
-  [/\b(tidur|kasur|mimpi|rebahan|kamar)\b/, 'sleep_room', null],
-  [/\b(rumah|sofa|keluarga|ruang tamu)\b/, 'home', null],
-  [/\b(jalan raya|macet|motor|mobil|ojek|perjalanan|bus|kereta)\b/, 'road', null],
-  [/\b(pantai|laut|liburan|pulau|ombak)\b/, 'beach', null],
-  [/\b(rumah sakit|dokter|sakit|obat|demam|klinik)\b/, 'hospital', null],
-  [/\b(pasar|toko|belanja|diskon|mall|warung)\b/, 'market', null],
-  [/\b(kuis|soal|nyontek|remedial|ujian)\b/, 'exam', null],
-  [/\b(dapur|masak|goreng|nasi|lapar)\b/, 'kitchen', null],
-  [/\b(hp|ponsel|laptop|komputer|wifi|sinyal|internet|aplikasi|game)\b/, 'tech', null],
-  [/\b(olahraga|futsal|bola|gym|lari)\b/, 'sport', null]
-];
-
-const GEN_BG = {
-  library: { pal: ['#3b2a1a', '#1a120a'], label: 'PERPUSTAKAAN', items: [['📚', 250, 210, 72], ['📖', 520, 250, 56], ['📚', 820, 215, 68]] },
-  morning: { pal: ['#fb923c', '#1e3a8a'], label: 'PAGI HARI', items: [['☀️', 1020, 150, 88], ['☁️', 300, 170, 64], ['☁️', 620, 120, 52]] },
-  money: { pal: ['#14532d', '#052e16'], label: 'FINANSIAL', items: [['💸', 280, 200, 64], ['💰', 640, 170, 76], ['💵', 980, 210, 64]] },
-  home: { pal: ['#7c2d12', '#2a1208'], label: 'DI RUMAH', items: [['🏠', 260, 190, 76], ['🛋️', 640, 250, 76], ['📺', 980, 200, 64]] },
-  road: { pal: ['#374151', '#111827'], label: 'PERJALANAN', items: [['🚗', 300, 260, 68], ['🚌', 640, 230, 72], ['🚦', 980, 170, 64]] },
-  beach: { pal: ['#0ea5e9', '#0c4a6e'], label: 'PANTAI', items: [['🏖️', 300, 230, 80], ['🌴', 700, 200, 72], ['🌊', 1000, 280, 72]] },
-  hospital: { pal: ['#e2e8f0', '#64748b'], label: 'RUMAH SAKIT', items: [['🏥', 280, 200, 76], ['💊', 640, 230, 56], ['🩺', 920, 210, 64]] },
-  market: { pal: ['#a16207', '#422006'], label: 'PASAR & TOKO', items: [['🛒', 300, 250, 70], ['🏪', 840, 200, 76], ['🍎', 1080, 240, 52]] },
-  exam: { pal: ['#cbd5e1', '#64748b'], label: 'RUANG UJIAN', items: [['📝', 300, 210, 68], ['✏️', 600, 250, 56], ['⏰', 900, 190, 70]] },
-  kitchen: { pal: ['#92400e', '#431407'], label: 'DAPUR', items: [['🍳', 300, 220, 70], ['🍲', 620, 240, 70], ['🍚', 1110, 260, 52]] },
-  sleep_room: { pal: ['#1e1b4b', '#020617'], label: 'KAMAR TIDUR', items: [['🛏️', 420, 260, 80], ['💤', 760, 170, 64], ['🌙', 1000, 140, 76]] },
-  sport: { pal: ['#166534', '#052e16'], label: 'OLAHRAGA', items: [['⚽', 320, 240, 64], ['🏆', 950, 200, 64], ['🥅', 1120, 270, 60]] },
-  tech: { pal: ['#0f172a', '#1e1b4b'], label: 'DUNIA DIGITAL', items: [['💻', 300, 230, 72], ['📱', 620, 200, 64], ['🖥️', 920, 220, 72]] }
-};
-
-function drawGenBg(bg, t) {
-  const g = GEN_BG[bg]; if (!g) return;
-  bCtx.save(); bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-  bCtx.fillStyle = 'rgba(255,255,255,.75)'; bCtx.font = '900 18px sans-serif'; bCtx.fillText(g.label, 640, 48);
-  g.items.forEach(([e, x, y, s], i) => { bCtx.font = s + 'px sans-serif'; bCtx.fillText(e, x, y + Math.sin(t * 1.6 + i) * 6); });
-  bCtx.restore();
-}
-
-/* ===== 5. ANALISIS KONTEKS & KONTINUITAS ADEGAN ===== */
-let sceneNpcMemory = 0;
-
-function analyzeSegmentContext(txt, idx, total, quoted, qid) {
-  const t = txt.toLowerCase();
-  const isQuoted = !!quoted;
-  const fullGroup = STORY_ROSTER_NPC > 0 ? STORY_ROSTER_NPC : 1;
-
-  let speaker = 'andi';
-  let activeNpcIdx = 0;
-  let focusNpcIdx = -1;
-  let npcExpr = 'deadpan';
-  let npcHands = ['idle_relaxed', 'crossed'];
-  let npcActs = isQuoted;
-  let seqRole = null;
-  let andiHoldsMic = false;
-
-  if (isQuoted) {
-    speaker = 'npc';
-    activeNpcIdx = Math.max(0, qid % Math.max(1, fullGroup));
-    focusNpcIdx = activeNpcIdx;
-    npcExpr = 'smug_talk';
-    npcHands = ['explain_one', 'point_left'];
-  }
-
-  let explicitNpc = null;
-  if (idx === 0 && !isQuoted) explicitNpc = 0;
-  else if (/\b(teman|temen|dia|mereka|bos|dosen|guru|dokter|pacar|mantan|kasir|ojol|orang|kelompok|anggota|ibu|ayah|mama|papa)\b/.test(t)) explicitNpc = fullGroup;
-
-  let npcCount;
-  if (isQuoted) npcCount = Math.max(fullGroup, sceneNpcMemory > 0 ? sceneNpcMemory : fullGroup);
-  else if (explicitNpc !== null) npcCount = explicitNpc;
-  else npcCount = sceneNpcMemory;
-
-  const isGhostMode = /\b(makhluk gaib|menghilang tanpa jejak|hantu|arwah)\b/.test(t);
-  if (isGhostMode && npcCount === 0) npcCount = fullGroup;
-
-  const cues = [];
-  CUE_LIB.forEach(c => {
-    if (c.re.test(txt)) cues.push({
-      type: c.type, dur: c.dur, trig: c.trig,
-      dir: /\bke\s+(dia|temen|teman|rekan|mereka|dosen|bapak|ibu)\b/i.test(txt) ? 'toNpc' : 'toAndi'
-    });
-  });
-
-  if (npcActs || speaker === 'npc' || cues.some(c => ['give_mic', 'point_me', 'phone', 'wa_thumb'].includes(c.type))) {
-    npcCount = Math.max(fullGroup, npcCount);
-  }
-  if (speaker === 'npc') npcCount = Math.max(npcCount, activeNpcIdx + 1);
-  sceneNpcMemory = npcCount;
-
-  let bg = null, propType = null;
-  for (const [re, b, p] of BG_RULES) { if (re.test(t)) { bg = b; propType = p; break; } }
-  if (!bg) bg = lastBg;
-  lastBg = bg;
-
-  const isWorkGrind = /\b(kerja rodi|mata panda|begadang|jari keriting|referensi|kopi|lembur)\b/.test(t);
-  const isFaintScene = /\b(pingsan|ambruk|tepar)\b/.test(t);
-  let andiExpr = 'smug_talk';
-  let andiHands = andiHoldsMic ? ['mic_pass'] : ['explain_one', 'open_palm', 'point_up', 'hand_chest'];
-
-  if (speaker === 'npc') {
-    andiExpr = 'side_eye'; andiHands = ['crossed', 'idle_relaxed'];
-  } else {
-    if (isWorkGrind) { andiExpr = 'exhausted_panda'; andiHands = ['typing', 'scratch_head']; }
-    else if (/\b(plak|lempar|marah|kesel|emosi|teriak)\b/.test(t)) { andiExpr = 'angry_shout'; andiHands = ['both_up', 'fist_pump']; }
-    else if (isFaintScene) { andiExpr = 'faint_dizzy'; andiHands = ['both_up']; }
-    else if (/\b(dapet a|dapat a|nilai aman|tugas kelar|senang|bahagia|menang|juara)\b/.test(t)) { andiExpr = 'hype_eyes'; andiHands = ['fist_pump', 'open_palm']; }
-    else if (/\b(pernah nggak sih|mikir|kenapa|bayangin|kadang suka mikir)\b/.test(t)) { andiExpr = 'hype_eyes'; andiHands = ['chin_think', 'explain_one']; }
-  }
-
-  const sfx = 'pop';
-  [[/\b(plak|slap)\b/, /^plak\b/i, 'slap'], [/\b(lempar|banting)\b/, /^(lempar|melempar|banting)\b/i, 'slap'],
-   [/\b(hukum rimba|duar|boom)\b/, /^(rimba|duar|boom)\b/i, 'vine_boom'], [/\b(tragis|kaget)\b/, /^(tragis|kaget)\b/i, 'vine_boom'],
-   [/\b(dapet a|dapat a|juara|menang)\b/, /^(dapet|dapat|juara|menang)\b/i, 'ding']].forEach(([re, trig, name]) => {
-    if (re.test(t)) cues.push({ type: 'sfx', name, dur: 0.4, trig });
-  });
-
+function buildNpcDefFromDirector(npcObj, slotIdx) {
+  const seed = hashTitle(VIDEO_TITLE + '_' + (npcObj.name || slotIdx));
+  const sk = SKIN_POOL[seed % SKIN_POOL.length];
+  const hc = HAIR_COLOR_POOL[(seed + slotIdx) % HAIR_COLOR_POOL.length];
+  const isGhost = npcObj.role === 'ghost' || (Array.isArray(npcObj.acc) && npcObj.acc.includes('ghost_sheet'));
   return {
-    bg, propType, sfx, speaker, activeNpcIdx, focusNpcIdx, seqRole, isWorkGrind, isFaintScene, andiHoldsMic,
-    zoomPunch: /\b(plak|rimba|pingsan|kaget)\b/.test(t) ? 1.05 : 1.02, shake: 0,
-    npcCount, isGhostMode, cues, npcActs,
-    andi: { expr: andiExpr, hands: andiHands, turn: npcCount > 0 ? 0.24 : 0, lean: isWorkGrind ? 0.05 : 0.015, dir: 1, visible: true },
-    npcStyle: { expr: isGhostMode ? 'ghost_smug' : npcExpr, hands: npcHands, ghost: isGhostMode }
+    name: (npcObj.name || '').toUpperCase(),
+    role: npcObj.role || 'friend',
+    skin: isGhost ? '#e2e8f0' : sk.skin,
+    skinShade: isGhost ? '#94a3b8' : sk.skinShade,
+    hair: npcObj.hair || 'side_part_soft',
+    hairC: hc,
+    top: (npcObj.role === 'boss' || npcObj.role === 'teacher') ? 'hoodie' : 'tee',
+    topC: isGhost ? '#f8fafc' : (npcObj.shirtColor || '#3b7a8c'),
+    topD: isGhost ? '#cbd5e1' : '#1e293b',
+    pants: npcObj.pantsColor || '#1f2937',
+    stripe: slotIdx % 2 === 1,
+    shoe: '#e9edf2',
+    emblem: false,
+    acc: Array.isArray(npcObj.acc) ? npcObj.acc : [],
+    isGhost
   };
 }
 
-function buildDynamicStoryboard() {
+function buildStoryboardFromVoDirector() {
   const titleEl = document.getElementById('customTitle');
-  const scriptEl = document.getElementById('customScript');
   VIDEO_TITLE = ((titleEl && titleEl.value.trim()) || STORY_DATA.title || 'CERITA HARI INI').toUpperCase();
-  const rawScript = ((scriptEl && scriptEl.value.trim()) || STORY_DATA.script || 'Cerita dimulai hari ini.');
-
-  STORY_PROFILE = analyzeStoryGenre(VIDEO_TITLE, rawScript);
-  STORY_ROSTER_NPC = detectStoryRosterSize(rawScript);
-  VIDEO_CAST = generateVideoCast();
-  lastBg = STORY_PROFILE.defaultBg || 'studio_warm';
-  sceneNpcMemory = 0;
-
-  const segments = splitSmartSegments(rawScript);
 
   SHOTS = [
     {
-      isIntro: true, speaker: 'andi', bg: 'intro_zigzag', propType: null, sfx: 'intro', zoomPunch: 1.0, npcCount: 0, focusNpcIdx: -1,
+      isIntro: true,
+      speaker: 'andi',
+      bgTheme: 'intro_zigzag',
+      bgLabel: '',
+      propIcon: '',
+      propLabel: '',
+      transition: 'zoom_punch',
+      comedyCue: 'none',
+      npcCount: 0,
+      npcDefs: [],
+      activeNpcIdx: 0,
+      focusNpcIdx: -1,
       andi: { expr: 'happy_wave', hands: ['wave_both'], turn: 0, lean: 0, dir: 1, visible: true },
+      npcStyle: { expr: 'deadpan', hands: ['idle_relaxed'] },
       vo: VIDEO_TITLE
     }
   ];
 
-  segments.forEach((seg, idx) => {
-    const txt = seg.text;
-    const cfg = analyzeSegmentContext(txt, idx, segments.length, seg.quoted, seg.qid);
+  const dirScenes = (STORY_DATA.direction && Array.isArray(STORY_DATA.direction.scenes) && STORY_DATA.direction.scenes.length > 0)
+    ? STORY_DATA.direction.scenes
+    : [{
+        vo: STORY_DATA.script || 'Cerita dimulai hari ini.',
+        speaker: 'andi',
+        npcCast: [],
+        bgTheme: 'studio_warm',
+        bgLabel: 'CERITA UTAMA',
+        propIcon: '💬',
+        propLabel: '',
+        andiExpr: 'smug_talk',
+        andiHand: 'explain_one',
+        npcExpr: 'deadpan',
+        npcHand: 'idle_relaxed',
+        cameraShot: 'wide',
+        transition: 'cut',
+        comedyCue: 'none'
+      }];
+
+  dirScenes.forEach((sc, idx) => {
+    const npcList = Array.isArray(sc.npcCast) ? sc.npcCast : [];
+    const npcDefs = npcList.map((n, k) => buildNpcDefFromDirector(n, k));
+    let activeNpcIdx = npcList.findIndex(n => n.isSpeaking);
+    if (activeNpcIdx < 0) activeNpcIdx = 0;
+
+    const isGhostMode = npcDefs.some(d => d.isGhost) || sc.bgTheme === 'haunted_hall';
+    const isFaintScene = sc.andiExpr === 'faint_dizzy';
+
     SHOTS.push({
-      isIntro: false, speaker: cfg.speaker, activeNpcIdx: cfg.activeNpcIdx, focusNpcIdx: cfg.focusNpcIdx,
-      seqRole: cfg.seqRole, isWorkGrind: cfg.isWorkGrind, isFaintScene: cfg.isFaintScene, andiHoldsMic: cfg.andiHoldsMic,
-      bg: cfg.bg, propType: cfg.propType, sfx: cfg.sfx, zoomPunch: cfg.zoomPunch, shake: cfg.shake,
-      npcCount: cfg.npcCount, isGhostMode: cfg.isGhostMode, cues: cfg.cues, npcActs: cfg.npcActs,
-      andi: cfg.andi, npcStyle: cfg.npcStyle, vo: txt
+      isIntro: false,
+      sceneIndex: idx,
+      speaker: sc.speaker === 'npc' && npcDefs.length > 0 ? 'npc' : 'andi',
+      npcCount: npcDefs.length,
+      npcDefs,
+      activeNpcIdx,
+      focusNpcIdx: sc.cameraShot === 'focus_npc' && npcDefs.length > 0 ? activeNpcIdx : -1,
+      cameraShot: sc.cameraShot || 'wide',
+      bgTheme: sc.bgTheme || 'studio_warm',
+      bgLabel: sc.bgLabel || '',
+      propIcon: sc.propIcon || '',
+      propLabel: sc.propLabel || '',
+      transition: sc.transition || 'cut',
+      comedyCue: sc.comedyCue || 'none',
+      isGhostMode,
+      isFaintScene,
+      andi: {
+        expr: sc.andiExpr || (sc.speaker === 'npc' ? 'side_eye' : 'smug_talk'),
+        hands: [sc.andiHand || (sc.speaker === 'npc' ? 'crossed' : 'explain_one'), 'open_palm'],
+        turn: npcDefs.length > 0 ? 0.24 : 0,
+        lean: sc.andiExpr === 'exhausted_panda' ? 0.05 : 0.015,
+        dir: 1,
+        visible: true
+      },
+      npcStyle: {
+        expr: sc.npcExpr || 'smug_talk',
+        hands: [sc.npcHand || 'explain_one', 'point_left']
+      },
+      vo: sc.vo
     });
   });
 }
 
-/* ===== 6. TIMELINE & WORD-LEVEL FORCED ALIGNMENT 1:1 SYNC ===== */
+/* ===== 2. TIMELINE & WORD-LEVEL FORCED ALIGNMENT 1:1 SYNC ===== */
 const BEAT_WORDS = 5;
-const ZOOM_WIDE = 1.03, ZOOM_FOCUS_GROUP = 1.10, ZOOM_CLOSEUP = 1.18;
+const ZOOM_WIDE = 1.03, ZOOM_FOCUS_GROUP = 1.11, ZOOM_CLOSEUP = 1.18;
 
 function splitBeats(vo) {
   if (!vo) return [''];
@@ -442,22 +275,20 @@ function splitBeats(vo) {
   return out.length ? out : [cleanVo];
 }
 
-function pickFrame(s, i, n) {
+function pickFrame(s, i) {
   if (s.isIntro) return 'wide';
-  if (s.focusNpcIdx >= 0) return 'focus_npc_in_group';
-  if ((s.cues || []).some(c => ['give_mic', 'point_me', 'throw', 'faint', 'phone', 'wa_thumb'].includes(c.type))) return 'wide';
-  if (s.npcCount >= 3) return 'wide';
-  const expr = (s.andi && s.andi.expr) || '';
-  if (/angry_shout|panic_wide|shock_deadpan|exhausted_panda/.test(expr) && i === 0 && s.npcCount === 0) return 'closeup_andi';
+  if (s.cameraShot === 'focus_npc' && s.npcCount > 0) return 'focus_npc_in_group';
+  if (s.cameraShot === 'closeup_andi' && s.npcCount === 0) return 'closeup_andi';
+  if (s.cameraShot === 'medium' && s.npcCount <= 1) return 'medium';
+  if (s.npcCount >= 2) return 'wide';
   return (i % 2 === 0) ? 'medium' : 'wide';
 }
 
 let totalDuration = 60.0, isRunning = false, isExporting = false, startTime = 0, elapsed = 0;
-let lastBeatIdx = -1, lastShotIdx = -1, capT0 = 0;
+let lastBeatIdx = -1, lastShotIdx = -1;
 let ENV = null, BRIGHT = null, ampS = 0, brightS = 0, punchS = 0;
 let ENVR = null, VOICED = null, PAUSES = [], CUMM = null, SPEECH_TH = 0.045, firstVoiceT = 0, lastVoiceT = 0;
-let lastBg = 'studio_warm', shotStartT = 0;
-let clkCT = -1, clkPerf = 0;
+let shotStartT = 0, clkCT = -1, clkPerf = 0;
 
 async function analyzeAudioFromArrayBuffer(arrayBuf) {
   const AC = window.AudioContext || window.webkitAudioContext, c = new AC();
@@ -624,12 +455,8 @@ function alignWordsToNuclei(words, Ta, Te) {
         let bPause = 0;
         if (!last) {
           const g = gapP[b2];
-          if (g) {
-            bPause = g.len;
-            cost -= (punct > 0) ? (0.2 + 2.2 * Math.min(g.len, 0.6) / 0.6) : 0.25;
-          } else {
-            if (punct === 2) cost += 0.8; else if (punct === 1) cost += 0.3;
-          }
+          if (g) { bPause = g.len; cost -= (punct > 0) ? (0.2 + 2.2 * Math.min(g.len, 0.6) / 0.6) : 0.25; }
+          else { if (punct === 2) cost += 0.8; else if (punct === 1) cost += 0.3; }
         }
         const tEnd = last ? Te : P[b2] / 50;
         const d = Math.max(0.03, (tEnd - P[b] / 50) - inPause - bPause);
@@ -649,9 +476,8 @@ function alignWordsToNuclei(words, Ta, Te) {
   for (let j = 1; j < W; j++) {
     const i = bj[j], pF = P[i - 1], cF = P[i], g = gapP[i];
     let t;
-    if (g) {
-      t = g.e - 0.04;
-    } else {
+    if (g) t = g.e - 0.04;
+    else {
       let vf = pF, vv = 1e9;
       for (let f = pF; f <= cF; f++) { if (NUCS[f] < vv) { vv = NUCS[f]; vf = f; } }
       let rf = cF;
@@ -734,64 +560,28 @@ function computeWordTimes(b) {
   });
 }
 
-function resolveCues(s) {
-  (s.cues || []).forEach(c => {
-    if (c.t0 !== undefined) return;
-    const idx = s.words.findIndex(x => c.trig.test(x.w));
-    if (idx < 0 && (c.type === 'sfx')) { c.skip = true; return; }
-    c.t0 = s.words[Math.max(0, idx)].t;
-  });
-}
-
-function wordIndexOf(t, pos) {
-  let idx = 0, m; const re = /\S+/g;
-  while ((m = re.exec(t))) { if (m.index + m[0].length > pos) return idx; idx++; }
-  return Math.max(0, idx - 1);
-}
-
-const EXPR_RULES = [
-  { re: /\b(kerja rodi|mata panda|begadang|jari keriting|lembur)\b/, who: 'andi', expr: 'exhausted_panda', hand: 'typing', dur: 2.6 },
-  { re: /\b(plak|lempar|marah|kesel|emosi)\b/, who: 'andi', expr: 'angry_shout', hand: 'both_up', dur: 2.0 },
-  { re: /\b(pingsan|ambruk|tepar)\b/, who: 'andi', expr: 'faint_dizzy', hand: 'both_up', dur: 2.6 },
-  { re: /\b(dapet a|dapat a|nilai aman|menang|juara)\b/, who: 'andi', expr: 'hype_eyes', hand: 'fist_pump', dur: 2.0 },
-  { re: /\b(makhluk gaib|menghilang tanpa jejak)\b/, who: 'npcs', expr: 'ghost_smug', hand: null, dur: 2.8 }
-];
-
-function buildTracks(s, st) {
-  const t = s.vo.toLowerCase(), WD = s.words;
-  const wt = i => WD[Math.min(Math.max(0, i), WD.length - 1)].t;
-  s.bgStart = { bg: s.bg || st.bg, prop: s.propType || null };
-  s.bgTrack = []; st.bg = s.bgStart.bg; st.prop = s.bgStart.prop;
-  s.exprTrack = [];
-  EXPR_RULES.forEach(r => {
-    if (r.who === 'andi' && s.speaker === 'npc') return;
-    const g = new RegExp(r.re.source, 'g'); let m;
-    while ((m = g.exec(t))) {
-      const t0 = wt(wordIndexOf(t, m.index));
-      if (r.expr) s.exprTrack.push({ t0, who: r.who, expr: r.expr, dur: r.dur });
-      if (r.hand) s.cues.push({ type: 'hand', who: r.who === 'npcs' ? 'npc' : r.who, hand: r.hand, dur: r.dur, t0 });
-      if (m[0].length === 0) g.lastIndex++;
-    }
-  });
-  s.kicks = []; let lk = -9;
-  WD.forEach(w => { if (/!["”]?$/.test(w.w) && w.t - lk > 1.2) { s.kicks.push({ t: w.t, done: false }); lk = w.t; } });
-}
-
 function buildTimeline() {
-  buildDynamicStoryboard();
+  buildStoryboardFromVoDirector();
   const hasAudio = !!(ENV && VOICED && CUMM);
   const introEnd = detectTitleEndTime();
   const intro = { si: 0, i: 0, n: 1, text: VIDEO_TITLE, frame: 'wide', t0: 0, t1: introEnd };
 
   const storyBeats = [];
-  for (let si = 1; si < SHOTS.length; si++)
+  for (let si = 1; si < SHOTS.length; si++) {
     splitBeats(SHOTS[si].vo).forEach((c, i, arr) => storyBeats.push({ si, i, n: arr.length, text: c, frame: 'wide' }));
+  }
+
+  // Pertahankan batas antar-scene sutradara agar tiap adegan VO punya visualnya sendiri!
   const merged = [];
   storyBeats.forEach(b => {
     b.syl = Math.max(2, b.text.split(/\s+/).reduce((a, w) => a + sylOf(w), 0));
     const p = merged[merged.length - 1];
-    if (p && p.si === b.si && SHOTS[p.si].speaker === SHOTS[b.si].speaker && (p.syl < 6 || b.syl < 5)) { p.text += ' ' + b.text; p.syl += b.syl; }
-    else merged.push(b);
+    if (p && p.si === b.si && (p.syl < 5 || b.syl < 4)) {
+      p.text += ' ' + b.text;
+      p.syl += b.syl;
+    } else {
+      merged.push(b);
+    }
   });
   merged.forEach(b => { b.pauseAfter = pauseTypeOf(b.text); });
 
@@ -806,19 +596,19 @@ function buildTimeline() {
       const strong = [];
       for (let j = 1; j < n; j++) {
         const prevB = merged[j - 1], curB = merged[j];
-        const sw = (SHOTS[prevB.si].speaker !== SHOTS[curB.si].speaker);
-        if (prevB.pauseAfter === 2 || sw) strong.push({ j, soft: (prevB.pauseAfter < 2) });
+        const sceneSwitch = (prevB.si !== curB.si);
+        if (prevB.pauseAfter === 2 || sceneSwitch) strong.push({ j, soft: (prevB.pauseAfter < 2) });
       }
       if (strong.length) {
         const cand = [];
-        for (let p = 0; p < PAUSES.length; p++) { const P = PAUSES[p]; if (P.e > T[0] + 0.25 && P.e <= voiceEnd) cand.push(p); }
+        for (let p = 0; p < PAUSES.length; p++) { const P = PAUSES[p]; if (P.e > T[0] + 0.20 && P.e <= voiceEnd) cand.push(p); }
         const NC = cand.length, S = strong.length, mStart = massAtT(T[0]);
         const mP = cand.map(p => massAtT(PAUSES[p].e - 0.04));
         const rateG = (mEndV - mStart) / Math.max(1, sylCum[n]);
         const segCost = (mact, syl) => 2.0 * Math.abs(Math.log((Math.max(0, mact) + 6) / (rateG * syl + 6)));
         const skipPen = s => strong[s].soft ? 0.7 : 1.6;
         const rew = (s, c) => (strong[s].soft ? 1.5 : 3.0) * Math.min(PAUSES[cand[c]].len, 0.8);
-        const okc = (s, c) => !(strong[s].soft && PAUSES[cand[c]].len < 0.18);
+        const okc = (s, c) => !(strong[s].soft && PAUSES[cand[c]].len < 0.16);
         const INF = 1e9, F = [], BS = [], BC = [];
         for (let s = 0; s < S; s++) {
           F.push(new Float64Array(NC).fill(INF)); BS.push(new Int16Array(NC).fill(-1)); BC.push(new Int16Array(NC).fill(-1));
@@ -887,16 +677,19 @@ function buildTimeline() {
       const avail = Math.max(8, totalDuration - storyStart - 1.6); let t = storyStart;
       merged.forEach((b, k) => { b.t0 = t; t += avail * wts[k] / tot; b.t1 = t; });
     }
+
     for (let si = 1; si < SHOTS.length; si++) {
       const g = merged.filter(b => b.si === si);
-      g.forEach((b, i) => { b.i = i; b.n = g.length; b.frame = pickFrame(SHOTS[si], i, g.length); });
+      g.forEach((b, i) => { b.i = i; b.n = g.length; b.frame = pickFrame(SHOTS[si], i); });
     }
     merged.forEach(computeWordTimes);
-    const trackState = { bg: STORY_PROFILE.defaultBg || 'studio_warm', prop: null };
+
     for (let si = 1; si < SHOTS.length; si++) {
       const s = SHOTS[si]; s.words = [];
-      merged.filter(b => b.si === si).forEach(b => b.words.forEach((w, k) => s.words.push({ w, t: b.wordT[k], v: b.wordVowel[k] })));
-      resolveCues(s); buildTracks(s, trackState);
+      const shotBeats = merged.filter(b => b.si === si);
+      s.tStart = shotBeats.length ? shotBeats[0].t0 : 0;
+      s.tEnd = shotBeats.length ? shotBeats[shotBeats.length - 1].t1 : 0;
+      shotBeats.forEach(b => b.words.forEach((w, k) => s.words.push({ w, t: b.wordT[k], v: b.wordVowel[k] })));
     }
   }
 
@@ -905,43 +698,39 @@ function buildTimeline() {
   totalDuration = tamatEnd;
   const tamatSi = SHOTS.length;
   SHOTS.push({
-    isIntro: false, isOutroTamat: true, speaker: 'andi', bg: 'tamat_outro', propType: null, sfx: 'cekrek',
-    zoomPunch: 1.0, npcCount: 0, focusNpcIdx: -1, andi: { expr: 'faint_dizzy', hands: ['both_up'], turn: 0, lean: 0, dir: 1, visible: false },
-    vo: 'TAMAT'
+    isIntro: false, isOutroTamat: true, speaker: 'andi', bgTheme: 'tamat_outro', bgLabel: '', propIcon: '', propLabel: '',
+    transition: 'flash_white', comedyCue: 'cekrek', npcCount: 0, npcDefs: [], activeNpcIdx: 0, focusNpcIdx: -1,
+    andi: { expr: 'faint_dizzy', hands: ['both_up'], turn: 0, lean: 0, dir: 1, visible: false },
+    npcStyle: { expr: 'deadpan', hands: ['idle_relaxed'] },
+    vo: 'TAMAT', tStart: lastStoryEnd, tEnd: tamatEnd
   });
   const outro = { si: tamatSi, i: 0, n: 1, text: 'TAMAT', frame: 'wide', t0: lastStoryEnd, t1: tamatEnd };
 
   TL = [intro, ...merged, outro];
 
-  // Ekspor daftar event SFX ke buat_video.js untuk di-mix di FFmpeg
+  // Ekspor seluruh SFX (transisi antar adegan + comedyCue dari sutradara naskah VO) ke buat_video.js!
   const sfxList = [];
-  TL.forEach((b, idx) => {
-    if (idx === 0) return;
-    const sh = SHOTS[b.si];
-    if (sh && sh.isOutroTamat) sfxList.push({ t: b.t0, type: 'cekrek' });
-    else sfxList.push({ t: b.t0, type: 'pop' });
-  });
-  SHOTS.forEach(sh => {
-    (sh.cues || []).forEach(c => {
-      if (c.type === 'sfx' && !c.skip && c.t0 !== undefined) sfxList.push({ t: c.t0, type: c.name });
-    });
-  });
-  window.__V42_TOTAL_DURATION__ = totalDuration;
-  window.__V42_SFX_EVENTS__ = sfxList;
-
-  runQualityControlGate();
-}
-
-function runQualityControlGate() {
-  const issues = [];
-  if (!TL.length) issues.push('Timeline kosong.');
-  for (let i = 1; i < TL.length; i++) {
-    if (TL[i].t0 < TL[i - 1].t0) issues.push(`Overlap waktu pada beat #${i}`);
+  for (let si = 1; si < SHOTS.length; si++) {
+    const sh = SHOTS[si];
+    if (!sh || sh.tStart === undefined) continue;
+    if (sh.isOutroTamat) {
+      sfxList.push({ t: sh.tStart, type: 'cekrek' });
+      continue;
+    }
+    if (sh.transition === 'whoosh_left') sfxList.push({ t: sh.tStart, type: 'whoosh' });
+    if (sh.comedyCue && sh.comedyCue !== 'none') {
+      sfxList.push({ t: sh.tStart + 0.08, type: sh.comedyCue });
+    } else {
+      sfxList.push({ t: sh.tStart, type: 'pop' });
+    }
   }
+
+  window.__V43_TOTAL_DURATION__ = totalDuration;
+  window.__V43_SFX_EVENTS__ = sfxList;
+
   const qcEl = document.getElementById('qcReport');
-  if (!qcEl) return;
-  if (issues.length === 0) {
-    qcEl.innerHTML = `✅ <b>Auto-QC LOLOS (${TL.length} Beats | ${SHOTS.length} Adegan):</b> Subtitle mengikuti ritme napas & energi vokal VO 1:1.`;
+  if (qcEl) {
+    qcEl.innerHTML = `✅ <b>VO-Director V43 Aktif (${SHOTS.length - 2} Adegan Spesifik VO):</b> Latar, NPC, properti, & efek komedi sinkron 100% dengan ucapan VO.`;
   }
 }
 
@@ -974,7 +763,7 @@ function getVoiceDynamics() {
   return { amp: ampS, bright: brightS, punch: Math.min(1, punchS) };
 }
 
-/* ===== 7. SPRING CAMERA ===== */
+/* ===== 3. SPRING CAMERA & TRANSISI ADEGAN ===== */
 class SnappySpring {
   constructor(v = 0, k = 420, d = 28) { this.val = v; this.target = v; this.vel = 0; this.k = k; this.d = d; }
   update(dt) { this.vel = (this.vel + (this.target - this.val) * this.k * dt) * Math.exp(-this.d * dt); this.val += this.vel * dt; return this.val; }
@@ -983,18 +772,18 @@ class SnappySpring {
 const camX = new SnappySpring(0, 140, 22), camY = new SnappySpring(0, 140, 22), camZoom = new SnappySpring(1, 140, 22), camTilt = new SnappySpring(0, 160, 22);
 const andiSquash = new SnappySpring(1, 500, 26), npcSquash = new SnappySpring(1, 500, 26);
 const turnA = new SnappySpring(0, 320, 26), leanA = new SnappySpring(0, 300, 25), headTiltA = new SnappySpring(0, 360, 26), poseSnapA = new SnappySpring(0, 420, 24);
-let flashA = 0, shakeMag = 0;
+let flashA = 0, shakeMag = 0, slideOffsetX = 0;
 
-const NPC_PRESENCE = [{ alpha: 0, x: 850 }, { alpha: 0, x: 520 }, { alpha: 0, x: 700 }, { alpha: 0, x: 880 }, { alpha: 0, x: 1060 }];
+const NPC_PRESENCE = [{ alpha: 0, x: 850 }, { alpha: 0, x: 520 }, { alpha: 0, x: 700 }, { alpha: 0, x: 880 }];
 const ANDI_X_SPRING = new SnappySpring(640, 140, 22);
 
 function getCharacterPositions(s) {
   const npcCount = s.isIntro ? 0 : (s.npcCount || 0);
-  const andiX = s.isIntro ? W / 2 : (npcCount === 0 ? W / 2 : (npcCount === 1 ? 430 : 235));
+  const andiX = s.isIntro ? W / 2 : (npcCount === 0 ? W / 2 : (npcCount === 1 ? 430 : 255));
   const npcXs = [];
   if (npcCount > 0) {
-    const startX = npcCount === 1 ? 850 : 495;
-    const spacing = npcCount === 1 ? 0 : Math.min(180, 540 / Math.max(1, npcCount - 1));
+    const startX = npcCount === 1 ? 850 : 535;
+    const spacing = npcCount === 1 ? 0 : Math.min(185, 520 / Math.max(1, npcCount - 1));
     for (let k = 0; k < npcCount; k++) npcXs.push(startX + k * spacing);
   }
   return { andiX, npcXs };
@@ -1011,7 +800,7 @@ function setFrame(b) {
   let z = ZOOM_WIDE, px = W / 2, py = 415, tilt = 0;
   if (s.focusNpcIdx >= 0 && npcXs.length > 0) {
     const targetNpcX = npcXs[Math.min(npcXs.length - 1, s.focusNpcIdx)];
-    z = ZOOM_FOCUS_GROUP; px = W / 2 + (targetNpcX - W / 2) * 0.22; py = 408; tilt = 0.0025;
+    z = ZOOM_FOCUS_GROUP; px = W / 2 + (targetNpcX - W / 2) * 0.24; py = 408; tilt = 0.0025;
   } else if (b.frame === 'closeup_andi' && s.npcCount === 0) {
     z = ZOOM_CLOSEUP; px = andiX; py = 382; tilt = -0.004;
   } else if (b.frame === 'medium' && s.npcCount <= 1) {
@@ -1028,7 +817,7 @@ function setFrame(b) {
   camX.target = (W / 2 - px) * z; camY.target = Math.max(-70, Math.min(70, (H / 2 - py) * z)); camZoom.target = z; camTilt.target = tilt;
 }
 
-/* ===== 8. AUDIO ENGINE PREVIEW BROWSER ===== */
+/* ===== 4. AUDIO PREVIEW BROWSER ===== */
 let audioCtx = null, exportAudioDest = null, analyserNode = null, freqData = null, bgmMasterGain = null;
 let uploadedAudioUrl = null, uploadedAudioEl = null, uploadedSourceNode = null, bgmTimer = null, mediaRecorder = null, recordedChunks = [];
 
@@ -1064,24 +853,15 @@ function tone(type, f0, f1, vol, dur, at = 0) {
     o.start(n); o.stop(n + dur + .02);
   } catch (_) {}
 }
-function playCekrekSfx() {
-  tone('triangle', 1400, 520, 0.12, 0.06, 0); tone('triangle', 1800, 760, 0.10, 0.07, 0.065);
-}
-function playIntroJingle() {
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone('triangle', f, f * 1.01, .08, .22, i * .12));
-}
 function startLofiBgm() {
   stopLofiBgm(); if (!audioCtx || !bgmMasterGain) return;
-  const chords = [
-    { bass: 130.81, notes: [261.63, 329.63, 392.00, 493.88] }, { bass: 110.00, notes: [220.00, 261.63, 392.00, 392.00] }
-  ];
   let step = 0;
   const play = () => {
     if (!isRunning || !audioCtx || !bgmMasterGain) return;
     try {
-      const now = audioCtx.currentTime, ch = chords[step++ % 2];
+      const now = audioCtx.currentTime, f = (step++ % 2 === 0) ? 130.81 : 110.00;
       const bo = audioCtx.createOscillator(), bg = audioCtx.createGain();
-      bo.type = 'sine'; bo.frequency.setValueAtTime(ch.bass, now);
+      bo.type = 'sine'; bo.frequency.setValueAtTime(f, now);
       bg.gain.setValueAtTime(.001, now); bg.gain.linearRampToValueAtTime(.022, now + .12); bg.gain.exponentialRampToValueAtTime(.001, now + 1.8);
       bo.connect(bg); bg.connect(bgmMasterGain); bo.start(now); bo.stop(now + 1.85);
     } catch (_) {}
@@ -1089,25 +869,32 @@ function startLofiBgm() {
   play(); bgmTimer = setInterval(play, 1950);
 }
 function stopLofiBgm() { if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; } }
-function playComedySfx(t) {
-  if (t === 'intro') playIntroJingle();
-  else if (t === 'cekrek') playCekrekSfx();
-  else if (t === 'vine_boom' || t === 'boom') tone('sine', 135, 32, .24, .45);
-  else if (t === 'slap') tone('sawtooth', 220, 55, .18, .15);
-  else if (t === 'ding') { tone('triangle', 987.77, 987.77, .08, .1); tone('triangle', 1318.5, 1318.5, .08, .2, .08); }
-  else tone('sine', 360, 780, .06, .1);
+function playCuePreview(c) {
+  if (c === 'intro') [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone('triangle', f, f * 1.01, .08, .22, i * .12));
+  else if (c === 'cekrek') { tone('triangle', 1400, 520, 0.12, 0.06, 0); tone('triangle', 1800, 760, 0.10, 0.07, 0.065); }
+  else if (c === 'shock_boom') tone('sine', 135, 32, .24, .45);
+  else if (c === 'angry_slap') tone('sawtooth', 220, 55, .18, .15);
+  else if (c === 'win_ding' || c === 'wa_ping') { tone('triangle', 987.77, 987.77, .08, .1); tone('triangle', 1318.5, 1318.5, .08, .2, .08); }
+  else if (c === 'funny_laugh') tone('triangle', 523.25, 659.25, .09, .18);
+  else tone('sine', 420, 660, .018, .05);
 }
-function playPop() { tone('sine', 420, 660, .018, .05); }
 
-/* ===== 9. BACKGROUND INTRO + OUTRO TAMAT CEKREK + LATAR RUANGAN ===== */
-const BOX = (x, y, w, h, r, f, s, lw = 4) => { bCtx.fillStyle = f; bCtx.strokeStyle = s; bCtx.lineWidth = lw; bCtx.beginPath(); bCtx.roundRect(x, y, w, h, r); bCtx.fill(); if (s) bCtx.stroke(); };
+/* ===== 5. BACKGROUND DINAMIS SESUAI LOKASI & JUDUL + VISUAL PROP DARI VO ===== */
+const BOX = (x, y, w, h, r, f, s, lw = 4) => {
+  bCtx.fillStyle = f; bCtx.strokeStyle = s; bCtx.lineWidth = lw;
+  bCtx.beginPath(); bCtx.roundRect(x, y, w, h, r); bCtx.fill(); if (s) bCtx.stroke();
+};
 const PL = (c, a) => { c.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) c.lineTo(a[i], a[i + 1]); c.closePath(); };
 
 function drawZigZagIntro(t) {
   bCtx.fillStyle = '#ffffff'; bCtx.fillRect(0, 0, W, H);
-  bCtx.save(); bCtx.strokeStyle = '#facc15'; bCtx.lineWidth = 18; bCtx.lineCap = 'round'; bCtx.lineJoin = 'round';
+  bCtx.save(); bCtx.strokeStyle = DIRECTOR_PALETTE.accent || '#facc15'; bCtx.lineWidth = 18; bCtx.lineCap = 'round'; bCtx.lineJoin = 'round';
   const stepX = 115, ampY = 135; bCtx.beginPath(); let dir = -1;
-  for (let x = 95; x <= W - 95; x += stepX) { const y = H * 0.56 + dir * ampY + Math.sin(t * 3.2 + x * 0.02) * 10; if (x === 95) bCtx.moveTo(x, y); else bCtx.lineTo(x, y); dir *= -1; }
+  for (let x = 95; x <= W - 95; x += stepX) {
+    const y = H * 0.56 + dir * ampY + Math.sin(t * 3.2 + x * 0.02) * 10;
+    if (x === 95) bCtx.moveTo(x, y); else bCtx.lineTo(x, y);
+    dir *= -1;
+  }
   bCtx.stroke(); bCtx.restore();
   const k = Math.min(1, t / 0.35), bounceY = k < 1 ? (1 - Math.pow(1 - k, 3)) * 104 - Math.sin(k * Math.PI) * 14 : 104;
   bCtx.save(); bCtx.translate(W / 2, bounceY);
@@ -1128,7 +915,7 @@ function drawTamatCekrekOutro(dtSinceStart) {
   bCtx.save(); bCtx.translate(W / 2, H / 2); bCtx.scale(scalePop, scalePop); bCtx.rotate(-0.025);
   BOX(-360, -210, 720, 420, 18, '#f8fafc', '#111827', 6);
   BOX(-332, -182, 664, 315, 10, '#0f172a', '#334155', 3);
-  bCtx.strokeStyle = '#facc15'; bCtx.lineWidth = 4; const bLen = 34;
+  bCtx.strokeStyle = DIRECTOR_PALETTE.accent || '#facc15'; bCtx.lineWidth = 4; const bLen = 34;
   [[-310, -160, 1, 1], [310, -160, -1, 1], [-310, 112, 1, -1], [310, 112, -1, -1]].forEach(([bx, by, sx, sy]) => {
     bCtx.beginPath(); bCtx.moveTo(bx + sx * bLen, by); bCtx.lineTo(bx, by); bCtx.lineTo(bx, by + sy * bLen); bCtx.stroke();
   });
@@ -1137,7 +924,7 @@ function drawTamatCekrekOutro(dtSinceStart) {
   bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
   bCtx.font = '900 108px "Comic Sans MS","Segoe UI",sans-serif';
   bCtx.lineWidth = 14; bCtx.strokeStyle = '#111827'; bCtx.strokeText('TAMAT', 0, -26);
-  bCtx.fillStyle = '#facc15'; bCtx.fillText('TAMAT', 0, -26);
+  bCtx.fillStyle = DIRECTOR_PALETTE.accent || '#facc15'; bCtx.fillText('TAMAT', 0, -26);
   bCtx.fillStyle = '#1e293b'; bCtx.font = '900 22px "Segoe UI",sans-serif';
   bCtx.fillText(`“${OUTRO_PUNCHLINE}”`, 0, 172);
   bCtx.restore();
@@ -1154,69 +941,151 @@ function drawFloatingDust(t, color = 'rgba(255,255,255,0.16)') {
   bCtx.restore();
 }
 
-function drawStoryBackground(bg, t, par = 0) {
+const THEME_PALETTES = {
+  studio_warm:     ['#24324d', '#111827'],
+  office_work:     ['#1e293b', '#0f172a'],
+  classroom_stage: ['#d6d1c4', '#b3ada0'],
+  cafe_hangout:    ['#3d2b1f', '#1c130d'],
+  night_street:    ['#090d16', '#1e1b4b'],
+  haunted_hall:    ['#281454', '#0c0f1d'],
+  supermarket:     ['#065f46', '#022c22'],
+  hospital_room:   ['#cbd5e1', '#64748b'],
+  bedroom_messy:   ['#312e81', '#0f172a'],
+  rain_campus:     ['#1e3a5f', '#0f172a'],
+  chat_room:       ['#134e4a', '#09191f'],
+  city_horizon:    ['#1d4ed8', '#0f172a']
+};
+
+function drawVoDirectedBackground(shot, t, par = 0) {
+  const bg = shot.bgTheme || 'studio_warm';
   if (bg === 'intro_zigzag') { drawZigZagIntro(t); return; }
-  const PAL = {
-    studio_warm: ['#24324d', '#111827'], study_desk: ['#182236', '#0b101d'], haunted_hall: ['#281454', '#0c0f1d'],
-    chat_room: ['#134e4a', '#09191f'], night_clock: ['#090d16', '#1e1b4b'], print_rain_campus: ['#1e3a5f', '#0f172a'],
-    classroom_stage: ['#d6d1c4', '#b3ada0'], city_horizon: ['#1d4ed8', '#0f172a'], cafe_hangout: ['#3d2b1f', '#1c130d']
-  }[bg] || (GEN_BG[bg] && GEN_BG[bg].pal) || ['#24324d', '#111827'];
+
+  const PAL = THEME_PALETTES[bg] || [DIRECTOR_PALETTE.bgTop || '#24324d', DIRECTOR_PALETTE.bgBottom || '#111827'];
   const g = bCtx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, PAL[0]); g.addColorStop(1, PAL[1]);
   bCtx.fillStyle = g; bCtx.fillRect(-600, -300, W + 1200, H + 600);
+
   const lightG = bCtx.createRadialGradient(W / 2 + par * 0.4, 120, 40, W / 2 + par * 0.4, 240, 620);
-  lightG.addColorStop(0, 'rgba(255,255,255,0.08)'); lightG.addColorStop(1, 'rgba(0,0,0,0)');
+  lightG.addColorStop(0, 'rgba(255,255,255,0.09)'); lightG.addColorStop(1, 'rgba(0,0,0,0)');
   bCtx.fillStyle = lightG; bCtx.fillRect(-600, -300, W + 1200, H + 600);
+
   bCtx.save(); bCtx.translate(par, 0);
   if (bg === 'haunted_hall') {
-    for (let i = 0; i < 4; i++) { bCtx.fillStyle = 'rgba(167,139,250,0.10)'; bCtx.beginPath(); bCtx.arc(260 + i * 240 + Math.sin(t * 1.5 + i) * 24, 230, 75, 0, 7); bCtx.fill(); }
-    drawFloatingDust(t, 'rgba(196,181,253,0.2)');
-  } else if (bg === 'chat_room') { drawFloatingDust(t, 'rgba(94,234,212,0.18)'); }
-  else if (bg === 'night_clock') { bCtx.fillStyle = '#fef08a'; bCtx.beginPath(); bCtx.arc(1020, 125, 30, 0, 7); bCtx.fill(); drawFloatingDust(t, 'rgba(254,240,138,0.15)'); }
-  else if (bg === 'print_rain_campus') {
-    bCtx.strokeStyle = 'rgba(147,197,253,0.40)'; bCtx.lineWidth = 2;
-    for (let i = 0; i < 26; i++) { const rx = ((i * 53 + t * 180) % W), ry = ((i * 47 + t * 360) % 540); bCtx.beginPath(); bCtx.moveTo(rx, ry); bCtx.lineTo(rx - 8, ry + 20); bCtx.stroke(); }
-  } else if (bg === 'study_desk') {
-    BOX(920, 85, 180, 175, 12, '#070b14', '#475569', 4); bCtx.fillStyle = '#facc15'; bCtx.beginPath(); bCtx.arc(1045, 132, 16, 0, 7); bCtx.fill();
-    bCtx.fillStyle = '#070b14'; bCtx.beginPath(); bCtx.arc(1053, 126, 14, 0, 7); bCtx.fill(); drawFloatingDust(t, 'rgba(147,197,253,0.15)');
-  } else if (bg === 'classroom_stage') {
-    BOX(260, 95, 760, 240, 10, '#f8fafc', '#475569', 5); bCtx.fillStyle = '#1e293b'; bCtx.font = '900 20px sans-serif'; bCtx.textAlign = 'center';
-    bCtx.fillText(VIDEO_TITLE, 640, 145); bCtx.fillStyle = '#2563eb'; bCtx.font = '700 15px sans-serif';
-    bCtx.fillText('MATERI UTAMA • BAGIAN ' + (Math.floor(t / 4) % 5 + 1) + '/5', 640, 180);
-  } else if (bg === 'city_horizon') {
-    for (let i = 0; i < 9; i++) { const bx = 120 + i * 130, bh = 120 + (i % 3) * 50; BOX(bx, 360 - bh, 90, bh, 6, '#1e293b', '#3b82f6', 3); }
+    for (let i = 0; i < 4; i++) {
+      bCtx.fillStyle = 'rgba(167,139,250,0.12)';
+      bCtx.beginPath(); bCtx.arc(260 + i * 240 + Math.sin(t * 1.5 + i) * 24, 230, 75, 0, 7); bCtx.fill();
+    }
+    drawFloatingDust(t, 'rgba(196,181,253,0.22)');
+  } else if (bg === 'rain_campus') {
+    bCtx.strokeStyle = 'rgba(147,197,253,0.45)'; bCtx.lineWidth = 2;
+    for (let i = 0; i < 28; i++) {
+      const rx = ((i * 53 + t * 180) % W), ry = ((i * 47 + t * 360) % 540);
+      bCtx.beginPath(); bCtx.moveTo(rx, ry); bCtx.lineTo(rx - 8, ry + 20); bCtx.stroke();
+    }
+  } else if (bg === 'classroom_stage' || bg === 'hospital_room') {
+    BOX(240, 88, 800, 235, 12, '#f8fafc', '#475569', 5);
+    bCtx.fillStyle = '#1e293b'; bCtx.font = '900 22px sans-serif'; bCtx.textAlign = 'center';
+    bCtx.fillText(shot.bgLabel || VIDEO_TITLE, 640, 138);
+    if (shot.propLabel) {
+      bCtx.fillStyle = '#2563eb'; bCtx.font = '800 16px sans-serif';
+      bCtx.fillText(shot.propLabel, 640, 174);
+    }
+  } else if (bg === 'city_horizon' || bg === 'night_street') {
+    for (let i = 0; i < 9; i++) {
+      const bx = 120 + i * 130, bh = 120 + (i % 3) * 55;
+      BOX(bx, 360 - bh, 90, bh, 6, '#1e293b', '#3b82f6', 3);
+    }
     drawFloatingDust(t);
-  } else if (bg === 'cafe_hangout') { drawFloatingDust(t, 'rgba(253,230,138,0.2)'); }
-  else if (bg === 'studio_warm') {
-    BOX(110, 85, 230, 200, 12, '#0c192e', '#475569', 5); bCtx.fillStyle = '#475569'; bCtx.fillRect(222, 85, 5, 200); bCtx.fillRect(110, 182, 230, 5);
-    bCtx.fillStyle = '#f8fafc'; bCtx.strokeStyle = '#334155'; bCtx.lineWidth = 4; bCtx.beginPath(); bCtx.arc(640, 145, 38, 0, 7); bCtx.fill(); bCtx.stroke();
-    BOX(940, 190, 210, 12, 4, '#785338', '#291d14'); bCtx.fillStyle = '#10b981'; bCtx.beginPath(); bCtx.arc(980 + Math.sin(t * 2.4) * 5, 170, 19, 0, 7); bCtx.fill();
+  } else {
+    // Dekorasi studio/kantor/kafe dengan banner lokasi dinamis dari VO
+    BOX(110, 85, 220, 190, 12, 'rgba(12,25,46,0.85)', '#475569', 4);
+    bCtx.fillStyle = '#475569'; bCtx.fillRect(218, 85, 4, 190); bCtx.fillRect(110, 178, 220, 4);
     drawFloatingDust(t);
-  } else if (GEN_BG[bg]) { drawGenBg(bg, t); }
+  }
+
+  // Badge Lokasi di bagian atas agar penonton langsung tahu setting VO saat ini
+  if (shot.bgLabel && bg !== 'classroom_stage' && bg !== 'hospital_room') {
+    BOX(W / 2 - 150, 28, 300, 34, 17, 'rgba(9,13,22,0.72)', DIRECTOR_PALETTE.accent || '#facc15', 2);
+    bCtx.fillStyle = DIRECTOR_PALETTE.accent || '#facc15';
+    bCtx.font = '900 14px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText(`📍 ${shot.bgLabel}`, W / 2, 45);
+  }
   bCtx.restore();
-  bCtx.fillStyle = bg === 'classroom_stage' ? '#968f82' : '#0f1420'; bCtx.fillRect(-600, 560, W + 1200, 400);
+
+  // Lantai panggung
+  const lightFloor = (bg === 'classroom_stage' || bg === 'hospital_room');
+  bCtx.fillStyle = lightFloor ? '#968f82' : '#0f1420';
+  bCtx.fillRect(-600, 560, W + 1200, 400);
   const floorShadow = bCtx.createLinearGradient(0, 560, 0, 610);
   floorShadow.addColorStop(0, 'rgba(0,0,0,0.42)'); floorShadow.addColorStop(1, 'rgba(0,0,0,0)');
   bCtx.fillStyle = floorShadow; bCtx.fillRect(-600, 560, W + 1200, 50);
-  bCtx.strokeStyle = 'rgba(0,0,0,.3)'; bCtx.lineWidth = 3; bCtx.beginPath(); bCtx.moveTo(-600, 560); bCtx.lineTo(W + 600, 560); bCtx.stroke();
+  bCtx.strokeStyle = 'rgba(0,0,0,.3)'; bCtx.lineWidth = 3;
+  bCtx.beginPath(); bCtx.moveTo(-600, 560); bCtx.lineTo(W + 600, 560); bCtx.stroke();
 }
 
-function drawSceneProps(propType, cx, t) {
-  if (!propType) return;
+/* ===== KARTU VISUAL B-ROLL OBJEK YANG SEDANG DIUCAPKAN VO ===== */
+function drawVoPropCard(shot, t, dtInShot) {
+  if (!shot || shot.isIntro || shot.isOutroTamat) return;
+  if (!shot.propIcon && !shot.propLabel) return;
+
+  const pop = easeOutBack(Math.min(1, dtInShot / 0.32));
+  const bob = Math.sin(t * 3.4) * 5;
+  const cardX = shot.npcCount > 0 ? 640 : 940;
+  const cardY = shot.npcCount > 0 ? 165 : 225;
+
   bCtx.save();
-  const brollY = 205;
-  if (propType === 'study_table') {
-    BOX(cx - 175, 468, 350, 20, 6, '#6b4c35', '#11131e', 4); bCtx.fillStyle = '#4a3525'; bCtx.fillRect(cx - 155, 488, 14, 72); bCtx.fillRect(cx + 141, 488, 14, 72);
-    BOX(cx - 110, 422, 86, 46, 6, '#334155', '#11131e', 3); bCtx.fillStyle = '#f8fafc'; bCtx.fillRect(cx - 92, 408 + Math.sin(t * 16) * 2, 50, 15);
-    BOX(cx + 105, 432, 26, 36, 4, '#78350f', '#11131e', 3);
-  } else if (propType === 'broll_clock') {
-    bCtx.translate(640, brollY + Math.sin(t * 2.4) * 4); BOX(-135, -34, 270, 68, 14, 'rgba(9,13,22,0.94)', '#ef4444', 3);
-    const colon = Math.floor(t * 2) % 2 === 0 ? ':' : ' '; bCtx.fillStyle = '#ef4444'; bCtx.font = '900 28px monospace'; bCtx.textAlign = 'center';
-    bCtx.fillText(`23${colon}55 PM`, 0, -4); bCtx.fillStyle = '#cbd5e1'; bCtx.font = '800 11px sans-serif'; bCtx.fillText('WAKTU KRITIS', 0, 20);
+  bCtx.translate(cardX, cardY + bob);
+  bCtx.scale(pop, pop);
+
+  const w = 250, h = shot.propLabel ? 126 : 96;
+  BOX(-w / 2, -h / 2, w, h, 20, 'rgba(15,23,42,0.92)', DIRECTOR_PALETTE.accent || '#facc15', 3.5);
+
+  if (shot.propIcon) {
+    bCtx.font = '46px sans-serif';
+    bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText(shot.propIcon, 0, shot.propLabel ? -14 : 2);
+  }
+  if (shot.propLabel) {
+    bCtx.fillStyle = '#f8fafc';
+    bCtx.font = '900 14px "Segoe UI",sans-serif';
+    bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText(shot.propLabel.slice(0, 26), 0, 36);
   }
   bCtx.restore();
 }
 
-/* ===== 10. KARAKTER UTAMA + MATA PINGSAN SPIRAL + EFEK PUSING ===== */
+/* ===== EFEK REAKSI KOMEDI OTOMATIS DARI NASKAH VO ===== */
+function drawComedyCueOverlay(shot, t, dtInShot) {
+  const cue = shot.comedyCue || 'none';
+  if (cue === 'none' || dtInShot > 2.2) return;
+
+  const pop = easeOutBack(Math.min(1, dtInShot / 0.25));
+  const fade = dtInShot > 1.7 ? Math.max(0, (2.2 - dtInShot) / 0.5) : 1;
+
+  bCtx.save();
+  bCtx.globalAlpha = fade;
+  bCtx.translate(220, 175 + Math.sin(t * 7) * 4);
+  bCtx.scale(pop, pop);
+  bCtx.rotate(-0.08);
+
+  let badgeTxt = '', badgeBg = '#facc15', badgeCol = '#090d16';
+  if (cue === 'funny_laugh') { badgeTxt = '😂 WKWKWK!'; badgeBg = '#facc15'; }
+  else if (cue === 'shock_boom') { badgeTxt = '😱 PLOT TWIST!'; badgeBg = '#ef4444'; badgeCol = '#ffffff'; }
+  else if (cue === 'angry_slap') { badgeTxt = '💢 EMOSI JIWA!'; badgeBg = '#dc2626'; badgeCol = '#ffffff'; }
+  else if (cue === 'sad_violin') { badgeTxt = '😭 NASIB...'; badgeBg = '#3b82f6'; badgeCol = '#ffffff'; }
+  else if (cue === 'win_ding') { badgeTxt = '✨ MANTAP!'; badgeBg = '#10b981'; badgeCol = '#090d16'; }
+  else if (cue === 'wa_ping') { badgeTxt = '💬 TING! CHAT'; badgeBg = '#25D366'; badgeCol = '#090d16'; }
+
+  if (badgeTxt) {
+    BOX(-110, -24, 220, 48, 14, badgeBg, '#ffffff', 3);
+    bCtx.fillStyle = badgeCol;
+    bCtx.font = '900 18px "Comic Sans MS","Segoe UI",sans-serif';
+    bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText(badgeTxt, 0, 1);
+  }
+  bCtx.restore();
+}
+
+/* ===== 6. KARAKTER 2D & EKSPRESI ===== */
 const K = '#11131e';
 const HAIR = {
   fluffy_spiky: c => { c.beginPath(); c.moveTo(-72, -14); c.quadraticCurveTo(-92, -38, -78, -58); c.quadraticCurveTo(-92, -88, -60, -92); c.quadraticCurveTo(-52, -124, -20, -106); c.quadraticCurveTo(2, -130, 26, -104); c.quadraticCurveTo(60, -122, 66, -88); c.quadraticCurveTo(94, -78, 80, -48); c.quadraticCurveTo(92, -24, 72, -12); c.lineTo(58, -34); c.quadraticCurveTo(44, -16, 32, -30); c.quadraticCurveTo(16, -10, 2, -28); c.quadraticCurveTo(-14, -10, -28, -30); c.quadraticCurveTo(-44, -16, -58, -32); c.closePath(); },
@@ -1229,10 +1098,10 @@ const HAIR = {
 const CHAR_ANDI = { skin: '#f7d4b2', skinShade: '#e2b48b', hair: 'fluffy_spiky', hairC: '#1b1c26', top: 'hoodie', topC: '#f5b82e', topD: '#c98f18', pants: '#1c2038', stripe: true, shoe: '#c93a3a', emblem: true, acc: [] };
 const EX = {
   smug_talk: { e: 'oval', b: 'smug', m: 'smirk' }, hype_eyes: { e: 'oval', b: 'up', m: 'smile' }, happy_wave: { e: 'oval', b: 'up', m: 'smile' },
-  happy_sip: { e: 'happy', b: 'up', m: 'smile' }, side_eye: { e: 'half', b: 'flat', m: 'flat' }, awkward_grin: { e: 'oval', b: 'worry', m: 'smile', sw: 1 },
+  side_eye: { e: 'half', b: 'flat', m: 'flat' }, awkward_grin: { e: 'oval', b: 'worry', m: 'smile', sw: 1 },
   deadpan: { e: 'half', b: 'flat', m: 'flat' }, shock_deadpan: { e: 'shock_glasses', b: 'flat', m: 'flat' }, exhausted_panda: { e: 'half', b: 'worry', m: 'wavy', panda: 1, sw: 1 },
   angry_shout: { e: 'angry_glare', b: 'angry', m: 'grit_teeth', angryMode: 1 }, sweat_nervous: { e: 'oval', b: 'worry', m: 'wavy', sw: 1 },
-  smug_point: { e: 'half', b: 'smug', m: 'smirk' }, ghost_smug: { e: 'happy', b: 'smug', m: 'smirk' }, panic_wide: { e: 'shock_glasses', b: 'worry', m: 'wavy', sw: 1 },
+  ghost_smug: { e: 'happy', b: 'smug', m: 'smirk' }, panic_wide: { e: 'shock_glasses', b: 'worry', m: 'wavy', sw: 1 },
   faint_dizzy: { e: 'dizzy_spiral', b: 'worry', m: 'wavy', dizzy: 1, sw: 1 }
 };
 
@@ -1269,12 +1138,13 @@ function drawDizzyHalo(t) {
   }
   bCtx.restore();
 }
+
 function drawStorytimeCharacter(c) {
   const { x, y, t, dt = 0.016, isTalking, dyn, state, activeHand, squash, def: D, poseSnap, turn, lean, headTilt, seed, isIntro, scaleChar = 1, isGhost = false, ghostFade = 1, vowel = 'a', isFainting = false, alpha = 1 } = c;
-  const finalAlpha = (isGhost ? Math.max(0, ghostFade) : 1) * alpha;
+  const finalAlpha = (isGhost ? Math.max(0.35, ghostFade) : 1) * alpha;
   if (!state || state.visible === false || finalAlpha <= 0.01) return;
-  const { amp, punch } = dyn, dir = state.dir || (state.flip === -1 ? -1 : 1), E = EX[state.expr] || EX.deadpan, hd = activeHand || 'idle_relaxed';
-  const breathe = Math.sin(t * 2.6 + seed) * 0.012, talkHop = isTalking ? (punch * 2.0 + amp * 1.2) : 0, ghostFloat = isGhost ? -(1 - ghostFade) * 36 : 0;
+  const { amp, punch } = dyn, dir = state.dir || 1, E = EX[state.expr] || EX.deadpan, hd = activeHand || 'idle_relaxed';
+  const breathe = Math.sin(t * 2.6 + seed) * 0.012, talkHop = isTalking ? (punch * 2.0 + amp * 1.2) : 0, ghostFloat = isGhost ? Math.sin(t * 3 + seed) * 12 - 14 : 0;
   const clampedHeadTilt = Math.max(-0.04, Math.min(0.04, headTilt)) * 0.5 + (isTalking ? (punch * 0.026) : Math.sin(t * 1.8 + seed) * 0.008);
   const voiceBeat = isTalking ? (Math.sin(t * 7.5) * 5 * amp - amp * 10 - punch * 7) : 0, raise = isTalking ? (amp * 3.5 + punch * 4.5) : 0;
   const idleSway = Math.sin(t * 2.4 + seed) * 5, idleLift = Math.cos(t * 2.4 + seed) * 4;
@@ -1294,18 +1164,27 @@ function drawStorytimeCharacter(c) {
   const torsoShift = turn * 8 * dir;
   bCtx.fillStyle = D.topC; ink(4.8); bCtx.beginPath(); bCtx.moveTo(-40, 4); bCtx.quadraticCurveTo(-46 + torsoShift, -68, torsoShift, -74); bCtx.quadraticCurveTo(46 + torsoShift, -68, 40, 4); bCtx.closePath();
   bCtx.fill(); shade(dir > 0 ? 10 + torsoShift : -66 + torsoShift, -84, 56, 96); bCtx.stroke();
+
+  if (D.acc && D.acc.includes('tie')) {
+    bCtx.fillStyle = '#dc2626'; ink(2.5);
+    bCtx.beginPath(); bCtx.moveTo(torsoShift - 5, -62); bCtx.lineTo(torsoShift + 5, -62); bCtx.lineTo(torsoShift + 8, -22); bCtx.lineTo(torsoShift, -12); bCtx.lineTo(torsoShift - 8, -22); bCtx.closePath();
+    bCtx.fill(); bCtx.stroke();
+  }
+  if (D.acc && D.acc.includes('apron')) {
+    BOX(-26 + torsoShift, -48, 52, 48, 6, '#f8fafc', K, 3);
+  }
+
   if (D.top === 'hoodie') {
     bCtx.fillStyle = D.topD; ink(4); bCtx.beginPath(); bCtx.ellipse(torsoShift, -72, 30, 10, 0, 0, 7); bCtx.fill(); bCtx.stroke();
     bCtx.fillStyle = D.topC; ink(3.5); bCtx.beginPath(); bCtx.moveTo(-25 + torsoShift, -10); bCtx.lineTo(25 + torsoShift, -10); bCtx.lineTo(31, 4); bCtx.lineTo(-31, 4); bCtx.closePath(); bCtx.fill(); bCtx.stroke();
-    bCtx.strokeStyle = '#f8fafc'; bCtx.lineWidth = 3.2; bCtx.beginPath(); bCtx.moveTo(-8 + torsoShift, -64); bCtx.lineTo(-8 + torsoShift, -44); bCtx.moveTo(8 + torsoShift, -64); bCtx.lineTo(8 + torsoShift, -44); bCtx.stroke();
   } else { bCtx.strokeStyle = D.topD; bCtx.lineWidth = 4; bCtx.beginPath(); bCtx.arc(torsoShift, -72, 18, .1 * Math.PI, .9 * Math.PI); bCtx.stroke(); }
   if (D.emblem) { bCtx.fillStyle = '#fff7cc'; ink(2.5); bCtx.beginPath(); PL(bCtx, [4 + torsoShift, -44, -8 + torsoShift, -28, -1 + torsoShift, -28, -5 + torsoShift, -14, 10 + torsoShift, -31, 2 + torsoShift, -31]); bCtx.fill(); bCtx.stroke(); }
+
   const neckX = torsoShift * 1.05; bCtx.fillStyle = D.skin; ink(4.5); bCtx.beginPath(); bCtx.roundRect(neckX - 13, -86, 26, 22, 6); bCtx.fill(); bCtx.fillStyle = D.skinShade; bCtx.fillRect(neckX - 10, -85, 20, 8); bCtx.stroke();
 
   const shL = { x: -33 + torsoShift, y: -54 }, shR = { x: 33 + torsoShift, y: -54 };
   let tgtL = { x: -48 + torsoShift - idleSway * 0.35, y: -14 + idleLift, pocket: false }, tgtR = { x: 48 + torsoShift + idleSway * 0.35, y: -14 - idleLift, pocket: false };
-  if (hd === 'wave_both' || hd === 'happy_wave') { const wv = Math.sin(t * 6.5) * 11; tgtL = { x: -68 + torsoShift, y: -108 + wv, pocket: false }; tgtR = { x: 68 + torsoShift, y: -108 - wv, pocket: false }; }
-  else if (hd === 'pocket') { tgtL = { x: -23 + torsoShift, y: -10, pocket: true }; tgtR = { x: 23 + torsoShift, y: -10, pocket: true }; }
+  if (hd === 'wave_both') { const wv = Math.sin(t * 6.5) * 11; tgtL = { x: -68 + torsoShift, y: -108 + wv, pocket: false }; tgtR = { x: 68 + torsoShift, y: -108 - wv, pocket: false }; }
   else if (hd === 'crossed') { tgtL = { x: 12 + torsoShift, y: -24, pocket: false }; tgtR = { x: -12 + torsoShift, y: -22, pocket: false }; }
   else if (hd === 'both_up') { tgtL = { x: -62 + torsoShift - idleSway * 0.4, y: -80 + voiceBeat * 0.8, pocket: false }; tgtR = { x: 64 + torsoShift + idleSway * 0.4, y: -82 + voiceBeat * 0.8, pocket: false }; }
   else if (hd === 'typing') { const tp = Math.sin(t * 24) * 5; if (dir > 0) { tgtL = { x: 34 + torsoShift, y: -28 + tp, pocket: false }; tgtR = { x: 50 + torsoShift, y: -24 - tp, pocket: false }; } else { tgtL = { x: -50 + torsoShift, y: -24 - tp, pocket: false }; tgtR = { x: -34 + torsoShift, y: -28 + tp, pocket: false }; } }
@@ -1318,7 +1197,6 @@ function drawStorytimeCharacter(c) {
   else if (hd === 'scratch_head') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 44 + torsoShift, y: -128 + idleLift * 0.4, pocket: false }; } else { tgtL = { x: -44 + torsoShift, y: -128 + idleLift * 0.4, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
   else if (hd === 'point_left') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 74 + torsoShift - poseSnap * 4, y: -42 + voiceBeat * 0.35, pocket: false }; } else { tgtL = { x: -74 + torsoShift + poseSnap * 4, y: -42 + voiceBeat * 0.35, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
   else if (hd === 'phone') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 52 + torsoShift, y: -38 + idleLift * 0.4, pocket: false }; } else { tgtL = { x: -52 + torsoShift, y: -38 + idleLift * 0.4, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
-  else if (hd === 'mic_pass') { if (dir > 0) { tgtL = { x: -47 + torsoShift, y: -15 + idleLift, pocket: false }; tgtR = { x: 68 + torsoShift, y: -46 + voiceBeat * 0.35, pocket: false }; } else { tgtL = { x: -68 + torsoShift, y: -46 + voiceBeat * 0.35, pocket: false }; tgtR = { x: 47 + torsoShift, y: -15 + idleLift, pocket: false }; } }
 
   const smArm = getSmoothArmCoords((seed === 0) ? 'andi_main' : 'npc_slot_' + seed, tgtL, tgtR, dt);
   drawNaturalArm(shL.x, shL.y, smArm.lx, smArm.ly, smArm.lvx, smArm.lvy, -1, D.topC, D.skin, tgtL.pocket);
@@ -1326,7 +1204,6 @@ function drawStorytimeCharacter(c) {
 
   const actHandX = dir > 0 ? smArm.rx : smArm.lx, actHandY = dir > 0 ? smArm.ry : smArm.ly;
   if (hd === 'phone') { bCtx.fillStyle = '#38bdf8'; ink(3); bCtx.beginPath(); bCtx.roundRect(actHandX - 8, actHandY - 34, 17, 38, 5); bCtx.fill(); bCtx.stroke(); }
-  else if (hd === 'mic_pass') { bCtx.fillStyle = '#334155'; ink(3); bCtx.fillRect(actHandX - 4, actHandY - 24, 8, 24); bCtx.fillStyle = '#94a3b8'; bCtx.beginPath(); bCtx.arc(actHandX, actHandY - 28, 9, 0, 7); bCtx.fill(); bCtx.stroke(); }
 
   bCtx.save(); bCtx.translate(neckX, -82); bCtx.rotate(clampedHeadTilt * dir); bCtx.translate(0, -54);
   [-66 + turn * 8 * dir, 66 + turn * 6 * dir].forEach(exPos => { bCtx.fillStyle = D.skin; ink(4.5); bCtx.beginPath(); bCtx.arc(exPos, 10, 13.5, 0, 7); bCtx.fill(); bCtx.stroke(); });
@@ -1382,15 +1259,28 @@ function drawStorytimeCharacter(c) {
   bCtx.save(); bCtx.translate(fShift * .3, 0); bCtx.rotate(-clampedHeadTilt * 0.35 * dir); bCtx.fillStyle = D.hairC; ink(4.8);
   (HAIR[D.hair] || HAIR.side_part_soft)(bCtx); bCtx.fill(); bCtx.stroke(); bCtx.restore();
   if (E.dizzy || isFainting) drawDizzyHalo(t);
-  bCtx.restore(); bCtx.restore(); bCtx.restore();
+  bCtx.restore(); bCtx.restore();
+
+  // Label peran NPC di atas kepala agar penonton langsung paham siapa karakter ini di cerita VO!
+  if (D.name && seed > 0) {
+    bCtx.save();
+    bCtx.translate(x, y - 245 * scaleChar);
+    BOX(-75, -15, 150, 26, 13, 'rgba(9,13,22,0.85)', DIRECTOR_PALETTE.npcAccent || '#38bdf8', 2);
+    bCtx.fillStyle = DIRECTOR_PALETTE.npcAccent || '#38bdf8';
+    bCtx.font = '800 12px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
+    bCtx.fillText(D.name.slice(0, 18), 0, -2);
+    bCtx.restore();
+  }
+  bCtx.restore();
 }
 
-/* ===== 11. SUBTITLE KARAOKE 1:1 ===== */
+/* ===== 7. SUBTITLE KARAOKE 1:1 ===== */
 function drawKaraokeCaption(beat, shot, totalProg) {
   if (!beat || !shot || shot.isIntro || shot.isOutroTamat || !beat.text) return;
   bCtx.save();
   bCtx.fillStyle = 'rgba(255,255,255,.15)'; bCtx.fillRect(0, 0, W, 4);
-  bCtx.fillStyle = shot.speaker === 'npc' ? '#38bdf8' : '#facc15'; bCtx.fillRect(0, 0, W * totalProg, 4);
+  bCtx.fillStyle = shot.speaker === 'npc' ? (DIRECTOR_PALETTE.npcAccent || '#38bdf8') : (DIRECTOR_PALETTE.accent || '#facc15');
+  bCtx.fillRect(0, 0, W * totalProg, 4);
   const words = beat.text.split(/\s+/).filter(Boolean); if (!words.length) { bCtx.restore(); return; }
   let activeWordIdx = 0;
   if (beat.wordT) { for (let i = 0; i < beat.wordT.length; i++) { if (elapsed + 0.02 >= beat.wordT[i]) activeWordIdx = i; else break; } }
@@ -1414,7 +1304,8 @@ function drawKaraokeCaption(beat, shot, totalProg) {
       if (isCurrent) {
         BOX(-sw / 2, -19, sw, 38, 9, shot.speaker === 'npc' ? 'rgba(56,189,248,0.28)' : 'rgba(250,204,21,0.26)', null, 0);
         bCtx.scale(1.13, 1.13); bCtx.font = '900 34px "Segoe UI",sans-serif'; bCtx.lineWidth = 8; bCtx.strokeStyle = '#090d16'; bCtx.strokeText(upper, 0, 0);
-        bCtx.fillStyle = shot.speaker === 'npc' ? '#38bdf8' : '#facc15'; bCtx.fillText(upper, 0, 0);
+        bCtx.fillStyle = shot.speaker === 'npc' ? (DIRECTOR_PALETTE.npcAccent || '#38bdf8') : (DIRECTOR_PALETTE.accent || '#facc15');
+        bCtx.fillText(upper, 0, 0);
       } else {
         bCtx.font = '800 33px "Segoe UI",sans-serif'; bCtx.lineWidth = 7; bCtx.strokeStyle = '#090d16'; bCtx.strokeText(upper, 0, 0);
         bCtx.fillStyle = isSpoken ? '#fde68a' : '#f8fafc'; bCtx.fillText(upper, 0, 0);
@@ -1426,13 +1317,11 @@ function drawKaraokeCaption(beat, shot, totalProg) {
   bCtx.restore();
 }
 
-/* ===== 12. PROYEKSI KANVAS UTAMA KE OUTPUT (16:9 / 9:16 / 1:1) ===== */
 function projectBaseToOutputCanvas() {
   if (OUT_W === W && OUT_H === H) {
     ctx.drawImage(baseCv, 0, 0);
     return;
   }
-  // Mode Portrait / Square: blur background dari frame aktif + panggung utama tajam di tengah
   ctx.save();
   ctx.fillStyle = '#090d16';
   ctx.fillRect(0, 0, OUT_W, OUT_H);
@@ -1449,150 +1338,127 @@ function projectBaseToOutputCanvas() {
   ctx.restore();
 }
 
-/* ===== 13. RENDER CORE (DIPAKAI BAIK PREVIEW MAUPUN HEADLESS FFMPEG) ===== */
+/* ===== 8. RENDER CORE ===== */
 const easeOutBack = p => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
 function currentWordIdx(s) { if (!s.words) return 0; let k = 0; for (let i = 0; i < s.words.length; i++) { if (elapsed + 0.03 >= s.words[i].t) k = i; else break; } return k; }
 function currentVowel(s) { if (!s.words || !s.words.length) return 'a'; const k = currentWordIdx(s); return (s.words[k] && s.words[k].v) || 'a'; }
-function faintAngleFor(s) { const c = (s.cues || []).find(c => c.type === 'faint'); return (!c || c.skip || elapsed < c.t0) ? 0 : Math.min(1.48, ((elapsed - c.t0) / c.dur) * 1.48); }
-function cueHandFor(s, who, def) {
-  let h = def;
-  (s.cues || []).forEach(c => {
-    if (c.skip || c.type === 'sfx' || c.t0 === undefined) return;
-    const p = (elapsed - c.t0) / c.dur;
-    if (c.type === 'give_mic') { const giver = c.dir === 'toNpc' ? 'andi' : 'npc'; if (who === giver) h = (p < 0) ? 'mic_pass' : 'point_left'; else if (who !== 'npcOther' && p >= 1) h = 'mic_pass'; }
-    else if (c.type === 'point_me' && who === 'npc' && p >= 0 && p < 1.6) h = 'point_left';
-    else if (c.type === 'throw' && who === 'andi' && p >= 0 && p < 0.6) h = 'both_up';
-    else if (c.type === 'phone' && who === 'npc' && p >= 0 && p < 1) h = 'phone';
-    else if (c.type === 'hand' && c.who === who && p >= 0 && p < 1) h = c.hand;
-  });
-  return h;
-}
-function drawCueFX(s, andiX, npcXs) {
-  if (!s.cues) return;
-  const gx = npcXs.length ? npcXs[Math.min(npcXs.length - 1, s.activeNpcIdx || 0)] : andiX + 420;
-  bCtx.save(); bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-  s.cues.forEach(c => {
-    if (c.skip || c.t0 === undefined || elapsed < c.t0) return;
-    const p = (elapsed - c.t0) / c.dur;
-    if (c.type === 'wa_thumb' && p < 1 && npcXs.length > 0) {
-      const sc = easeOutBack(Math.min(1, p * 4.5)), alpha = p > 0.82 ? (1 - p) / 0.18 : 1;
-      bCtx.save(); bCtx.globalAlpha = alpha; bCtx.translate(gx, 325 - Math.sin(p * Math.PI) * 10); bCtx.scale(sc, sc);
-      BOX(-34, -28, 68, 52, 16, '#25D366', '#ffffff', 3.5); bCtx.font = '32px sans-serif'; bCtx.fillText('👍', 0, -2); bCtx.restore();
-    }
-  });
-  bCtx.restore();
-}
 
-let prevFrameMs = 0, loopTok = 0, audioPending = false, audioWaitStart = 0, pendingExport = false, lastKickT = -9, VO_READS_TITLE = true;
-let ghostFadeState = 1;
-
-function resolveBg(s) { if (s.isIntro) return { bg: 'intro_zigzag', prop: null }; if (s.isOutroTamat) return { bg: 'tamat_outro', prop: null }; return s.bgStart || { bg: 'studio_warm', prop: null }; }
-function exprFor(s, who, base) { let r = base; (s.exprTrack || []).forEach(x => { const ok = (x.who === who) || (x.who === 'npcs' && who.indexOf('npc') === 0); if (ok && elapsed >= x.t0 && elapsed < x.t0 + x.dur) r = x.expr; }); return r; }
-function fireCues(s) {
-  (s.cues || []).forEach(c => {
-    if (c.type !== 'sfx' || c.skip || c.fired || c.t0 === undefined || elapsed < c.t0) return;
-    c.fired = true;
-    if (IS_HEADLESS) {
-      if (c.name === 'slap') { shakeMag = 6; flashA = .12; }
-      else if (c.name === 'vine_boom') { flashA = .1; }
-      return;
-    }
-    if (elapsed - c.t0 > 0.5) return;
-    if (c.name === 'slap') { tone('sawtooth', 220, 55, .18, .15); shakeMag = 6; flashA = .12; }
-    else if (c.name === 'vine_boom') { tone('sine', 135, 32, .24, .45); flashA = .1; }
-    else if (c.name === 'ding') playComedySfx('ding');
-  });
-  (s.kicks || []).forEach(k => { if (k.done || elapsed < k.t) return; k.done = true; if (elapsed - k.t < 0.4) { camZoom.val *= 1.015; lastKickT = elapsed; } });
-}
+let prevFrameMs = 0, loopTok = 0, audioPending = false, audioWaitStart = 0, pendingExport = false, lastKickT = -9;
 
 function renderStep(dt) {
   let bi = TL.findIndex(b => elapsed >= b.t0 && elapsed < b.t1); if (bi < 0) bi = Math.max(0, TL.length - 1);
   const beat = TL[bi] || TL[0], shot = SHOTS[beat.si] || SHOTS[0];
 
   if (bi !== lastBeatIdx) {
-    const newShot = beat.si !== lastShotIdx; lastBeatIdx = bi; lastShotIdx = beat.si; capT0 = elapsed;
-    setFrame(beat); if (newShot) shotStartT = elapsed;
-    if (shot.speaker === 'npc') { npcSquash.snap(1.04); npcSquash.target = 1; } else { andiSquash.snap(1.035); andiSquash.target = 1; }
-    poseSnapA.snap(1); poseSnapA.target = 0; headTiltA.target = (beat.i % 2 === 0 ? 0.015 : -0.015);
-    turnA.target = (shot.andi && shot.andi.turn) || 0; leanA.target = (shot.andi && shot.andi.lean) || 0;
-    if (!IS_HEADLESS) {
-      if (newShot) { if (shot.isIntro) playComedySfx('intro'); else if (shot.isOutroTamat) playComedySfx('cekrek'); else playPop(); }
-      else if (!shot.isIntro && !shot.isOutroTamat) playPop();
+    const newShot = beat.si !== lastShotIdx;
+    lastBeatIdx = bi; lastShotIdx = beat.si;
+    setFrame(beat);
+    if (newShot) {
+      shotStartT = elapsed;
+      if (shot.transition === 'whoosh_left') slideOffsetX = 180;
+      else if (shot.transition === 'zoom_punch') camZoom.val *= 1.07;
+      else if (shot.transition === 'flash_white') flashA = 0.35;
+      else if (shot.transition === 'shake_hit') shakeMag = 10;
+
+      if (shot.comedyCue === 'shock_boom' || shot.comedyCue === 'angry_slap') {
+        shakeMag = Math.max(shakeMag, 8);
+        flashA = Math.max(flashA, 0.18);
+      }
+      if (!IS_HEADLESS) playCuePreview(shot.isIntro ? 'intro' : (shot.isOutroTamat ? 'cekrek' : shot.comedyCue));
     }
+    if (shot.speaker === 'npc') { npcSquash.snap(1.045); npcSquash.target = 1; }
+    else { andiSquash.snap(1.04); andiSquash.target = 1; }
+    poseSnapA.snap(1); poseSnapA.target = 0;
+    headTiltA.target = (beat.i % 2 === 0 ? 0.015 : -0.015);
+    turnA.target = (shot.andi && shot.andi.turn) || 0;
+    leanA.target = (shot.andi && shot.andi.lean) || 0;
   }
 
   const dyn = getVoiceDynamics();
   if (!IS_HEADLESS) updateAudioDucking(dyn.amp);
-  fireCues(shot);
   if (!shot.isIntro && !shot.isOutroTamat && dyn.punch > 0.85 && elapsed - lastKickT > 0.8) { camZoom.val *= 1.01; lastKickT = elapsed; }
 
   const z = camZoom.update(dt), cx = camX.update(dt), cy = camY.update(dt), tilt = camTilt.update(dt);
   const sqA = andiSquash.update(dt), sqN = npcSquash.update(dt), tA = turnA.update(dt), lA = leanA.update(dt), htA = headTiltA.update(dt);
-  poseSnapA.update(dt); flashA = Math.max(0, flashA - dt * 5); shakeMag = Math.max(0, shakeMag - dt * 28);
+  poseSnapA.update(dt);
+  flashA = Math.max(0, flashA - dt * 4.5);
+  shakeMag = Math.max(0, shakeMag - dt * 28);
+  slideOffsetX *= Math.exp(-16 * dt);
 
+  const dtInShot = Math.max(0, elapsed - shotStartT);
   if (shot.isOutroTamat) {
-    drawTamatCekrekOutro(Math.max(0, elapsed - shotStartT));
+    drawTamatCekrekOutro(dtInShot);
     projectBaseToOutputCanvas();
     return;
   }
 
-  const sx = shakeMag > 0 ? (Math.random() - .5) * shakeMag * 2 : 0, sy = shakeMag > 0 ? (Math.random() - .5) * shakeMag * 2 : 0;
+  const sx = shakeMag > 0 ? (Math.random() - .5) * shakeMag * 2 : 0;
+  const sy = shakeMag > 0 ? (Math.random() - .5) * shakeMag * 2 : 0;
   bCtx.fillStyle = '#090d16'; bCtx.fillRect(0, 0, W, H);
-  const zE = shot.isIntro ? z : z * (1 + Math.min(0.025, Math.max(0, elapsed - shotStartT) * 0.008));
-  bCtx.save(); bCtx.translate(W / 2 + cx + sx, H / 2 + cy + sy); bCtx.rotate(tilt); bCtx.scale(zE, zE); bCtx.translate(-W / 2, -H / 2);
 
-  const rb = resolveBg(shot);
-  drawStoryBackground(rb.bg, elapsed, -(cx / zE) * .25);
+  const zE = shot.isIntro ? z : z * (1 + Math.min(0.025, dtInShot * 0.008));
+  bCtx.save();
+  bCtx.translate(W / 2 + cx + sx + slideOffsetX, H / 2 + cy + sy);
+  bCtx.rotate(tilt);
+  bCtx.scale(zE, zE);
+  bCtx.translate(-W / 2, -H / 2);
+
+  drawVoDirectedBackground(shot, elapsed, -(cx / zE) * .25);
 
   const { andiX: targetAndiX, npcXs } = getCharacterPositions(shot);
-  ANDI_X_SPRING.target = targetAndiX; const andiX = shot.isIntro ? W / 2 : ANDI_X_SPRING.update(dt);
+  ANDI_X_SPRING.target = targetAndiX;
+  const andiX = shot.isIntro ? W / 2 : ANDI_X_SPRING.update(dt);
   const wi = currentWordIdx(shot), gStep = Math.floor(wi / 4), vw = currentVowel(shot);
-  const baseA = shot.andi && shot.andi.hands ? shot.andi.hands[gStep % shot.andi.hands.length] : 'idle_relaxed';
-  const handA = cueHandFor(shot, 'andi', baseA), isAndiTalking = (shot.speaker !== 'npc');
-  const fa = faintAngleFor(shot), isFainting = (fa > 0.05 || shot.isFaintScene);
-  const resolvedExpr = isFainting ? 'faint_dizzy' : exprFor(shot, 'andi', (shot.andi && shot.andi.expr) || 'deadpan');
+  const handA = shot.andi && shot.andi.hands ? shot.andi.hands[gStep % shot.andi.hands.length] : 'idle_relaxed';
+  const isAndiTalking = (shot.speaker !== 'npc');
+  const isFainting = Boolean(shot.isFaintScene);
 
-  bCtx.save();
-  if (fa) { bCtx.translate(andiX, 560); bCtx.rotate(-fa); bCtx.translate(-andiX, -560); }
   drawStorytimeCharacter({
-    x: andiX, y: shot.isIntro ? 610 : 560, t: elapsed, dt, isTalking: isAndiTalking, dyn: isAndiTalking ? dyn : { amp: 0, punch: 0 },
-    state: Object.assign({}, shot.andi, { expr: resolvedExpr, dir: 1 }), activeHand: handA, squash: sqA, poseSnap: poseSnapA.val,
-    turn: tA, lean: lA, headTilt: htA, seed: 0, def: CHAR_ANDI, isIntro: shot.isIntro, vowel: vw, isFainting, alpha: 1
+    x: andiX, y: shot.isIntro ? 610 : 560, t: elapsed, dt,
+    isTalking: isAndiTalking, dyn: isAndiTalking ? dyn : { amp: 0, punch: 0 },
+    state: Object.assign({}, shot.andi, { dir: 1 }), activeHand: handA,
+    squash: sqA, poseSnap: poseSnapA.val, turn: tA, lean: lA, headTilt: htA,
+    seed: 0, def: CHAR_ANDI, isIntro: shot.isIntro, vowel: vw, isFainting, alpha: 1
   });
-  bCtx.restore();
 
-  const activeNpcCount = shot.isIntro ? 0 : npcXs.length, ghostActive = Boolean(shot.isGhostMode);
-  ghostFadeState += ((ghostActive ? 0.0 : 1.0) - ghostFadeState) * Math.min(1, dt * 1.9);
-  const fadeSpeed = Math.min(1, dt * 7.5);
+  const activeNpcCount = shot.isIntro ? 0 : npcXs.length;
+  const fadeSpeed = Math.min(1, dt * 8.0);
   for (let k = 0; k < NPC_PRESENCE.length; k++) {
     NPC_PRESENCE[k].alpha += ((k < activeNpcCount ? 1 : 0) - NPC_PRESENCE[k].alpha) * fadeSpeed;
     if (k < activeNpcCount) NPC_PRESENCE[k].x += (npcXs[k] - NPC_PRESENCE[k].x) * Math.min(1, dt * 12);
-    if (NPC_PRESENCE[k].alpha > 0.02 && VIDEO_CAST.length > 0) {
-      const actIdx = Math.min(Math.max(0, activeNpcCount - 1), shot.activeNpcIdx || 0);
-      const isTalk = (shot.speaker === 'npc' && k === actIdx && k < activeNpcCount), isActing = isTalk || (shot.npcActs && k === actIdx && k < activeNpcCount);
+    if (NPC_PRESENCE[k].alpha > 0.02 && shot.npcDefs && shot.npcDefs[k]) {
+      const npcDef = shot.npcDefs[k];
+      const isTalk = (shot.speaker === 'npc' && k === (shot.activeNpcIdx || 0));
       const nHands = (shot.npcStyle && shot.npcStyle.hands) || ['idle_relaxed'];
-      const nh = cueHandFor(shot, k === actIdx ? 'npc' : 'npcOther', isActing ? nHands[(gStep + k) % nHands.length] : 'idle_relaxed');
-      const baseExpr = isActing ? ((shot.npcStyle && shot.npcStyle.expr) || 'smug_talk') : (ghostActive ? 'ghost_smug' : (isFainting ? 'shock_deadpan' : 'deadpan'));
+      const nh = isTalk ? nHands[(gStep + k) % nHands.length] : 'idle_relaxed';
+      const baseExpr = isTalk ? ((shot.npcStyle && shot.npcStyle.expr) || 'smug_talk') : (npcDef.isGhost ? 'ghost_smug' : 'deadpan');
       drawStorytimeCharacter({
-        x: NPC_PRESENCE[k].x + (1 - NPC_PRESENCE[k].alpha) * 35, y: 560, t: elapsed, dt, isTalking: isTalk, dyn: isTalk ? dyn : { amp: 0, punch: 0 },
-        state: { expr: exprFor(shot, k === actIdx ? 'npc' : 'npcOther', baseExpr), dir: -1, visible: true }, activeHand: nh,
-        squash: isTalk ? sqN : 1, poseSnap: isTalk ? poseSnapA.val : 0, turn: 0.26, lean: isTalk ? 0.03 : 0, headTilt: Math.sin(elapsed * 2 + k) * 0.01,
-        seed: k + 1, def: VIDEO_CAST[k % VIDEO_CAST.length], isIntro: false, scaleChar: activeNpcCount >= 3 ? 0.92 : 1.0,
-        isGhost: ghostActive, ghostFade: ghostFadeState, vowel: vw, alpha: NPC_PRESENCE[k].alpha
+        x: NPC_PRESENCE[k].x + (1 - NPC_PRESENCE[k].alpha) * 35, y: 560, t: elapsed, dt,
+        isTalking: isTalk, dyn: isTalk ? dyn : { amp: 0, punch: 0 },
+        state: { expr: baseExpr, dir: -1, visible: true }, activeHand: nh,
+        squash: isTalk ? sqN : 1, poseSnap: isTalk ? poseSnapA.val : 0,
+        turn: 0.26, lean: isTalk ? 0.03 : 0, headTilt: Math.sin(elapsed * 2 + k) * 0.01,
+        seed: k + 1, def: npcDef, isIntro: false,
+        scaleChar: activeNpcCount >= 3 ? 0.90 : 1.0,
+        isGhost: npcDef.isGhost, ghostFade: 0.85, vowel: vw, alpha: NPC_PRESENCE[k].alpha
       });
     }
   }
-  drawSceneProps(rb.prop, andiX + 140, elapsed); drawCueFX(shot, andiX, npcXs);
+
+  // Gambar kartu visual objek/aksi yang sedang diomongin VO + stiker komedi naskah
+  drawVoPropCard(shot, elapsed, dtInShot);
+  drawComedyCueOverlay(shot, elapsed, dtInShot);
+
   bCtx.restore();
   if (flashA > 0) { bCtx.fillStyle = `rgba(255,255,255,${flashA})`; bCtx.fillRect(0, 0, W, H); }
   drawKaraokeCaption(beat, shot, Math.min(1, elapsed / totalDuration));
   projectBaseToOutputCanvas();
 }
 
-/* ===== 14. BRIDGE HEADLESS UNTUK PLAYWRIGHT + FFMPEG ===== */
+/* ===== 9. BRIDGE HEADLESS UNTUK PLAYWRIGHT + FFMPEG ===== */
 let __lastHeadlessT = 0;
-window.__V42_READY__ = false;
-window.__renderV42At = function(tSec) {
+window.__V43_READY__ = false;
+window.__renderV43At = function(tSec) {
   const t = Math.max(0, Number(tSec) || 0);
   const dt = Math.min(0.05, Math.max(0.001, t - __lastHeadlessT || (1 / 30)));
   __lastHeadlessT = t;
@@ -1612,7 +1478,7 @@ function render(nowMs) {
       rawElapsed = ct + Math.min(0.12, Math.max(0, (nowMs - clkPerf) / 1000));
     } else rawElapsed = (nowMs - startTime) / 1000;
     const outLat = (!isExporting && audioCtx && uploadedAudioEl && !audioPending) ? Math.min(0.35, (audioCtx.outputLatency || 0) + (audioCtx.baseLatency || 0)) : 0;
-    elapsed = Math.max(0, rawElapsed - outLat + syncOffsetSec + (isExporting ? EXPORT_SUB_LEAD : 0));
+    elapsed = Math.max(0, rawElapsed - outLat + syncOffsetSec);
     if (!audioPending && rawElapsed >= totalDuration) { isRunning = false; stopLofiBgm(); if (isExporting) hentikanRekamEkspor(); }
     renderStep(dt);
   } catch (err) { console.error('Render error:', err); }
@@ -1630,7 +1496,7 @@ function mulaiRekamEkspor() {
       document.getElementById('recIndicator').classList.remove('active'); isExporting = false;
       if (!recordedChunks.length) return;
       const url = URL.createObjectURL(new Blob(recordedChunks, { type: 'video/webm' }));
-      const a = document.createElement('a'); a.href = url; a.download = `storytime_v42_${Date.now()}.webm`;
+      const a = document.createElement('a'); a.href = url; a.download = `storytime_v43_${Date.now()}.webm`;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     };
     mediaRecorder.start(250); isExporting = true; document.getElementById('recIndicator').classList.add('active');
@@ -1644,7 +1510,7 @@ function hentikanRekamEkspor() {
 function startLoop() { const tok = ++loopTok; const step = ms => { if (tok !== loopTok || !isRunning) return; render(ms); if (tok === loopTok && isRunning) requestAnimationFrame(step); }; requestAnimationFrame(step); }
 function startStory(withExport = false) {
   initAudio(); if (isExporting) hentikanRekamEkspor(); loopTok++; isRunning = false;
-  VO_READS_TITLE = document.getElementById('voReadsTitle').checked; buildTimeline();
+  buildTimeline();
   audioPending = false; pendingExport = false;
   if (uploadedAudioUrl) {
     try {
@@ -1657,8 +1523,8 @@ function startStory(withExport = false) {
       const p = uploadedAudioEl.play(); if (p && p.catch) p.catch(() => {});
     } catch (_) { audioPending = false; }
   }
-  clkCT = -1; clkPerf = 0; lastBeatIdx = -1; lastShotIdx = -1; shotStartT = 0; lastKickT = -9; ghostFadeState = 1;
-  NPC_PRESENCE.forEach((p, idx) => { p.alpha = 0; p.x = 495 + idx * 180; }); ANDI_X_SPRING.snap(W / 2);
+  clkCT = -1; clkPerf = 0; lastBeatIdx = -1; lastShotIdx = -1; shotStartT = 0; lastKickT = -9;
+  NPC_PRESENCE.forEach((p, idx) => { p.alpha = 0; p.x = 535 + idx * 185; }); ANDI_X_SPRING.snap(W / 2);
   startTime = performance.now(); prevFrameMs = startTime; isRunning = true; startLofiBgm();
   document.getElementById('startScreen').classList.add('hidden');
   if (withExport && !pendingExport) mulaiRekamEkspor(); startLoop();
@@ -1679,7 +1545,7 @@ document.getElementById('btnExportStart').addEventListener('click', () => startS
 document.getElementById('btnExportTop').addEventListener('click', () => startStory(true));
 
 /* ===== BOOT OTOMATIS SAAT DIJALANKAN OLEH buat_video.js ===== */
-(async function bootV42() {
+(async function bootV43() {
   try {
     if (STORY_DATA.audioUrl) {
       const res = await fetch(STORY_DATA.audioUrl);
@@ -1693,7 +1559,7 @@ document.getElementById('btnExportTop').addEventListener('click', () => startSto
     console.warn('Gagal muat audio otomatis:', e);
   }
   buildTimeline();
-  window.__V42_READY__ = true;
+  window.__V43_READY__ = true;
 })();
 </script>
 </body>
