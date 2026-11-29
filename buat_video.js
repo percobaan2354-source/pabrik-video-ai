@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (Storytime Engine V43.0 — 100% VO-Driven Director, Beda Judul = Beda Visual/Adegan/NPC/Suara) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (Storytime Engine V43.1 — 100% VO-Driven Director + Anti-Error 400 Telegram) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -53,13 +53,17 @@ function getBahasaConfig(bahasa) {
 
 const tunggu = (ms) => new Promise(r => setTimeout(r, ms));
 
+function bersihkanMarkdown(str) {
+  return String(str || '').replace(/[_*`\[\]]/g, '');
+}
+
 async function kirimPesanTelegram(pesan) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   try {
     await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: pesan, parse_mode: 'Markdown' })
+      body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: bersihkanMarkdown(pesan) })
     });
   } catch (e) {
     console.error('Gagal kirim pesan Telegram:', e.message);
@@ -260,7 +264,6 @@ KELUARKAN HANYA JSON MURNI DENGAN FORMAT:
     throw new Error('Sutradara AI gagal menyusun daftar adegan dari naskah.');
   }
 
-  // Pastikan seluruh teks VO dari scene tetap merepresentasikan naskah utuh
   storyData.direction = {
     palette: Object.assign(
       { accent: '#facc15', npcAccent: '#38bdf8', bgTop: '#1e293b', bgBottom: '#090d16' },
@@ -291,7 +294,6 @@ KELUARKAN HANYA JSON MURNI DENGAN FORMAT:
 async function buatAudioElevenLabs(fullVoText, voiceProfile, outPath) {
   if (!ELEVENLABS_API_KEY) return false;
 
-  // Pilih voice ID berbeda berdasarkan gender & style judul (atau pakai ELEVENLABS_VOICE_ID jika dikunci di secret)
   const voicePoolMale = ['pNInz6obpgDQGcFmaJgB', 'TxGEqnHWrfWFTfGW9XjX', 'VR6AewLTigWG4xSOukaG', 'ErXwobaYiN019PkySvjV'];
   const voicePoolFemale = ['21m00Tcm4TlvDq8ikWAM', 'AZnzlk1XvdvUeBnXmlld', 'EXAVITQu4vr4xnSDxMaL', 'MF3mGyEYCl7XYWbV9V6O'];
   const h = hashJudul(JUDUL);
@@ -334,7 +336,6 @@ async function buatAudioElevenLabs(fullVoText, voiceProfile, outPath) {
 
 async function buatAudioVO(storyData, outPath, ttsInfo) {
   const cleanTitle = storyData.title.replace(/[#*"]/g, '').trim();
-  // Gabungkan semua teks VO dari scenes hasil sutradara supaya 100% sinkron dengan adegan!
   const joinedSceneVo = storyData.direction.scenes.map(s => s.vo.replace(/[*]/g, '').trim()).join(' ');
   const fullVoText = `${cleanTitle}. ... ${joinedSceneVo}`;
 
@@ -342,7 +343,6 @@ async function buatAudioVO(storyData, outPath, ttsInfo) {
   const elOk = await buatAudioElevenLabs(fullVoText, vp, outPath);
   if (elOk && fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) return;
 
-  // Edge-TTS: pilih suara cowok/cewek + kecepatan & nada sesuai judul video!
   const h = hashJudul(JUDUL);
   let chosenEdgeVoice = ttsInfo.edgeVoices[h % ttsInfo.edgeVoices.length];
   if (ttsInfo.langCode === 'id-ID') {
@@ -422,7 +422,6 @@ function mixAudioStorytime(voPath, sfxEvents, totalLenSec, seedNum, outWavPath, 
         inputs.push(`-f lavfi -i "anoisesrc=color=pink:duration=0.18:amplitude=0.85"`);
         filters.push(`[${idx + 1}:a]bandpass=f=1150:width_type=h:w=1200,afade=t=out:st=0.02:d=0.14,volume=0.90,adelay=${delayMs}|${delayMs}[s${idx}]`);
       } else if (tr.type === 'funny_laugh') {
-        // Ba-dum-tss komedi pendek
         inputs.push(`-f lavfi -i "sine=frequency=523.25:duration=0.22"`);
         filters.push(`[${idx + 1}:a]afade=t=in:ss=0:d=0.01,afade=t=out:st=0.05:d=0.16,volume=0.38,adelay=${delayMs}|${delayMs}[s${idx}]`);
       } else if (tr.type === 'win_ding' || tr.type === 'wa_ping') {
@@ -484,24 +483,37 @@ function mulaiServerLokal(dir) {
 }
 
 async function kirimVideoTelegram(videoPath, data) {
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
-  console.log('Mengirim hasil video Storytime V43.0 ke Telegram...');
+  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
+    console.warn('TELEGRAM_TOKEN atau TELEGRAM_CHAT_ID belum diset, lewati kirim Telegram.');
+    return;
+  }
+  console.log('Mengirim hasil video Storytime V43.1 ke Telegram...');
   const totalScenes = (data.direction && data.direction.scenes) ? data.direction.scenes.length : 0;
-  const caption = `🎬 *STORYTIME ENGINE V43.0 SELESAI!*\n\n📍 *Judul:*\n${data.title}\n\n🎭 *Total Adegan Unik Sesuai VO:* ${totalScenes} adegan\n🎙️ *Gaya Suara:* ${data.voiceProfile.gender} (${data.voiceProfile.style})\n\n📝 *Deskripsi:*\n${data.desc}\n\n🏷️ *Tags:*\n${data.tags}`;
+  const gayaSuara = bersihkanMarkdown(`${data.voiceProfile.gender} (${data.voiceProfile.style})`);
+  const caption =
+    `🎬 STORYTIME ENGINE V43.1 SELESAI!\n\n` +
+    `📍 Judul:\n${bersihkanMarkdown(data.title)}\n\n` +
+    `🎭 Total Adegan Unik Sesuai VO: ${totalScenes} adegan\n` +
+    `🎙️ Gaya Suara: ${gayaSuara}\n\n` +
+    `📝 Deskripsi:\n${bersihkanMarkdown(data.desc)}\n\n` +
+    `🏷️ Tags:\n${bersihkanMarkdown(data.tags)}`;
 
   try {
     const form = new FormData();
     form.append('chat_id', TELEGRAM_CHAT_ID);
     form.append('caption', caption.slice(0, 1024));
-    form.append('parse_mode', 'Markdown');
     form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'storytime_v43.mp4');
 
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
     const json = await res.json();
-    if (!json.ok) console.error('Gagal kirim video Telegram:', json);
-    else console.log('Sukses kirim video ke Telegram!');
+    if (!json.ok) {
+      console.error('Gagal kirim video Telegram:', json);
+      throw new Error(`Telegram API Error ${json.error_code}: ${json.description}`);
+    }
+    console.log('Sukses kirim video ke Telegram!');
   } catch (e) {
     console.error('Error kirim video Telegram:', e.message);
+    throw e;
   }
 }
 
@@ -512,11 +524,11 @@ async function kirimVideoTelegram(videoPath, data) {
     const ttsInfo = getBahasaConfig(BAHASA);
     const { jamWib, targetJamRamai } = deteksiPrimeTimeHariIni();
 
-    console.log(`=== MEMULAI PRODUKSI STORYTIME V43.0 (${UKURAN} | ${BAHASA} | ${dim.width}x${dim.height}) ===`);
+    console.log(`=== MEMULAI PRODUKSI STORYTIME V43.1 (${UKURAN} | ${BAHASA} | ${dim.width}x${dim.height}) ===`);
     if (jamWib > targetJamRamai) {
-      await kirimPesanTelegram(`⚠️ *STATUS: ANTREAN GESER*\n\nMemasak video pukul ${jamWib}:00 WIB (melewati jam ramai ${targetJamRamai}:00 WIB). Jadwal diproses otomatis!`);
+      await kirimPesanTelegram(`⚠️ STATUS: ANTREAN GESER\n\nMemasak video pukul ${jamWib}:00 WIB (melewati jam ramai ${targetJamRamai}:00 WIB). Jadwal diproses otomatis!`);
     } else {
-      await kirimPesanTelegram(`🔔 *MEMASAK STORYTIME V43.0*\n\nJudul: *${JUDUL}*\n1️⃣ Menulis naskah & menentukan karakter suara sesuai judul...`);
+      await kirimPesanTelegram(`🔔 MEMASAK STORYTIME V43.1\n\nJudul: ${JUDUL}\n1️⃣ Menulis naskah & menentukan karakter suara sesuai judul...`);
     }
 
     console.log('1. Menyusun naskah & profil suara sesuai judul...');
@@ -531,11 +543,11 @@ async function kirimVideoTelegram(videoPath, data) {
     await buatAudioVO(storyData, 'vo.mp3', ttsInfo);
 
     await kirimPesanTelegram(
-      `✅ *Naskah, ${storyData.direction.scenes.length} Adegan Sutradara, & Suara VO (${storyData.voiceProfile.gender}) selesai!*\n` +
+      `✅ Naskah, ${storyData.direction.scenes.length} Adegan Sutradara, & Suara VO (${storyData.voiceProfile.gender}) selesai!\n` +
       `Sekarang merender animasi 2D 1:1 sesuai ucapan VO...`
     );
 
-    console.log('4. Merakit index.html dari template.html (V43.0)...');
+    console.log('4. Merakit index.html dari template.html (V43.1)...');
     let tpl = fs.readFileSync('template.html', 'utf8');
     const safeTitle = storyData.title.replace(/"/g, '&quot;');
     const safeJson = JSON.stringify(storyData).replace(/<\/script>/gi, '<\\/script>');
@@ -546,7 +558,7 @@ async function kirimVideoTelegram(videoPath, data) {
 
     fs.writeFileSync('index.html', tpl, 'utf8');
 
-    console.log('5. Menjalankan Chromium Headless & merekam frame animasi V43.0...');
+    console.log('5. Menjalankan Chromium Headless & merekam frame animasi V43.1...');
     const { server, port } = await mulaiServerLokal(process.cwd());
     const browser = await chromium.launch({
       headless: true,
@@ -613,10 +625,10 @@ async function kirimVideoTelegram(videoPath, data) {
     console.log('7. Mengirim hasil video ke Telegram...');
     await kirimVideoTelegram('output_final.mp4', storyData);
 
-    console.log('=== SEMUA PROSES STORYTIME V43.0 SELESAI 100%! ===');
+    console.log('=== SEMUA PROSES STORYTIME V43.1 SELESAI 100%! ===');
   } catch (err) {
     console.error('TERJADI ERROR:', err);
-    await kirimPesanTelegram(`❌ *GAGAL RENDER STORYTIME V43.0!*\n\nError: \`${err.message}\``);
+    await kirimPesanTelegram(`❌ GAGAL RENDER STORYTIME V43.1!\n\nError: ${err.message}`);
     process.exit(1);
   }
 })();
