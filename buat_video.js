@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (Storytime Engine V43.1 — 100% VO-Driven Director + Anti-Error 400 Telegram) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (Storytime Engine V44.0 — Pure Word-by-Word VO Sync + Hand-Held Props) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -130,18 +130,18 @@ async function panggilGeminiJSON(promptText, tagProses = 'Gemini') {
   throw new Error(`Gagal menjalankan ${tagProses} dari Gemini API.`);
 }
 
-/* ===== TAHAP 1: PENULIS NASKAH & PROFIL SUARA BERDASARKAN JUDUL ===== */
+/* ===== TAHAP 1: PENULIS NASKAH & PROFIL SUARA ===== */
 async function buatNaskahDanProfilSuara(dim, ttsInfo) {
   const prompt = `Kamu adalah penulis skrip animasi komedi storytime 2D profesional.
-Tugasmu menulis NASKAH LENGKAP dan menentukan PROFIL SUARA NARATOR yang paling cocok dengan JUDUL video ini:
-- Judul Video: "${JUDUL}"
+Tugasmu menulis NASKAH LENGKAP dan menentukan PROFIL SUARA NARATOR berdasarkan topik:
+- Topik/Judul Video: "${JUDUL}"
 - Bahasa: ${BAHASA}
 
-ATURAN WAJIB (BEDA JUDUL = BEDA GAYA CERITA & BEDA SUARA VO):
-1. Tulis "script": 10-14 kalimat cerita orang pertama ("gue" atau "saya" konsisten) yang kocak, spesifik sesuai JUDUL (jangan generik), punya alur: hook kuat -> kejadian absurd -> klimaks -> ending punchline.
-2. Sertakan 2-4 dialog karakter lain (NPC) dengan tanda kutip ganda "..." yang relevan dengan judul (misal bos, dosen, kasir, hantu, pacar, ojol, ibu, dll).
-3. Tentukan "voiceProfile" yang menyesuaikan nuansa JUDUL:
-   - "gender": "male" atau "female" (pilih yang paling pas membawakan cerita berjudul "${JUDUL}")
+ATURAN WAJIB:
+1. Tulis "script": 10-14 kalimat cerita orang pertama ("gue" atau "saya" konsisten) yang kocak, visual, dan mengalir dari satu kejadian ke kejadian berikutnya (hook -> kejadian -> dialog -> klimaks -> ending punchline).
+2. Sertakan 2-4 dialog karakter lain (NPC) dengan tanda kutip ganda "..." yang relevan (misal ibu/nyokap, adik, bos, dosen, kasir, hantu, pacar, ojol, dll).
+3. Tentukan "voiceProfile":
+   - "gender": "male" atau "female"
    - "style": "energetic_comedy" | "chill_sarcastic" | "dramatic_tense" | "cheerful_story"
    - "rate": kecepatan bicara Edge-TTS, misal "+6%", "+2%", "-2%", "+10%"
    - "pitch": nada suara Edge-TTS, misal "+0Hz", "+4Hz", "-3Hz", "+6Hz"
@@ -185,53 +185,56 @@ KELUARKAN HANYA JSON MURNI:
   };
 }
 
-/* ===== TAHAP 2: SUTRADARA ADEGAN — SETELAH NASKAH JADI & TAU VO NGOMONG APA ===== */
+/* ===== TAHAP 2: SUTRADARA KATA-PER-KATA VO (ABAIKAN JUDUL, BENDA DIPEGANG = LANGSUNG DI TANGAN!) ===== */
 async function sutradaraiAdeganDariNaskah(storyData) {
-  const prompt = `Kamu adalah SUTRADARA ANIMASI 2D & SOUND DESIGNER.
-Naskah VO SUDAH JADI dan kamu sekarang membaca kata per kata apa yang diucapkan Voice Over (VO).
-Tugasmu membedah naskah ini kalimat demi kalimat menjadi adegan visual, NPC, properti gambar, ekspresi, transisi, dan efek suara yang 100% MENYESUAIKAN ISI VO & JUDUL "${storyData.title}".
+  const prompt = `Kamu adalah SUTRADARA ANIMASI 2D FRAME-BY-FRAME.
+Tugasmu membaca NASKAH VO di bawah ini KATA DEMI KATA, FRASA DEMI FRASA, dan menerjemahkan SETIAP POTONGAN KATA VO menjadi adegan visual yang persis menggambarkan kalimat itu.
 
 NASKAH VO YANG AKAN DIUCAPKAN:
 """
 ${storyData.script}
 """
 
-ATURAN KERAS SUTRADARA (WAJIB DIPATUHI):
-1. Pecah naskah di atas menjadi array "scenes" secara BERURUTAN dari kalimat pertama sampai terakhir tanpa mengubah/menghilangkan kata dari naskah asli! Jika ada dialog dalam tanda kutip "...", pisahkan menjadi scene tersendiri dengan "speaker": "npc".
-2. Untuk SETIAP scene, tentukan secara spesifik berdasarkan APA YANG SEDANG DIUCAPKAN VO di scene itu:
-   - "vo": teks persis yang diucapkan VO di adegan ini.
-   - "speaker": "andi" (tokoh utama bercerita) atau "npc" (karakter lain berbicara).
-   - "npcCast": daftar objek NPC yang hadir di layar pada adegan ini (array kosong [] jika karakter utama sendirian!). Tiap NPC wajib punya:
-     * "name": nama/peran sesuai VO (misal "Bos Galak", "Kasir Indomaret", "Dosen Killer", "Pacar", "Hantu Pocong", "Driver Ojol", "Ibu").
-     * "role": "boss" | "teacher" | "cashier" | "ghost" | "friend" | "parent" | "partner" | "driver" | "doctor"
-     * "hair": "side_part_soft" | "bowl_cut" | "messy_curl" | "ponytail_top" | "spiky_short"
-     * "shirtColor": kode hex warna baju yang beda & kontras (misal "#ef4444", "#0ea5e9", "#10b981", "#8b5cf6", "#f97316", "#334155")
-     * "pantsColor": kode hex celana (misal "#1e293b", "#374151", "#1e3a8a")
-     * "acc": array aksesori sesuai peran VO: ["glasses"] / ["tie"] / ["apron"] / ["hat"] / ["hijab"] / ["ghost_sheet"] / []
+ATURAN KERAS SUTRADARA (WAJIB DIPATUHI 100%):
+1. **ABAIKAN JUDUL VIDEO!** Jangan terpaku pada tema judul secara keseluruhan. Fokus HANYA pada kata-kata yang sedang diucapkan VO di potongan frasa saat itu!
+2. **PECAH MENJADI FRASA PENDEK (5-11 KATA PER SCENE):** Jangan menggabungkan 2 aksi berbeda ke dalam 1 scene! Jika VO berkata "Gue lari ke ruang tamu sambil nenteng nampan es, lalu adik gue teriak", pecah jadi 2 scene terpisah agar aksi & ekspresi langsung berubah pas kata itu terucap! Jangan hilangkan/ubah satu kata pun dari naskah asli.
+3. **ATURAN BENDA DIPEGANG VS VISUAL KECIL (SANGAT PENTING!):**
+   - **JIKA VO MENYEBUT BENDA FISIK YANG BISA DIPEGANG/DIGENGGAM/DIBAWA** (contoh: es batu, nampan es, gelas teh, palu, stik es krim, HP, piring, sendok, buku, tas, payung, kunci, mic, uang, makanan, minuman, dll):
+     * WAJIB set \`"showVisualCard": false\` (JANGAN munculkan kotak kartu visual kecil!).
+     * WAJIB isi \`"andiHeldItem"\` (jika Andi yang pegang/bawa/sentuh) atau \`"npcHeldItem"\` (jika NPC yang pegang) dengan format \`"emoji|NAMA BENDA"\` (contoh: \`"🧊|ES BATU"\`, \`"🔨|PALU THOR"\`, \`"🍦|STIK ES KRIM"\`, \`"🍽️|PIRING"\`, \`"🥤|TEH MANIS"\`, \`"📱|HP"\`). Benda ini akan langsung menempel di tangan karakter!
+   - **KAPAN BOLEH PAKAI VISUAL KECIL (\`"showVisualCard": true\`)?**
+     * HANYA jika kata-kata VO membahas hal yang **TIDAK BISA DIPEGANG TANGAN / ABSTRAK / KONSEP / PERASAAN / FENOMENA** (contoh: "suhu dingin membekukan molekul", "trauma masa lalu", "kekuatan super", "ikatan hidrogen", "sahabat sehidup semati", "kenyataan pahit", "waktu berjalan").
+     * Jika VO hanya narasi dialog biasa tanpa benda & tanpa konsep abstrak, set \`"showVisualCard": false\` DAN \`"andiHeldItem": ""\`.
+4. **AKURASI KARAKTER NPC:**
+   - Jika VO menyebut karakter perempuan (ibu, nyokap, mama, tante, kakak cewek, pacar cewek, kasir cewek), WAJIB pakai \`"hair": "ponytail_top"\` atau \`"acc": ["hijab"]\`. JANGAN pakai rambut cowok untuk karakter ibu/cewek!
+   - Jika VO hanya bercerita sendirian tanpa interaksi orang lain di potongan kata itu, set \`"npcCast": []\`.
+5. **FORMAT JSON PER SCENE:**
+   - "vo": potongan kata persis dari naskah VO (berurutan 100% dari awal sampai akhir).
+   - "speaker": "andi" (narator utama) atau "npc" (karakter lain berbicara dalam kutipan).
+   - "npcCast": array NPC yang muncul di layar pada frasa ini ([] jika tidak ada). Tiap NPC:
+     * "name": nama peran sesuai VO (misal "NYOKAP", "ADIK", "KASIR")
+     * "role": "parent" | "friend" | "boss" | "teacher" | "cashier" | "ghost" | "partner" | "driver" | "doctor"
+     * "hair": "ponytail_top" | "side_part_soft" | "bowl_cut" | "messy_curl" | "spiky_short"
+     * "shirtColor": hex warna kontras (misal "#ef4444", "#0ea5e9", "#10b981", "#8b5cf6", "#f97316")
+     * "pantsColor": hex warna celana (misal "#1e293b", "#374151")
+     * "acc": ["hijab"] / ["glasses"] / ["tie"] / ["apron"] / ["hat"] / ["ghost_sheet"] / []
      * "isSpeaking": true/false
-   - "bgTheme": tema latar belakang yang paling sesuai dengan kalimat VO ini:
-     "studio_warm" | "office_work" | "classroom_stage" | "cafe_hangout" | "night_street" | "haunted_hall" | "supermarket" | "hospital_room" | "bedroom_messy" | "rain_campus" | "chat_room" | "city_horizon"
-   - "bgLabel": judul lokasi singkat 2-3 kata HURUF BESAR yang muncul di latar (misal "KANTOR LEMBUR", "KASIR MINIMARKET", "RUANG SIDANG", "JALAN MACET").
-   - "propIcon": 1-2 emoji objek nyata yang sedang dibahas VO di kalimat ini (misal "☕💻", "💸😱", "📱💬", "👻🕯️", "🍔🍟", "📝😭", "🏍️🌧️", atau "" jika tidak ada).
-   - "propLabel": keterangan singkat objek/kejadian yang sedang diomongin VO (maksimal 4 kata, misal "SALDO TINGGAL 5 RIBU", "CHAT CENTANG SATU").
-   - "andiExpr": ekspresi tokoh utama sesuai emosi kalimat VO:
-     "smug_talk" | "hype_eyes" | "happy_wave" | "side_eye" | "awkward_grin" | "deadpan" | "shock_deadpan" | "exhausted_panda" | "angry_shout" | "sweat_nervous" | "panic_wide" | "faint_dizzy"
-   - "andiHand": gerakan tangan tokoh utama sesuai ucapan VO:
-     "explain_one" | "open_palm" | "point_up" | "hand_chest" | "both_up" | "typing" | "fist_pump" | "chin_think" | "scratch_head" | "point_left" | "phone" | "mic_pass" | "crossed"
-   - "npcExpr": ekspresi NPC ("smug_talk" | "angry_shout" | "deadpan" | "shock_deadpan" | "awkward_grin" | "ghost_smug" | "hype_eyes")
-   - "npcHand": gerakan tangan NPC ("explain_one" | "point_left" | "crossed" | "both_up" | "phone" | "idle_relaxed" | "fist_pump")
+   - "bgTheme": "kitchen_home" | "living_room" | "bathroom_sink" | "studio_warm" | "office_work" | "classroom_stage" | "cafe_hangout" | "night_street" | "haunted_hall" | "supermarket" | "hospital_room" | "bedroom_messy" | "rain_campus" | "chat_room" | "city_horizon"
+   - "bgLabel": nama lokasi 1-2 kata sesuai ucapan VO saat itu (misal "DAPUR", "RUANG TAMU", "WASTAFEL", "KANTOR", atau "" jika tidak menyebut tempat).
+   - "andiHeldItem": string \`"emoji|LABEL"\` benda yang sedang dipegang tangan Andi di frasa VO ini (contoh \`"🧊|ES BATU"\`), atau \`""\` jika tangan kosong.
+   - "npcHeldItem": string \`"emoji|LABEL"\` benda yang sedang dipegang tangan NPC di frasa VO ini, atau \`""\` jika tangan kosong.
+   - "showVisualCard": boolean (\`true\` HANYA untuk konsep abstrak/tidak bisa dipegang; \`false\` jika memegang benda atau tidak butuh kartu).
+   - "abstractIcon": 1 emoji untuk konsep abstrak (HANYA diisi jika \`showVisualCard: true\`, misal \`"❄️"\` atau \`"💔"\`).
+   - "abstractLabel": label 2-3 kata untuk konsep abstrak (HANYA diisi jika \`showVisualCard: true\`, misal \`"SUHU MEMBEKU"\`).
+   - "andiExpr": "smug_talk" | "hype_eyes" | "happy_wave" | "side_eye" | "awkward_grin" | "deadpan" | "shock_deadpan" | "exhausted_panda" | "angry_shout" | "sweat_nervous" | "panic_wide" | "faint_dizzy"
+   - "andiHand": "hold_item" (WAJIB jika andiHeldItem terisi!) | "explain_one" | "open_palm" | "point_up" | "hand_chest" | "both_up" | "typing" | "fist_pump" | "chin_think" | "scratch_head" | "point_left" | "crossed"
+   - "npcExpr": "smug_talk" | "angry_shout" | "deadpan" | "shock_deadpan" | "awkward_grin" | "ghost_smug" | "hype_eyes"
+   - "npcHand": "hold_item" (WAJIB jika npcHeldItem terisi!) | "explain_one" | "point_left" | "crossed" | "both_up" | "idle_relaxed" | "fist_pump"
    - "cameraShot": "wide" | "medium" | "closeup_andi" | "focus_npc"
-   - "transition": jenis transisi masuk adegan ini ("cut" | "whoosh_left" | "zoom_punch" | "flash_white" | "shake_hit")
-   - "comedyCue": deteksi momen komedi/dramatis di kalimat VO ini! Pilih salah satu:
-     * "none" (narasi biasa)
-     * "funny_laugh" (kalimat lucu/absurd -> muncul efek ketawa/ba-dum-tss & stiker komedi)
-     * "shock_boom" (plot twist/kaget/tragis -> efek vine boom + layar getar)
-     * "angry_slap" (emosi/marah/tampar/lempar -> efek slap + kilat merah)
-     * "sad_violin" (sedih/nelangsa/miskin -> efek sedih)
-     * "win_ding" (berhasil/senang/dapat hadiah -> efek ting!)
-     * "wa_ping" (bahas chat/WA/HP -> efek notifikasi chat)
+   - "transition": "cut" | "whoosh_left" | "zoom_punch" | "flash_white" | "shake_hit"
+   - "comedyCue": "none" | "funny_laugh" | "shock_boom" | "angry_slap" | "sad_violin" | "win_ding" | "wa_ping"
 
-KELUARKAN HANYA JSON MURNI DENGAN FORMAT:
+KELUARKAN HANYA JSON MURNI:
 {
   "palette": {
     "accent": "#facc15",
@@ -241,27 +244,30 @@ KELUARKAN HANYA JSON MURNI DENGAN FORMAT:
   },
   "scenes": [
     {
-      "vo": "Kalimat pertama dari naskah...",
+      "vo": "Gue mau ngambil es batu di kulkas",
       "speaker": "andi",
       "npcCast": [],
-      "bgTheme": "studio_warm",
-      "bgLabel": "AWAL CERITA",
-      "propIcon": "🤦‍♂️",
-      "propLabel": "KEJADIAN ABSURD",
+      "bgTheme": "kitchen_home",
+      "bgLabel": "DAPUR",
+      "andiHeldItem": "🧊|ES BATU",
+      "npcHeldItem": "",
+      "showVisualCard": false,
+      "abstractIcon": "",
+      "abstractLabel": "",
       "andiExpr": "hype_eyes",
-      "andiHand": "explain_one",
+      "andiHand": "hold_item",
       "npcExpr": "deadpan",
       "npcHand": "idle_relaxed",
       "cameraShot": "medium",
-      "transition": "zoom_punch",
-      "comedyCue": "funny_laugh"
+      "transition": "cut",
+      "comedyCue": "none"
     }
   ]
 }`;
 
-  const direction = await panggilGeminiJSON(prompt, 'Tahap2-SutradaraAdegan');
+  const direction = await panggilGeminiJSON(prompt, 'Tahap2-SutradaraKataPerKata');
   if (!direction || !Array.isArray(direction.scenes) || direction.scenes.length === 0) {
-    throw new Error('Sutradara AI gagal menyusun daftar adegan dari naskah.');
+    throw new Error('Sutradara AI gagal menyusun daftar adegan kata-per-kata.');
   }
 
   storyData.direction = {
@@ -269,28 +275,37 @@ KELUARKAN HANYA JSON MURNI DENGAN FORMAT:
       { accent: '#facc15', npcAccent: '#38bdf8', bgTop: '#1e293b', bgBottom: '#090d16' },
       direction.palette || {}
     ),
-    scenes: direction.scenes.map((sc, idx) => ({
-      vo: String(sc.vo || '').trim(),
-      speaker: sc.speaker === 'npc' ? 'npc' : 'andi',
-      npcCast: Array.isArray(sc.npcCast) ? sc.npcCast.slice(0, 4) : [],
-      bgTheme: String(sc.bgTheme || 'studio_warm'),
-      bgLabel: String(sc.bgLabel || `ADEGAN ${idx + 1}`).toUpperCase(),
-      propIcon: String(sc.propIcon || ''),
-      propLabel: String(sc.propLabel || '').toUpperCase(),
-      andiExpr: String(sc.andiExpr || 'smug_talk'),
-      andiHand: String(sc.andiHand || 'explain_one'),
-      npcExpr: String(sc.npcExpr || 'deadpan'),
-      npcHand: String(sc.npcHand || 'idle_relaxed'),
-      cameraShot: String(sc.cameraShot || 'wide'),
-      transition: String(sc.transition || 'cut'),
-      comedyCue: String(sc.comedyCue || 'none')
-    })).filter(sc => sc.vo.length > 0)
+    scenes: direction.scenes.map((sc) => {
+      const andiHeld = String(sc.andiHeldItem || '').trim();
+      const npcHeld = String(sc.npcHeldItem || '').trim();
+      // Paksa showVisualCard false jika ada benda yang dipegang di tangan!
+      const allowCard = Boolean(sc.showVisualCard) && !andiHeld && !npcHeld;
+      return {
+        vo: String(sc.vo || '').trim(),
+        speaker: sc.speaker === 'npc' ? 'npc' : 'andi',
+        npcCast: Array.isArray(sc.npcCast) ? sc.npcCast.slice(0, 4) : [],
+        bgTheme: String(sc.bgTheme || 'studio_warm'),
+        bgLabel: String(sc.bgLabel || '').toUpperCase(),
+        andiHeldItem: andiHeld,
+        npcHeldItem: npcHeld,
+        showVisualCard: allowCard,
+        abstractIcon: allowCard ? String(sc.abstractIcon || '') : '',
+        abstractLabel: allowCard ? String(sc.abstractLabel || '').toUpperCase() : '',
+        andiExpr: String(sc.andiExpr || 'smug_talk'),
+        andiHand: andiHeld ? 'hold_item' : String(sc.andiHand || 'explain_one'),
+        npcExpr: String(sc.npcExpr || 'deadpan'),
+        npcHand: npcHeld ? 'hold_item' : String(sc.npcHand || 'idle_relaxed'),
+        cameraShot: String(sc.cameraShot || 'wide'),
+        transition: String(sc.transition || 'cut'),
+        comedyCue: String(sc.comedyCue || 'none')
+      };
+    }).filter(sc => sc.vo.length > 0)
   };
 
   return storyData;
 }
 
-/* ===== TAHAP 3: GENERATE VOICE OVER SESUAI PROFIL SUARA JUDUL ===== */
+/* ===== TAHAP 3: GENERATE VOICE OVER ===== */
 async function buatAudioElevenLabs(fullVoText, voiceProfile, outPath) {
   if (!ELEVENLABS_API_KEY) return false;
 
@@ -365,7 +380,7 @@ async function buatAudioVO(storyData, outPath, ttsInfo) {
   execSync(pyCmd, { stdio: 'inherit' });
 }
 
-/* ===== TAHAP 4: MIXING AUDIO DINAMIS SESUAI MOOD JUDUL & COMEDY CUE NASKAH ===== */
+/* ===== TAHAP 4: MIXING AUDIO DINAMIS ===== */
 function pilihBgmDariMood(bgmMood, seedNum) {
   const map = {
     tense_horror:  { notes: [146.83, 174.61, 220.00, 261.63], tempo: 0.85, lp: 760 },
@@ -487,13 +502,13 @@ async function kirimVideoTelegram(videoPath, data) {
     console.warn('TELEGRAM_TOKEN atau TELEGRAM_CHAT_ID belum diset, lewati kirim Telegram.');
     return;
   }
-  console.log('Mengirim hasil video Storytime V43.1 ke Telegram...');
+  console.log('Mengirim hasil video Storytime V44.0 ke Telegram...');
   const totalScenes = (data.direction && data.direction.scenes) ? data.direction.scenes.length : 0;
   const gayaSuara = bersihkanMarkdown(`${data.voiceProfile.gender} (${data.voiceProfile.style})`);
   const caption =
-    `🎬 STORYTIME ENGINE V43.1 SELESAI!\n\n` +
+    `🎬 STORYTIME ENGINE V44.0 SELESAI!\n\n` +
     `📍 Judul:\n${bersihkanMarkdown(data.title)}\n\n` +
-    `🎭 Total Adegan Unik Sesuai VO: ${totalScenes} adegan\n` +
+    `🎭 Total Frasa Adegan VO: ${totalScenes} adegan\n` +
     `🎙️ Gaya Suara: ${gayaSuara}\n\n` +
     `📝 Deskripsi:\n${bersihkanMarkdown(data.desc)}\n\n` +
     `🏷️ Tags:\n${bersihkanMarkdown(data.tags)}`;
@@ -502,7 +517,7 @@ async function kirimVideoTelegram(videoPath, data) {
     const form = new FormData();
     form.append('chat_id', TELEGRAM_CHAT_ID);
     form.append('caption', caption.slice(0, 1024));
-    form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'storytime_v43.mp4');
+    form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'storytime_v44.mp4');
 
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
     const json = await res.json();
@@ -524,30 +539,30 @@ async function kirimVideoTelegram(videoPath, data) {
     const ttsInfo = getBahasaConfig(BAHASA);
     const { jamWib, targetJamRamai } = deteksiPrimeTimeHariIni();
 
-    console.log(`=== MEMULAI PRODUKSI STORYTIME V43.1 (${UKURAN} | ${BAHASA} | ${dim.width}x${dim.height}) ===`);
+    console.log(`=== MEMULAI PRODUKSI STORYTIME V44.0 (${UKURAN} | ${BAHASA} | ${dim.width}x${dim.height}) ===`);
     if (jamWib > targetJamRamai) {
       await kirimPesanTelegram(`⚠️ STATUS: ANTREAN GESER\n\nMemasak video pukul ${jamWib}:00 WIB (melewati jam ramai ${targetJamRamai}:00 WIB). Jadwal diproses otomatis!`);
     } else {
-      await kirimPesanTelegram(`🔔 MEMASAK STORYTIME V43.1\n\nJudul: ${JUDUL}\n1️⃣ Menulis naskah & menentukan karakter suara sesuai judul...`);
+      await kirimPesanTelegram(`🔔 MEMASAK STORYTIME V44.0\n\nJudul: ${JUDUL}\n1️⃣ Menulis naskah & menentukan karakter suara...`);
     }
 
-    console.log('1. Menyusun naskah & profil suara sesuai judul...');
+    console.log('1. Menyusun naskah & profil suara...');
     const storyData = await buatNaskahDanProfilSuara(dim, ttsInfo);
 
-    console.log('2. Sutradara AI menyusun adegan, NPC, lokasi, & efek komedi 100% sesuai isi VO...');
+    console.log('2. Sutradara AI memetakan kata-per-kata VO (Benda dipegang = tangan, abstrak = visual kecil)...');
     await sutradaraiAdeganDariNaskah(storyData);
     storyData.audioUrl = 'vo.mp3';
 
-    console.log(`   -> Tersusun ${storyData.direction.scenes.length} adegan unik dari ucapan VO.`);
-    console.log('3. Merekam suara Voice Over sesuai profil judul...');
+    console.log(`   -> Tersusun ${storyData.direction.scenes.length} frasa adegan kata-per-kata VO.`);
+    console.log('3. Merekam suara Voice Over...');
     await buatAudioVO(storyData, 'vo.mp3', ttsInfo);
 
     await kirimPesanTelegram(
-      `✅ Naskah, ${storyData.direction.scenes.length} Adegan Sutradara, & Suara VO (${storyData.voiceProfile.gender}) selesai!\n` +
-      `Sekarang merender animasi 2D 1:1 sesuai ucapan VO...`
+      `✅ Naskah, ${storyData.direction.scenes.length} Frasa Adegan VO, & Suara VO (${storyData.voiceProfile.gender}) selesai!\n` +
+      `Sekarang merender animasi 2D kata-per-kata VO...`
     );
 
-    console.log('4. Merakit index.html dari template.html (V43.1)...');
+    console.log('4. Merakit index.html dari template.html (V44.0)...');
     let tpl = fs.readFileSync('template.html', 'utf8');
     const safeTitle = storyData.title.replace(/"/g, '&quot;');
     const safeJson = JSON.stringify(storyData).replace(/<\/script>/gi, '<\\/script>');
@@ -558,7 +573,7 @@ async function kirimVideoTelegram(videoPath, data) {
 
     fs.writeFileSync('index.html', tpl, 'utf8');
 
-    console.log('5. Menjalankan Chromium Headless & merekam frame animasi V43.1...');
+    console.log('5. Menjalankan Chromium Headless & merekam frame animasi V44.0...');
     const { server, port } = await mulaiServerLokal(process.cwd());
     const browser = await chromium.launch({
       headless: true,
@@ -582,7 +597,7 @@ async function kirimVideoTelegram(videoPath, data) {
     } catch (e) {
       try { await browser.close(); } catch (_) {}
       try { server.close(); } catch (_) {}
-      if (pageErrors.length > 0) throw new Error('Template V43 error di browser: ' + pageErrors.slice(0, 3).join(' | '));
+      if (pageErrors.length > 0) throw new Error('Template V44 error di browser: ' + pageErrors.slice(0, 3).join(' | '));
       throw e;
     }
 
@@ -625,10 +640,10 @@ async function kirimVideoTelegram(videoPath, data) {
     console.log('7. Mengirim hasil video ke Telegram...');
     await kirimVideoTelegram('output_final.mp4', storyData);
 
-    console.log('=== SEMUA PROSES STORYTIME V43.1 SELESAI 100%! ===');
+    console.log('=== SEMUA PROSES STORYTIME V44.0 SELESAI 100%! ===');
   } catch (err) {
     console.error('TERJADI ERROR:', err);
-    await kirimPesanTelegram(`❌ GAGAL RENDER STORYTIME V43.1!\n\nError: ${err.message}`);
+    await kirimPesanTelegram(`❌ GAGAL RENDER STORYTIME V44.0!\n\nError: ${err.message}`);
     process.exit(1);
   }
 })();
