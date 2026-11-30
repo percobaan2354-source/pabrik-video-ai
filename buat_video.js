@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap Utuh + Fokus Sejarah + BG Hidup + Subtitle Presisi + Transisi SFX & Backsound Rileks) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap Utuh + Routing B-Roll vs BG Dramatis + VO Santai Menjiwai + Transisi Jelas) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -16,8 +16,8 @@ const YT_CLIENT_ID = process.env.YT_CLIENT_ID || '';
 const YT_CLIENT_SECRET = process.env.YT_CLIENT_SECRET || '';
 const YT_REFRESH_TOKEN = process.env.YT_REFRESH_TOKEN || '';
 
-const COVER_HOLD_SEC = 1.65;
-const PAUSE_BETWEEN_PARTS = 0.16;
+const COVER_HOLD_SEC = 1.75;
+const PAUSE_BETWEEN_PARTS = 0.34; // Jeda napas santai antar kalimat agar narator menjiwai & tidak buru-buru
 
 if (!GEMINI_API_KEY) {
   console.error('ERROR: GEMINI_API_KEY belum diisi di Secrets!');
@@ -146,83 +146,88 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`Gagal menjalankan ${namaTahap} dari Gemini API.`);
 }
 
-/* ===== TAHAP 2: NULIS NASKAH DULU (FOKUS CERITA SEJARAH + SELANG-SELING KARAKTER & FULL B-ROLL) ===== */
+/* ===== TAHAP 2: NULIS NASKAH SEJARAH SANTAI, MENJIWAI & SMART ROUTING (B-ROLL vs BG DRAMATIS) ===== */
 async function tahap2NulisNaskah(ttsInfo) {
-  const prompt = `Kamu adalah sejarawan & penulis naskah YouTube Shorts storytelling sejarah yang gaya bicaranya SANGAT NATURAL seperti manusia asli bercerita.
-Judul / Topik Sejarah yang diterima: "${JUDUL}"
+  const prompt = `Kamu adalah pendongeng sejarah (storyteller) YouTube yang gaya bicaranya SANGAT SANTAI, RILEKS, HANGAT, dan MENJIWAI seperti manusia asli bercerita langsung di depan mikrofon (tidak kaku dan tidak terburu-buru).
+Judul / Topik Sejarah: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tulis naskah VO cerita sejarah yang lengkap, akurat secara historis, dan menarik, terbagi menjadi 9 bagian berurutan khusus membahas "${JUDUL}".
-ATURAN WAJIB:
-- FOKUS 100% CERITA SEJARAH: Bahas latar waktu, tokoh, peristiwa penting, fakta unik tersembunyi, dan warisan sejarah dari "${JUDUL}".
-- DILARANG KERAS memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun!
-- Gunakan selang-seling tampilan ("sceneMode"):
-  * "char_talk": Karakter utama setengah badan tampil besar bercerita langsung ke penonton.
-  * "full_broll": B-Roll HD Full Layar tampil penuh menggambarkan objek/peristiwa sejarah tersebut.
-- Gunakan bahasa lisan alami seperti manusia asli bercerita, sisipkan tanda baca jeda napas (koma ',', tanda tanya '?', tanda seru '!').
+Tulis naskah VO cerita sejarah lengkap terbagi menjadi 9 bagian berurutan khusus membahas "${JUDUL}".
+ATURAN GAYA BICARA MENJIWAI (PENTING!):
+- Tulis seperti orang bercerita santai: sisipkan jeda retoris alami menggunakan tanda koma (',') dan elipsis ('...') di tempat narator mengambil napas atau memberi penekanan emosi!
+- DILARANG KERAS memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun.
 - Panjang tiap bagian 8-12 kata.
-- Tandai 1-2 kata penting di setiap bagian dengan *kata* untuk highlight kuning.
+- Tandai 1-2 kata kunci di setiap bagian dengan *kata* untuk sorotan kuning.
+
+ATURAN PEMILIHAN ADEGAN ("sceneMode" & "bgEffect"):
+1. "char_talk": Karakter utama setengah badan berbicara santai ke penonton (untuk hook pembuka & refleksi).
+2. "full_broll": Gunakan HANYA jika isi kalimat VO menyebut **benda/objek fisik konkret** yang jelas divisualkan dalam 2 kartu ikon (misalnya: kota, peta, catatan kuno, roti, mahkota, pedang, kapal, prasasti, koin, buku).
+3. "bg_drama": Gunakan jika isi kalimat VO menceritakan **aksi kejadian alam / peristiwa dramatis besar** yang tidak pas kalau cuma ditaruh di kotak kecil — contoh: gunung meletus duarr, hujan abu/lava, banjir besar, pertempuran, runtuhnya bangunan, kota terkubur! Pada mode "bg_drama", kotak B-Roll ditiadakan dan kejadian dramatis itu langsung digambar bergerak penuh di BACKGROUND!
+   - Jika memakai "bg_drama", tentukan "bgEffect": "eruption" (gunung meletus + lava + ledakan), "ash_storm" (awan panas / hujan abu / badai), "battle_fire" (kobaran api / perang / runtuh), atau "epic_sky" (cahaya epik / langit dramatis).
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
   "videoTitle": "Judul video sejarah YouTube menarik",
   "videoDesc": "Deskripsi singkat sejarah 2 kalimat",
-  "videoTags": "#sejarah #faktasejarah #ceritasejarah #edukasi #youtube",
+  "videoTags": "#sejarah #faktasejarah #ceritasejarah #storytelling #youtube",
   "sources": ["Catatan Sejarah Utama", "Arsip & Literatur Sejarah"],
   "parts": [
-    {"part": 0, "role": "hook",  "sceneMode": "char_talk",  "vo": "Kalimat pembuka sejarah 8-12 kata yang langsung memancing rasa penasaran!"},
-    {"part": 1, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat latar tahun dan awal mula peristiwa sejarah 8-12 kata."},
-    {"part": 2, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat tokoh kunci atau benda bersejarah yang terlibat 8-12 kata."},
-    {"part": 3, "role": "story", "sceneMode": "char_talk",  "vo": "Kalimat fakta mengejutkan di balik kisah sejarah ini 8-12 kata!"},
-    {"part": 4, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat titik balik atau puncak peristiwa bersejarah 8-12 kata."},
-    {"part": 5, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat dampak besar peristiwa itu bagi dunia 8-12 kata."},
-    {"part": 6, "role": "story", "sceneMode": "char_talk",  "vo": "Kalimat sisi unik sejarah yang jarang diceritakan buku 8-12 kata."},
-    {"part": 7, "role": "moral", "sceneMode": "full_broll", "vo": "Kalimat pelajaran berharga dari sejarah tersebut 8-12 kata."},
-    {"part": 8, "role": "outro", "sceneMode": "outro",      "vo": "Pertanyaan penutup singkat seputar kisah sejarah ini untuk penonton?"}
+    {"part": 0, "role": "hook",  "sceneMode": "char_talk",  "bgEffect": "epic_sky",  "vo": "Bayangkan... sebuah kota megah, lenyap total hanya dalam satu malam!"},
+    {"part": 1, "role": "story", "sceneMode": "full_broll", "bgEffect": "epic_sky",  "vo": "Tahun tujuh sembilan Masehi, Pompeii adalah pusat kemewahan Kekaisaran Romawi."},
+    {"part": 2, "role": "story", "sceneMode": "bg_drama",   "bgEffect": "eruption",  "vo": "Mendadak... Gunung Vesuvius meledak hebat, dan menyemburkan lava membara!"},
+    {"part": 3, "role": "story", "sceneMode": "char_talk",  "bgEffect": "ash_storm", "vo": "Hebatnya, catatan saksi mata Plinius Muda, menjadi bukti sejarah tunggal."},
+    {"part": 4, "role": "story", "sceneMode": "bg_drama",   "bgEffect": "ash_storm", "vo": "Awan panas piroklastik menerjang cepat, membekukan seluruh kota dalam sekejap."},
+    {"part": 5, "role": "story", "sceneMode": "full_broll", "bgEffect": "ash_storm", "vo": "Kota ini terkubur tanah tebal, selama ribuan tahun lamanya."},
+    {"part": 6, "role": "story", "sceneMode": "full_broll", "bgEffect": "epic_sky",  "vo": "Arkeolog bahkan menemukan roti utuh, yang masih tersimpan di oven!"},
+    {"part": 7, "role": "moral", "sceneMode": "char_talk",  "bgEffect": "epic_sky",  "vo": "Tragedi ini mengingatkan kita... betapa kecilnya manusia di hadapan alam."},
+    {"part": 8, "role": "outro", "sceneMode": "outro",      "bgEffect": "epic_sky",  "vo": "Menurutmu... apakah masih ada kota kuno lain yang belum terungkap?"}
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Nulis Naskah Sejarah');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Nulis Naskah Sejarah & Smart Routing');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah dari Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3: DETEKSI KEYWORD JUDUL & GAMBAR BACKGROUND SEJARAH YANG RAME, HIDUP & SEIMBANG ===== */
+/* ===== TAHAP 3: DETEKSI 2-CARA (KEYWORD JUDUL + AKSI VO) & GAMBAR BACKGROUND DRAMATIS HALUS ===== */
 async function tahap3GambarBackgroundPerAdegan(naskah, dim) {
   const kataJudul = JUDUL.split(/\s+/).filter(Boolean).join(', ');
-  const daftarBagian = naskah.parts.map(p => `Bagian ${p.part} (${p.role}): "${p.vo}"`).join('\n');
+  const daftarBagian = naskah.parts.map(p =>
+    `Bagian ${p.part} [mode: ${p.sceneMode}, efek: ${p.bgEffect || 'epic_sky'}]: "${p.vo}"`
+  ).join('\n');
 
-  const prompt = `Kamu adalah Background Artist animasi sejarah 2D/3D modern dengan gaya visual CERAH, HIDUP, dan KAYA DETAIL LINGKUNGAN.
+  const prompt = `Kamu adalah Senior Environment & Background Illustrator untuk animasi sejarah berkualitas tinggi.
 Judul Sejarah: "${JUDUL}"
-Daftar Kata dalam Judul: [${kataJudul}]
+Keyword Judul: [${kataJudul}]
 Ukuran Kanvas: ${dim.width}x${dim.height} (viewBox wajib: '0 0 ${dim.width} ${dim.height}')
 
-PROSEDUR WAJIB PENENTUAN BACKGROUND SEJARAH YANG "RAME" TAPI SEIMBANG:
-1. Bedah kata-kata pada judul "${JUDUL}" ([${kataJudul}]) untuk menentukan latar tempat historis utamanya (contoh: Kerajaan/Nusantara -> panorama pegunungan hijau, candi/istana kuno berlapis, pepohonan tropis, awan berarak & langit cerah; Perang/Eropa -> benteng batu klasik, jembatan lengkung, bukit hijau & awan; Laut/Pelayaran -> pelabuhan kuno, kapal layar jauh di cakrawala, ombak & awan cerah; Mesir/Timur Tengah -> piramida, pilar kuil, bukit pasir keemasan & oasis).
-2. WAJIB TERLIHAT HIDUP & BERLAPIS (TIDAK BOLEH SEPI / POLOS):
-   - Setiap "bgSvg" WAJIB memiliki **16-22 elemen vektor tersusun rapi dalam 4 lapisan kedalaman**:
-     * Lapisan 1: Langit cerah bergradasi hangat/biru segar + sinar matahari lembut.
-     * Lapisan 2: Gugusan awan berlapis (3-4 awan lembut) + burung terbang kecil di kejauhan.
-     * Lapisan 3: Pegunungan / bukit berlapis dua warna di cakrawala.
-     * Lapisan 4: Siluet arsitektur bersejarah (candi, pilar, menara, gerbang, pepohonan, atau daratan) di bagian bawah-tengah dengan warna harmonis yang tidak bertabrakan dengan teks putih/kuning!
-3. Terapkan latar tempat dari keyword judul tersebut pada semua bagian (Bagian 0 sampai Bagian ${naskah.parts.length - 1}) dengan variasi sudut pandang sesuai alur cerita VO tiap bagian.
+SISTEM DETEKSI BACKGROUND 2-CARA:
+- Cara 1 (Keyword Judul): Gunakan setting tempat dari judul "${JUDUL}" sebagai identitas latar utama.
+- Cara 2 (Aksi/Peristiwa Kalimat VO): Jika pada suatu bagian VO menceritakan kejadian dramatis (misalnya "gunung meletus", "awan panas", "perang", "pelayaran badai"), GAMBAR KEJADIAN ITU SECARA UTUH & DRAMATIS DI BACKGROUND SVG-NYA!
+  * Contoh jika "gunung meletus": gambar kerucut gunung berapi besar yang megah (bukan segitiga polos!), kawah terbuka lebar menyemburkan kolom asap vulkanik raksasa, lelehan lava oranye-merah menyala menuruni lereng, serta langit senja vulkanik dramatis!
+  * Contoh jika latar normal/cerah: gambar arsitektur bersejarah detail (pilar batu marmer, kubah, bukit bertingkat, awan lembut berlapis, cahaya matahari keemasan) dengan gradasi warna halus dan enak dilihat (TIDAK kaku dan TIDAK burik).
 
 Naskah per bagian:
 ${daftarBagian}
 
+ATURAN TEKNIS SVG AGAR HALUS & TIDAK KAKU:
+- Gunakan <defs> dengan <linearGradient> & <radialGradient> multi-stop yang lembut.
+- Gunakan kurva halus (<path d="M... C... Q...">) untuk awan, asap, pegunungan, dan lava — JANGAN pakai segitiga/kotak kaku seadanya!
+- Minimal 16 elemen SVG berlapis per adegan.
+
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
-  "detectedKeyword": "Keyword latar sejarah dari judul",
+  "detectedKeyword": "Keyword latar sejarah & aksi VO",
   "backgrounds": [
     {"part": 0, "bgSvg": "<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>"}
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 3 - Keyword Judul & Background Hidup');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 3 - Background 2-Cara (Judul + Aksi VO)');
   if (hasil && hasil.detectedKeyword) {
-    console.log('Keyword Background Sejarah dari Judul:', hasil.detectedKeyword);
+    console.log('Keyword Background Terdeteksi:', hasil.detectedKeyword);
   }
   const mapBg = new Map();
   if (hasil && Array.isArray(hasil.backgrounds)) {
@@ -233,43 +238,83 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
   return mapBg;
 }
 
-/* ===== TAHAP 4: 2 SISTEM DETEKSI KATA NASKAH & KEYWORD + AMBIL ASET VEKTOR HD ASLI (PERTAHANKAN!) ===== */
-const HD_ASSET_MAP = {
-  tas: '1f392', ransel: '1f392', koper: '1f9f3', dompet: '1f45b', uang: '1f4b5', emas: '1fa99', harta: '1f48e', berlian: '1f48e',
-  kunci: '1f511', gembok: '1f512', rahasia: '1f510', surat: '1f4dc', naskah: '1f4dc', prasasti: '1f4dc', dokumen: '1f4c4', buku: '1f4d6',
-  peta: '1f5fa', kompas: '1f9ed', kaca: '1f50d', pembesar: '1f50d', mikroskop: '1f52c', teleskop: '1f52d', kamera: '1f4f8',
-  foto: '1f5bc', lukisan: '1f5bc', seni: '1f3a8', kuas: '1f58c', mahkota: '1f451', raja: '1f451', ratu: '1f451', kerajaan: '1f3f0',
-  pedang: '2694', perang: '2694', pertempuran: '2694', perisai: '1f6e1', prajurit: '1f6e1', piala: '1f3c6', medali: '1f3c5',
-  jam: '23f3', waktu: '23f3', abad: '23f3', tahun: '23f3', sejarah: '1f3db', museum: '1f3db', candi: '1f3db', kuil: '1f3db',
-  istana: '1f3f0', kastil: '1f3f0', benteng: '1f3f0', rumah: '1f3e0', kota: '1f3d9',
-  gunung: '1f3d4', berapi: '1f30b', letusan: '1f30b', lava: '1f30b', laut: '1f30a', samudra: '1f30a', ombak: '1f30a', pulau: '1f3dd',
-  nusantara: '1f3dd', hutan: '1f332', pohon: '1f333', bumi: '1f30d', dunia: '1f30d', global: '1f310', matahari: '2600', bulan: '1f319',
-  bintang: '2b50', petir: '26a1', api: '1f525', air: '1f4a7', es: '1f9ca', salju: '2744', awan: '2601', pelangi: '1f308',
-  otak: '1f9e0', jenius: '1f9e0', ide: '1f4a1', lampu: '1f4a1', mata: '1f441', senyum: '1f60a', wajah: '1f3ad', topeng: '1f3ad',
-  jantung: '2764', hati: '2764', dna: '1f9ec', atom: '269b', kimia: '1f9ea', robot: '1f916', ai: '1f916', komputer: '1f4bb',
-  hp: '1f4f1', sinyal: '1f4e1', roket: '1f680', pesawat: '2708', kapal: '1f6a2', pelayaran: '1f6a2', armada: '1f6a2', mobil: '1f697', kereta: '1f686',
-  hiu: '1f988', paus: '1f40b', naga: '1f409', elang: '1f985', garuda: '1f985', singa: '1f981', kuda: '1f40e', serigala: '1f43a', dinosaurus: '1f996',
-  misteri: '2753', tanya: '2753', bahaya: '26a0', peringatan: '26a0', target: '1f3af', fokus: '1f3af', grafik: '1f4c8', megafon: '1f4e2', viral: '1f525'
-};
+/* ===== TAHAP 4: SUPER UPGRADE B-ROLL (2 SISTEM DETEKSI + LABEL TERKUNCI 1:1 DENGAN IKON) ===== */
+// Setiap entri punya kode Unicode HD + Label Kanonik Indonesia agar label di bawah kartu TIDAK PERNAH MELESET dari gambarnya!
+const HD_ASSET_CATALOG = [
+  { keys: ['kota', 'bangunan', 'gedung', 'pompeii', 'romawi', 'perkotaan'], code: '1f3db', label: 'KOTA KUNO' },
+  { keys: ['arsitektur', 'modern', 'metropolis', 'pencakar'], code: '1f3d9', label: 'KOTA MEGAH' },
+  { keys: ['istana', 'kerajaan', 'kastil', 'benteng', 'dinasti'], code: '1f3f0', label: 'KERAJAAN' },
+  { keys: ['peta', 'wilayah', 'kekaisaran', 'empire', 'daerah'], code: '1f5fa', label: 'PETA WILAYAH' },
+  { keys: ['bumi', 'dunia', 'global', 'planet', 'alam'], code: '1f30d', label: 'BUMI & ALAM' },
+  { keys: ['gunung', 'vesuvius', 'krakatau', 'merapi', 'vulkanik'], code: '1f30b', label: 'GUNUNG BERAPI' },
+  { keys: ['puncak', 'pegunungan', 'bukit', 'lembah'], code: '1f3d4', label: 'PEGUNUNGAN' },
+  { keys: ['api', 'lava', 'panas', 'kebakaran', 'bara'], code: '1f525', label: 'API & LAVA' },
+  { keys: ['roti', 'makanan', 'gandum', 'oven', 'hidangan'], code: '1f35e', label: 'ROTI KUNO' },
+  { keys: ['catatan', 'naskah', 'surat', 'gulungan', 'prasasti', 'plinius'], code: '1f4dc', label: 'NASKAH KUNO' },
+  { keys: ['buku', 'sejarah', 'literatur', 'kitab', 'catatan'], code: '1f4d6', label: 'BUKU SEJARAH' },
+  { keys: ['arkeolog', 'penelitian', 'bukti', 'temuan', 'kaca', 'pembesar'], code: '1f50d', label: 'PENELITIAN' },
+  { keys: ['jam', 'waktu', 'abad', 'tahun', 'ribuan', 'masa'], code: '23f3', label: 'WAKTU & ABAD' },
+  { keys: ['mahkota', 'raja', 'ratu', 'kaisar', 'penguasa'], code: '1f451', label: 'MAHKOTA RAJA' },
+  { keys: ['pedang', 'perang', 'pertempuran', 'senjata', 'pasukan'], code: '2694', label: 'PERTEMPURAN' },
+  { keys: ['perisai', 'pertahanan', 'pelindung', 'prajurit'], code: '1f6e1', label: 'PERISAI' },
+  { keys: ['kapal', 'pelayaran', 'armada', 'laut', 'samudra'], code: '1f6a2', label: 'KAPAL LAYAR' },
+  { keys: ['kompas', 'navigasi', 'penjelajah', 'arah'], code: '1f9ed', label: 'KOMPAS' },
+  { keys: ['harta', 'emas', 'koin', 'kemewahan', 'kekayaan', 'berlian'], code: '1f48e', label: 'HARTA KUNO' },
+  { keys: ['uang', 'ekonomi', 'perdagangan', 'pasar'], code: '1fa99', label: 'KOIN EMAS' },
+  { keys: ['lukisan', 'seni', 'patung', 'galeri', 'museum'], code: '1f5bc', label: 'KARYA SENI' },
+  { keys: ['tas', 'ransel', 'koper', 'bekal'], code: '1f392', label: 'TAS BEKAL' },
+  { keys: ['kunci', 'rahasia', 'misteri', 'terungkap'], code: '1f511', label: 'KUNCI MISTERI' },
+  { keys: ['otak', 'jenius', 'ilmuwan', 'pemikiran', 'strategi'], code: '1f9e0', label: 'PEMIKIRAN' },
+  { keys: ['lampu', 'ide', 'penemuan', 'inovasi'], code: '1f4a1', label: 'PENEMUAN' },
+  { keys: ['tengkorak', 'fosil', 'kerangka', 'purba'], code: '1f480', label: 'FOSIL PURBA' },
+  { keys: ['tanah', 'terkubur', 'lapisan', 'penggalian', 'situs'], code: '1f3dd', label: 'SITUS PURBA' }
+];
 
-async function unduhAsetVektorHD(kataKunciRaw, unicodeFallback = '1f3db') {
-  const kataBersih = String(kataKunciRaw || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
-  let code = '';
+const UNICODE_TO_LABEL = new Map(HD_ASSET_CATALOG.map(item => [item.code, item.label]));
 
-  for (const k of kataBersih) {
-    if (HD_ASSET_MAP[k]) { code = HD_ASSET_MAP[k]; break; }
+async function cariDanUnduhAsetHD(kataNaskah, keywordCadangan, unicodeHint, fallbackIdx = 0) {
+  const gabung = `${kataNaskah || ''} ${keywordCadangan || ''}`
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let chosen = null;
+
+  // Cara 1: Deteksi langsung dari kata konkret dalam kalimat VO
+  for (const token of gabung) {
+    const exact = HD_ASSET_CATALOG.find(item => item.keys.includes(token));
+    if (exact) { chosen = exact; break; }
   }
-  if (!code) {
-    for (const k of kataBersih) {
-      const foundKey = Object.keys(HD_ASSET_MAP).find(key => k.includes(key) || key.includes(k));
-      if (foundKey) { code = HD_ASSET_MAP[foundKey]; break; }
+
+  // Cara 2: Deteksi keyword terdekat / kemiripan kata
+  if (!chosen) {
+    for (const token of gabung) {
+      if (token.length < 3) continue;
+      const partial = HD_ASSET_CATALOG.find(item =>
+        item.keys.some(k => token.includes(k) || k.includes(token))
+      );
+      if (partial) { chosen = partial; break; }
     }
   }
-  if (!code) code = unicodeFallback;
+
+  // Cara 3: Gunakan unicodeHint dari Gemini jika valid di katalog
+  if (!chosen && unicodeHint) {
+    const cleanCode = String(unicodeHint).toLowerCase().replace(/^u\+/, '').trim();
+    const byCode = HD_ASSET_CATALOG.find(item => item.code === cleanCode);
+    if (byCode) chosen = byCode;
+    else if (/^[0-9a-f]{4,5}$/.test(cleanCode)) {
+      chosen = { code: cleanCode, label: UNICODE_TO_LABEL.get(cleanCode) || (keywordCadangan || 'ARTEFAK').toUpperCase().slice(0, 16) };
+    }
+  }
+
+  if (!chosen) {
+    chosen = HD_ASSET_CATALOG[fallbackIdx % HD_ASSET_CATALOG.length];
+  }
 
   const cdnUrls = [
-    `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${code}.svg`,
-    `https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/${code}.svg`
+    `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${chosen.code}.svg`,
+    `https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/${chosen.code}.svg`
   ];
 
   for (const u of cdnUrls) {
@@ -277,28 +322,32 @@ async function unduhAsetVektorHD(kataKunciRaw, unicodeFallback = '1f3db') {
       const res = await fetch(u, { signal: AbortSignal.timeout(8000) });
       if (res.ok) {
         const svgText = await res.text();
-        if (svgText.includes('<svg')) return svgText;
+        if (svgText.includes('<svg')) {
+          return { svg: svgText, label: chosen.label, code: chosen.code };
+        }
       }
     } catch (e) {}
   }
-  return '';
+  return { svg: '', label: chosen.label, code: chosen.code };
 }
 
 async function tahap4BuatBrollDanSampul(naskah, dim) {
-  const daftarBagian = naskah.parts.map(p =>
-    `Bagian ${p.part} [mode: ${p.sceneMode}, role: ${p.role}]: "${p.vo}"`
+  const brollParts = naskah.parts.filter(p => p.sceneMode === 'full_broll');
+  const daftarBagian = brollParts.map(p =>
+    `Bagian ${p.part}: "${p.vo}"`
   ).join('\n');
 
-  const prompt = `Kamu adalah Visual Director & Semantic Asset Matcher untuk video sejarah HD.
+  const prompt = `Kamu adalah Visual Director untuk video sejarah HD.
 Judul Sejarah: "${JUDUL}"
 
-Naskah per bagian:
+Daftar bagian yang memakai B-Roll Objek Konkret ("full_broll"):
 ${daftarBagian}
 
-TUGAS TAHAP 4 (SISTEM DETEKSI KATA NASKAH + KEYWORD TERDEKAT UNTUK B-ROLL HD & STIKER SAMPUL):
-Untuk Sampul dan setiap bagian dengan mode "full_broll":
-1. Baca kata-kata konkret yang diucapkan VO sejarah (contoh: "mahkota", "kerajaan", "pedang", "peta", "kapal", "gunung", "naskah", "jam pasir", "museum", "bumi", "kunci", "api", dll.).
-2. Pilih nama benda konkret di "obj1Keyword" & "obj2Keyword" beserta kode hex Unicode emoji objek paling akurat di "unicode1" & "unicode2" (tanpa U+, huruf kecil, contoh: mahkota="1f451", istana/kerajaan="1f3f0", pedang="2694", gulungan naskah="1f4dc", peta dunia="1f5fa", kapal="1f6a2", kompas="1f9ed", museum/candi="1f3db", jam pasir="23f3", bumi="1f30d", gunung berapi="1f30b", perisai="1f6e1").
+TUGAS TAHAP 4:
+1. Untuk Sampul ("cover"): tentukan "kicker", "t1", "t2", "watch", "coverBgSvg" (latar sampul sejarah indah & hidup), serta 2 kata benda utama judul ("sticker1Word", "sticker1Unicode", "sticker2Word", "sticker2Unicode").
+2. Untuk setiap bagian "full_broll" di atas:
+   - Ekstrak 2 benda konkret yang BENAR-BENAR ada di kalimat VO bagian tersebut ("obj1Word" & "obj2Word") beserta kode Unicode Twemoji yang cocok ("obj1Unicode" & "obj2Unicode", contoh: kota="1f3db", peta="1f5fa", roti="1f35e", catatan/naskah="1f4dc", jam="23f3", kaca pembesar="1f50d", mahkota="1f451", pedang="2694", kapal="1f6a2", harta="1f48e", tanah/situs="1f3dd").
+   - Tulis "sub": ringkasan 4-6 kata yang persis sesuai kalimat VO bagian tersebut.
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
@@ -309,10 +358,10 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
     "t2": "BARIS DUA",
     "watch": "SIMAK SEJARAHNYA",
     "coverBgSvg": "<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>",
-    "sticker1Keyword": "kata benda 1 judul",
-    "sticker1Unicode": "1f451",
-    "sticker2Keyword": "kata benda 2 judul",
-    "sticker2Unicode": "1f4dc"
+    "sticker1Word": "benda 1 judul",
+    "sticker1Unicode": "1f30b",
+    "sticker2Word": "benda 2 judul",
+    "sticker2Unicode": "1f3db"
   },
   "srcLabel": "Sumber Sejarah",
   "brolls": [
@@ -321,30 +370,43 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
       "layout": "dual_broll",
       "anim": "pulse",
       "kicker": "BADGE 1-2 KATA",
-      "title": "JUDUL ADEGAN",
+      "title": "JUDUL SINGKAT",
       "sub": "Ringkasan 4-6 kata isi VO",
-      "badge1": "Label Objek 1",
-      "badge2": "Label Objek 2",
-      "obj1Keyword": "kata objek 1 dari VO",
+      "obj1Word": "benda 1 dari VO",
       "obj1Unicode": "1f3db",
-      "obj2Keyword": "kata objek 2 dari VO",
-      "obj2Unicode": "23f3"
+      "obj2Word": "benda 2 dari VO",
+      "obj2Unicode": "1f5fa"
     }
   ]
 }`;
 
-  const paket = await panggilGeminiJSON(prompt, 'Tahap 4 - Deteksi Kata & Keyword B-Roll HD');
+  const paket = await panggilGeminiJSON(prompt, 'Tahap 4 - Super Upgrade B-Roll & Sinkronisasi Label');
 
   const cover = paket.cover || {};
-  cover.sticker1 = await unduhAsetVektorHD(`${cover.sticker1Keyword || ''} ${JUDUL}`, cover.sticker1Unicode || '1f451');
-  cover.sticker2 = await unduhAsetVektorHD(`${cover.sticker2Keyword || ''} ${JUDUL}`, cover.sticker2Unicode || '1f4dc');
+  const st1 = await cariDanUnduhAsetHD(cover.sticker1Word, JUDUL, cover.sticker1Unicode, 0);
+  const st2 = await cariDanUnduhAsetHD(cover.sticker2Word, JUDUL, cover.sticker2Unicode, 3);
+  cover.sticker1 = st1.svg;
+  cover.sticker2 = st2.svg;
 
   if (Array.isArray(paket.brolls)) {
-    for (const br of paket.brolls) {
+    for (let i = 0; i < paket.brolls.length; i++) {
+      const br = paket.brolls[i];
       const partObj = naskah.parts.find(p => p.part === br.part);
       const teksVo = partObj ? partObj.vo : '';
-      br.svg1 = await unduhAsetVektorHD(`${br.obj1Keyword || ''} ${br.badge1 || ''} ${teksVo}`, br.obj1Unicode || '1f3db');
-      br.svg2 = await unduhAsetVektorHD(`${br.obj2Keyword || ''} ${br.badge2 || ''} ${teksVo}`, br.obj2Unicode || '23f3');
+
+      const asset1 = await cariDanUnduhAsetHD(br.obj1Word, teksVo, br.obj1Unicode, i * 2);
+      // Pastikan asset2 berbeda dari asset1 agar 2 kartu tampil variatif
+      const teksSisa = teksVo.replace(new RegExp(br.obj1Word || '___', 'gi'), '');
+      let asset2 = await cariDanUnduhAsetHD(br.obj2Word, teksSisa, br.obj2Unicode, i * 2 + 1);
+      if (asset2.code === asset1.code) {
+        asset2 = await cariDanUnduhAsetHD(br.obj2Word, '', br.obj2Unicode, i * 2 + 4);
+      }
+
+      br.svg1 = asset1.svg;
+      br.svg2 = asset2.svg;
+      // Kunci label langsung dari aset yang terpasang sehingga 100% cocok dengan gambarnya!
+      br.badge1 = asset1.label;
+      br.badge2 = asset2.label;
     }
   }
 
@@ -364,20 +426,26 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
   }
 
   const cleanParts = naskah.parts.filter(p => (p.role || '').toLowerCase() !== 'cta');
-  const transTypes = ['zoom_flash', 'slide_wipe', 'iris_pop', 'fade_glow'];
+  const transTypes = ['curtain_wipe', 'iris_zoom', 'flash_slide', 'curtain_wipe'];
 
   const lines = cleanParts.map((p, idx) => {
     const role = p.role || 'story';
-    const mode = p.sceneMode || (idx % 3 === 0 ? 'char_talk' : 'full_broll');
-    const sc = role === 'outro' ? 'end' : (mode === 'char_talk' ? 'char_talk' : `b${idx}`);
+    let mode = p.sceneMode || 'char_talk';
+    if (role === 'outro') mode = 'outro';
+
+    const sc = role === 'outro' ? 'end' : (mode === 'char_talk' ? 'char_talk' : (mode === 'bg_drama' ? 'bg_drama' : `b${idx}`));
     const trStyle = transTypes[idx % transTypes.length];
     const bgSvg = mapBg.get(p.part) || cover.coverBgSvg || '';
     const br = mapBroll.get(p.part) || null;
 
-    let meta = null;
-    if (br && mode === 'full_broll' && role !== 'outro') {
+    let meta = {
+      bgEffect: p.bgEffect || 'epic_sky'
+    };
+
+    if (br && mode === 'full_broll') {
       meta = {
         brollType: 'full_broll',
+        bgEffect: p.bgEffect || 'epic_sky',
         layout: br.layout || 'dual_broll',
         anim: br.anim || 'pulse',
         kicker: br.kicker || '',
@@ -425,7 +493,7 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
   };
 }
 
-/* ===== VOICE OVER PER-BAGIAN + KOREKSI OFFSET SILENCE UNTUK SUBTITLE 100% PRESISI ===== */
+/* ===== VOICE OVER SANTAI & MENJIWAI PER-BAGIAN + WORD-SYNC PRESISI ===== */
 function getMediaDurationSec(filePath) {
   try {
     const out = execSync(
@@ -433,9 +501,9 @@ function getMediaDurationSec(filePath) {
       { encoding: 'utf8' }
     ).trim();
     const d = parseFloat(out);
-    return Number.isFinite(d) && d > 0 ? d : 2.5;
+    return Number.isFinite(d) && d > 0 ? d : 2.8;
   } catch (e) {
-    return 2.5;
+    return 2.8;
   }
 }
 
@@ -445,13 +513,13 @@ function parseVttTime(ts) {
   return Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0) + Number((m[4] || '0').padEnd(3, '0').slice(0, 3)) / 1000;
 }
 
-// Hitung bobot kata berdasarkan panjang kata + jeda tanda baca (koma, titik, tanda tanya/seru)
 function calcTokenWeight(tk) {
   const cl = tk.replace(/\*/g, '');
   const syl = Math.max(1, (cl.toLowerCase().replace(/ai|au|oi|ei/g, 'a').match(/[aiueo]/g) || []).length);
-  let w = syl * 1.1 + cl.length * 0.25;
-  if (/,/.test(cl)) w += 2.2;
-  if (/[.!?]/.test(cl)) w += 3.0;
+  let w = syl * 1.15 + cl.length * 0.22;
+  if (/,/.test(cl)) w += 2.6;
+  if (/\.\.\./.test(cl)) w += 3.4;
+  else if (/[.!?]/.test(cl)) w += 3.0;
   return w;
 }
 
@@ -482,7 +550,6 @@ function parseSinglePartVtt(tokens, vttPath, partDur) {
     }
   }
 
-  // Normalisasi rentang cue VTT tepat ke [0 .. partDur] setelah keheningan awal/akhir dipangkas!
   if (cues.length > 0) {
     const firstStart = cues[0].ss;
     const lastEnd = Math.max(firstStart + 0.1, cues[cues.length - 1].se);
@@ -544,7 +611,7 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
           body: JSON.stringify({
             text: cleanText,
             model_id: 'eleven_multilingual_v2',
-            voice_settings: { stability: 0.42, similarity_boost: 0.80, style: 0.55, use_speaker_boost: true }
+            voice_settings: { stability: 0.36, similarity_boost: 0.82, style: 0.65, use_speaker_boost: true }
           })
         });
         if (res.ok) {
@@ -554,10 +621,11 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
       } catch (e) {}
     }
 
+    // Tempo santai & menjiwai (--rate="-11%" dan pitch hangat "-1Hz")
     if (!generated) {
       try {
         execSync(
-          `edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-1%" --pitch="+1Hz" ` +
+          `edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-11%" --pitch="-1Hz" ` +
           `--file "${partTxt}" --write-media "${partMp3}" --write-subtitles "${partVtt}"`,
           { stdio: 'pipe' }
         );
@@ -566,7 +634,7 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
     }
 
     if (!generated) {
-      execSync(`python3 -c "from gtts import gTTS; text=open('${partTxt}').read(); gTTS(text=text, lang='${ttsInfo.gttsLang}').save('${partMp3}')"`, { stdio: 'pipe' });
+      execSync(`python3 -c "from gtts import gTTS; text=open('${partTxt}').read(); gTTS(text=text, lang='${ttsInfo.gttsLang}', slow=False).save('${partMp3}')"`, { stdio: 'pipe' });
     }
 
     execSync(
@@ -598,13 +666,12 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
 
   fs.writeFileSync('vo_concat.txt', concatList.join('\n'), 'utf8');
   execSync(`ffmpeg -y -f concat -safe 0 -i vo_concat.txt -c:a libmp3lame -q:a 2 "${outPath}"`, { stdio: 'pipe' });
-  console.log(`VO per bagian berhasil disinkronkan presisi (${lines.length} bagian, total ${cursorSec.toFixed(2)}s)!`);
+  console.log(`VO santai & menjiwai berhasil disinkronkan (${lines.length} bagian, total ${cursorSec.toFixed(2)}s)!`);
   return lineTimings;
 }
 
-/* ===== BACKSOUND RILEKS BEBAS COPYRIGHT (WARM RHODES CHORD PROGRESSION) + SFX TRANSISI ===== */
+/* ===== BACKSOUND RILEKS BEBAS COPYRIGHT + SFX TRANSISI JELAS ===== */
 function buatBacksoundRileks(totalLenSec, outBgmPath) {
-  // Progresi akor rileks Cmaj7 -> Am7 -> Fmaj7 -> G6 (masing-masing 2 detik, berulang halus, 100% bebas copyright)
   const chords = [
     [261.63, 329.63, 392.00, 493.88], // Cmaj7
     [220.00, 261.63, 329.63, 392.00], // Am7
@@ -612,7 +679,7 @@ function buatBacksoundRileks(totalLenSec, outBgmPath) {
     [196.00, 246.94, 293.66, 329.63]  // G6
   ];
 
-  const barDur = 2.2;
+  const barDur = 2.4;
   const numBars = Math.ceil(totalLenSec / barDur);
   const concatBars = [];
   fs.rmSync('bgm_bars', { recursive: true, force: true });
@@ -621,17 +688,16 @@ function buatBacksoundRileks(totalLenSec, outBgmPath) {
   for (let b = 0; b < 4; b++) {
     const ch = chords[b];
     const barFile = path.join('bgm_bars', `bar_${b}.wav`);
-    // Gunakan gelombang segitiga lembut (aeval) + envelope fade-in/fade-out halus per ketukan seperti piano elektrik rileks
     execSync(
       `ffmpeg -y -f lavfi -i "aevalsrc='0.28*sin(2*PI*${ch[0]}*t)+0.06*sin(4*PI*${ch[0]}*t)':s=44100:d=${barDur}" ` +
       `-f lavfi -i "aevalsrc='0.24*sin(2*PI*${ch[1]}*t)+0.05*sin(4*PI*${ch[1]}*t)':s=44100:d=${barDur}" ` +
       `-f lavfi -i "aevalsrc='0.22*sin(2*PI*${ch[2]}*t)+0.04*sin(4*PI*${ch[2]}*t)':s=44100:d=${barDur}" ` +
       `-f lavfi -i "aevalsrc='0.20*sin(2*PI*${ch[3]}*t)':s=44100:d=${barDur}" ` +
-      `-filter_complex "[0:a]afade=t=in:ss=0:d=0.18,afade=t=out:st=${barDur - 0.35}:d=0.35[n0];` +
-      `[1:a]adelay=120|120,afade=t=in:ss=0.12:d=0.18,afade=t=out:st=${barDur - 0.35}:d=0.35[n1];` +
-      `[2:a]adelay=240|240,afade=t=in:ss=0.24:d=0.18,afade=t=out:st=${barDur - 0.35}:d=0.35[n2];` +
-      `[3:a]adelay=360|360,afade=t=in:ss=0.36:d=0.18,afade=t=out:st=${barDur - 0.35}:d=0.35[n3];` +
-      `[n0][n1][n2][n3]amix=inputs=4:normalize=0,lowpass=f=1150,aecho=0.7:0.6:280:0.28,volume=0.22[out]" ` +
+      `-filter_complex "[0:a]afade=t=in:ss=0:d=0.20,afade=t=out:st=${barDur - 0.38}:d=0.38[n0];` +
+      `[1:a]adelay=140|140,afade=t=in:ss=0.14:d=0.20,afade=t=out:st=${barDur - 0.38}:d=0.38[n1];` +
+      `[2:a]adelay=280|280,afade=t=in:ss=0.28:d=0.20,afade=t=out:st=${barDur - 0.38}:d=0.38[n2];` +
+      `[3:a]adelay=420|420,afade=t=in:ss=0.42:d=0.20,afade=t=out:st=${barDur - 0.38}:d=0.38[n3];` +
+      `[n0][n1][n2][n3]amix=inputs=4:normalize=0,lowpass=f=1100,aecho=0.7:0.6:300:0.30,volume=0.22[out]" ` +
       `-map "[out]" -t ${barDur} -ar 44100 -ac 2 "${barFile}"`,
       { stdio: 'pipe' }
     );
@@ -650,21 +716,19 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
 
   buatBacksoundRileks(totalLenSec, bgmTemp);
 
-  // SFX transisi whoosh lembut + bell chime halus di setiap pergantian adegan
   const activeTr = (sceneTimes || []).filter(st => st.t0 > 0.1).slice(0, 18);
   if (activeTr.length > 0) {
     const inputs = [`-f lavfi -i "anullsrc=r=44100:cl=stereo:d=${totalLenSec}"`];
     const filters = [];
     activeTr.forEach((tr, idx) => {
       const delayMs = Math.max(0, Math.round(tr.t0 * 1000));
-      // Kombinasi soft air-whoosh + warm harmonic chime pada tiap transisi
-      inputs.push(`-f lavfi -i "anoisesrc=color=pink:duration=0.26:amplitude=0.38"`);
-      inputs.push(`-f lavfi -i "sine=frequency=587.33:duration=0.28"`);
+      inputs.push(`-f lavfi -i "anoisesrc=color=pink:duration=0.32:amplitude=0.48"`);
+      inputs.push(`-f lavfi -i "sine=frequency=523.25:duration=0.32"`);
       const nIdx = idx * 2 + 1;
       const cIdx = idx * 2 + 2;
       filters.push(
-        `[${nIdx}:a]bandpass=f=760:width_type=h:w=650,afade=t=in:ss=0:d=0.06,afade=t=out:st=0.10:d=0.16,volume=0.58[w${idx}];` +
-        `[${cIdx}:a]afade=t=in:ss=0:d=0.02,afade=t=out:st=0.06:d=0.22,volume=0.07[c${idx}];` +
+        `[${nIdx}:a]bandpass=f=680:width_type=h:w=620,afade=t=in:ss=0:d=0.07,afade=t=out:st=0.14:d=0.18,volume=0.72[w${idx}];` +
+        `[${cIdx}:a]afade=t=in:ss=0:d=0.02,afade=t=out:st=0.08:d=0.24,volume=0.09[c${idx}];` +
         `[w${idx}][c${idx}]amix=inputs=2:normalize=0,adelay=${delayMs}|${delayMs}[s${idx}]`
       );
     });
@@ -777,21 +841,21 @@ async function uploadKeYouTube(videoPath, data) {
 
     await kirimPesanTelegram(
       `🔔 TAHAP 1 — Judul Sejarah diterima: ${JUDUL}\n` +
-      `✍️ Tahap 2 — Menulis naskah cerita sejarah...`
+      `✍️ Tahap 2 — Menulis naskah storytelling santai & menjiwai...`
     );
 
-    console.log('=== TAHAP 2: Nulis naskah cerita sejarah dulu ===');
+    console.log('=== TAHAP 2: Nulis naskah sejarah & routing B-Roll vs BG Dramatis ===');
     const naskah = await tahap2NulisNaskah(ttsInfo);
 
-    console.log('=== TAHAP 3: Deteksi keyword judul & gambar background sejarah hidup per adegan ===');
+    console.log('=== TAHAP 3: Deteksi 2-cara background (Keyword Judul + Aksi Dramatis VO) ===');
     const mapBg = await tahap3GambarBackgroundPerAdegan(naskah, dim);
 
-    console.log('=== TAHAP 4: Deteksi kata naskah/keyword & ambil aset B-Roll HD ===');
+    console.log('=== TAHAP 4: Super upgrade B-Roll HD & sinkronisasi label 1:1 ===');
     const visualPaket = await tahap4BuatBrollDanSampul(naskah, dim);
 
     const videoData = rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo);
 
-    console.log('=== TAHAP 5: Merekam suara VO per bagian & sinkronisasi subtitle presisi ===');
+    console.log('=== TAHAP 5: Merekam suara VO santai & sinkronisasi subtitle presisi ===');
     const exactTimings = await buatAudioPerBagianPresisi(videoData.lines, 'vo.mp3', ttsInfo);
     if (exactTimings) videoData.lineTimings = exactTimings;
 
