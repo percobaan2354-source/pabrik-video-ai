@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap: Judul -> Naskah -> BG per Adegan -> B-Roll Kecil/Gede -> Sampul & Render) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap: Judul -> Naskah -> BG per Adegan -> B-Roll Hidup -> Sampul & Render) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -127,7 +127,7 @@ async function panggilGeminiJSON(promptText, namaTahap) {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(70000),
+          signal: AbortSignal.timeout(75000),
           body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
         });
         const json = await res.json();
@@ -152,7 +152,8 @@ Judul yang diterima: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
 Tulis naskah VO lengkap yang terbagi menjadi 10 bagian berurutan dari awal sampai akhir khusus membahas "${JUDUL}".
-Tentukan juga di setiap bagian apakah tampilannya "small_broll" (B-Roll kecil di tengah atas + karakter tampil di bawah) atau "full_broll" (B-Roll gede memenuhi layar tengah).
+Setiap kalimat VO dibuat padat, berirama cepat, dan jernih (8-12 kata per kalimat) agar sangat nyaman dibaca subtitle karaoke.
+Tentukan juga di setiap bagian apakah tampilannya "small_broll" (B-Roll kecil di atas + karakter besar berbicara di bawah) atau "full_broll" (B-Roll gede memenuhi panggung utama).
 Tandai 1-2 kata kunci di setiap kalimat VO dengan tanda bintang *kata* untuk highlight karaoke.
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
@@ -162,15 +163,15 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
   "videoTags": "#edukasi #faktaunik #storytelling",
   "sources": ["Referensi Utama Topik", "Sumber Pendukung"],
   "parts": [
-    {"part": 0, "role": "hook", "brollType": "small_broll", "vo": "Kalimat hook pembuka 10-14 kata..."},
-    {"part": 1, "role": "story", "brollType": "full_broll", "vo": "Kalimat fakta/awal mula 10-14 kata..."},
-    {"part": 2, "role": "story", "brollType": "full_broll", "vo": "Kalimat penjelasan proses 10-14 kata..."},
-    {"part": 3, "role": "story", "brollType": "small_broll", "vo": "Kalimat fakta mengejutkan 10-14 kata..."},
-    {"part": 4, "role": "story", "brollType": "full_broll", "vo": "Kalimat bukti nyata 10-14 kata..."},
-    {"part": 5, "role": "story", "brollType": "full_broll", "vo": "Kalimat dampak/perbandingan 10-14 kata..."},
+    {"part": 0, "role": "hook", "brollType": "small_broll", "vo": "Kalimat hook pembuka 8-12 kata..."},
+    {"part": 1, "role": "story", "brollType": "full_broll", "vo": "Kalimat fakta/awal mula 8-12 kata..."},
+    {"part": 2, "role": "story", "brollType": "full_broll", "vo": "Kalimat penjelasan proses 8-12 kata..."},
+    {"part": 3, "role": "story", "brollType": "small_broll", "vo": "Kalimat fakta mengejutkan 8-12 kata..."},
+    {"part": 4, "role": "story", "brollType": "full_broll", "vo": "Kalimat bukti nyata 8-12 kata..."},
+    {"part": 5, "role": "story", "brollType": "full_broll", "vo": "Kalimat dampak/perbandingan 8-12 kata..."},
     {"part": 6, "role": "cta",   "brollType": "none",       "vo": "Mau bikin video bercerita keren *kayak gini?*"},
     {"part": 7, "role": "cta",   "brollType": "none",       "vo": "Cek *link di bio* untuk tools pembuatnya."},
-    {"part": 8, "role": "moral", "brollType": "full_broll", "vo": "Kalimat pesan utama/kesimpulan 10-14 kata..."},
+    {"part": 8, "role": "moral", "brollType": "full_broll", "vo": "Kalimat pesan utama/kesimpulan 8-12 kata..."},
     {"part": 9, "role": "outro", "brollType": "none",       "vo": "Pertanyaan penutup singkat untuk penonton?"}
   ]
 }`;
@@ -186,7 +187,7 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 async function tahap3GambarBackgroundPerAdegan(naskah, dim) {
   const daftarBagian = naskah.parts.map(p => `Bagian ${p.part} (${p.role}): "${p.vo}"`).join('\n');
 
-  const prompt = `Kamu adalah seniman latar belakang (Background Artist) animasi 2D/vektor.
+  const prompt = `Kamu adalah seniman latar belakang (Background Artist) animasi 2D/vektor berkelas.
 Judul Video: "${JUDUL}"
 Ukuran Kanvas: ${dim.width}x${dim.height} (viewBox wajib: '0 0 ${dim.width} ${dim.height}')
 
@@ -196,14 +197,13 @@ ${daftarBagian}
 TUGAS TAHAP 3:
 Gambar 1 SVG latar belakang penuh ("bgSvg") untuk SETIAP bagian (Bagian 0 sampai Bagian ${naskah.parts.length - 1}).
 ATURAN WAJIB:
-- Setiap "bgSvg" HARUS menggambarkan tempat, lingkungan, atau suasana yang sedang diucapkan dalam VO bagian tersebut! (Contoh: jika VO membahas dapur/masakan -> gambar latar dapur/api hangat; jika VO membahas laut -> latar bawah laut; jika VO membahas sejarah kuno -> latar arsitektur kuno; jika VO membahas otak/sains -> latar jaringan saraf/lab).
-- Setiap bagian harus berbeda nuansa/detailnya mengikuti perpindahan cerita VO.
-- Gunakan warna kontras yang elegan dan agak gelap di area tengah-bawah agar karakter dan teks di depannya terbaca sangat tajam.
+- Setiap "bgSvg" HARUS menggambarkan lingkungan/suasana yang sedang diucapkan dalam VO bagian tersebut dengan minimal 10 elemen vektor berlapis (linearGradient langit/kedalaman warna kaya, siluet bukit/karang/bangunan/awan, berkas cahaya/sinar, dan detail atmosfer yang hidup — BUKAN layar hitam polos!).
+- Gunakan palet warna atmosfer yang kaya (biru samudra dalam, ungu nebula, biru malam berbintang, atau cokelat hangat) dan jaga bagian bawah sedikit lebih gelap agar karakter dan subtitle di depannya tetap kontras dan tajam.
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
   "backgrounds": [
-    {"part": 0, "bgSvg": "<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>"}
+    {"part": 0, "bgSvg": "<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'><defs><linearGradient id='g0' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#0a1931'/><stop offset='100%' stop-color='#182c4f'/></linearGradient></defs><rect width='${dim.width}' height='${dim.height}' fill='url(#g0)'/>...</svg>"}
   ]
 }`;
 
@@ -217,13 +217,13 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
   return mapBg;
 }
 
-/* ===== TAHAP 4: BUAT B-ROLL KECIL & GEDE PER BAGIAN + SAMPUL SESUAI JUDUL & NASKAH ===== */
+/* ===== TAHAP 4: BUAT B-ROLL KECIL & GEDE HIDUP + SAMPUL SESUAI JUDUL & NASKAH ===== */
 async function tahap4BuatBrollDanSampul(naskah, dim) {
   const daftarBagian = naskah.parts.map(p =>
     `Bagian ${p.part} [mode: ${p.brollType}, role: ${p.role}]: "${p.vo}"`
   ).join('\n');
 
-  const prompt = `Kamu adalah sutradara motion graphic & ilustrator B-Roll SVG.
+  const prompt = `Kamu adalah sutradara motion graphic & ilustrator vektor SVG kelas dunia.
 Judul Video: "${JUDUL}"
 Ukuran Sampul: ${dim.width}x${dim.height}
 
@@ -236,14 +236,16 @@ TUGAS TAHAP 4:
    - "t1": baris 1 judul sampul maksimal 3 kata huruf kapital
    - "t2": baris 2 judul sampul maksimal 3 kata huruf kapital
    - "watch": ajakan pill kecil 2-3 kata
-   - "coverBgSvg": SVG latar belakang sampul penuh (<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>)
-   - "sticker1" & "sticker2": 2 stiker ikon SVG (<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>) yang menggambarkan 2 objek utama dari judul "${JUDUL}".
-   - "palette": {"accent": "#...", "accent2": "#...", "text": "#ffffff"} (warna cerah kontras).
-2. B-ROLL KECIL & GEDE PER BAGIAN ("brolls"):
+   - "coverBgSvg": SVG latar belakang sampul berlapis (<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>) dengan gradien kaya, siluet lingkungan topik, dan cahaya atmosfer.
+   - "sticker1" & "sticker2": 2 stiker ilustrasi ikon SVG (<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>) warna cerah & tebal yang menggambarkan 2 objek utama judul "${JUDUL}".
+   - "palette": {"accent": "#38bdf8", "accent2": "#facc15", "text": "#ffffff"} (warna cerah kontras).
+2. B-ROLL KECIL & GEDE YANG HIDUP & KAYA DETAIL ("brolls"):
    Untuk setiap bagian yang memiliki mode "small_broll" atau "full_broll":
-   - Jika "small_broll": buat ilustrasi B-Roll ringkas yang pas dengan kata VO untuk ditampilkan di area tengah-atas sementara karakter berbicara di bawah ("sub" dikosongkan "").
-   - Jika "full_broll": buat ilustrasi B-Roll gede/full-layar yang kaya detail sesuai kata VO + isi "sub" (ringkasan 4-6 kata untuk kotak pill di bawah ilustrasi).
-   - WAJIB menyertakan 2 visual SVG ("svg1" & "svg2", viewBox='0 0 200 200') yang menggambarkan PERSIS benda/aksi yang diucapkan oleh VO pada bagian tersebut!
+   - Jika "small_broll": buat ilustrasi B-Roll di area atas sementara karakter besar berbicara di bawah ("sub" dikosongkan "").
+   - Jika "full_broll": buat ilustrasi B-Roll gede memenuhi panggung + isi "sub" (ringkasan 4-6 kata untuk kotak pill kuning).
+   - WAJIB menyertakan 2 ilustrasi SVG ("svg1" & "svg2", viewBox='0 0 200 200') yang BUKAN garis tipis polos! Setiap SVG ("svg1" dan "svg2") WAJIB memiliki:
+     * Minimal 10-14 bentuk vektor berwarna cerah & kontras (badan utama, gradasi/highlight terang, mata/detail mekanis, aura/partikel/gelombang energi di sekelilingnya, serta stroke tebal/warna solid agar terlihat seperti ilustrasi 2.5D yang hidup dan enak dilihat!).
+     * Benar-benar menggambarkan objek/aksi yang diucapkan VO pada bagian tersebut.
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
@@ -281,7 +283,7 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
   ]
 }`;
 
-  return await panggilGeminiJSON(prompt, 'Tahap 4 - B-Roll Kecil/Gede & Sampul');
+  return await panggilGeminiJSON(prompt, 'Tahap 4 - B-Roll Hidup & Sampul');
 }
 
 /* ===== RAKIT SEMUA HASIL TAHAP 1-4 UNTUK TAHAP 5 RENDER ===== */
@@ -607,22 +609,17 @@ async function uploadKeYouTube(videoPath, data) {
       `✍️ Tahap 2 — Menulis naskah per bagian...`
     );
 
-    // TAHAP 2: Nulis naskah dulu
     console.log('=== TAHAP 2: Nulis naskah dulu ===');
     const naskah = await tahap2NulisNaskah(ttsInfo);
 
-    // TAHAP 3: Gambar background per adegan sesuai naskah per bagiannya
     console.log('=== TAHAP 3: Gambar background per adegan sesuai naskah ===');
     const mapBg = await tahap3GambarBackgroundPerAdegan(naskah, dim);
 
-    // TAHAP 4: Buat semua B-Roll kecil & gede sesuai naskah per bagian + Sampul
-    console.log('=== TAHAP 4: Buat B-Roll kecil & gede per bagian + Sampul ===');
+    console.log('=== TAHAP 4: Buat B-Roll kecil & gede hidup per bagian + Sampul ===');
     const visualPaket = await tahap4BuatBrollDanSampul(naskah, dim);
 
-    // Rakit seluruh hasil ke objek produksi
     const videoData = rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo);
 
-    // TAHAP 5: Rekam suara VO & Render Video
     console.log('=== TAHAP 5: Merekam suara VO & mengisi rumah kosong template.html ===');
     const exactTimings = await buatAudioTTS(videoData.lines, 'vo.mp3', ttsInfo);
     if (exactTimings) videoData.lineTimings = exactTimings;
