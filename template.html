@@ -10,6 +10,7 @@ html,body{width:100%;height:100%;background:#04060b;display:flex;align-items:cen
 .app,.frame{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#0ea5e9;overflow:hidden}
 canvas#cv{width:100%;height:100%;display:block}
 </style>
+<script src="scene_bundle.js"></script>
 </head>
 <body>
 <div class="app">
@@ -19,8 +20,7 @@ canvas#cv{width:100%;height:100%;display:block}
 </div>
 
 <script>
-var DATA = __VIDEO_DATA_JSON__;
-
+const DATA = window.VIDEO_JOB || {};
 const cv = document.getElementById('cv');
 const X = cv.getContext('2d');
 const W = Number(DATA.width) || 720;
@@ -35,11 +35,10 @@ const PAL = Object.assign({ accent: '#38bdf8', accent2: '#facc15', text: '#fffff
 const TX = DATA.tx || {};
 const COVER_HOLD = Number(DATA.coverHold) || 1.75;
 
-var tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
-
-/* ===== 1. PRELOAD karakter.png (+ WHITE OUTLINE SILHOUETTE), SAMPUL & ASET VEKTOR HD ===== */
+let tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
 let CHAR_IMG = null, CHAR_WHITE_SIL = null, COVER_BG_IMG = null, STICKER_1_IMG = null, STICKER_2_IMG = null;
 const SVG_CACHE = new Map();
+const MOTION_FN_CACHE = new Map();
 
 function loadImg(url) {
   return new Promise(resolve => {
@@ -55,9 +54,7 @@ function loadImg(url) {
 function svgToDataUrl(svgStr) {
   if (!svgStr || typeof svgStr !== 'string' || !svgStr.includes('<svg')) return '';
   let clean = svgStr.trim();
-  if (!clean.includes('xmlns=')) {
-    clean = clean.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-  }
+  if (!clean.includes('xmlns=')) clean = clean.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(clean);
 }
 
@@ -75,7 +72,19 @@ function buildWhiteSilhouette(img) {
   return off;
 }
 
-/* ===== 2. AUDIO ENVELOPE & TIMELINE SINKRON PER-BAGIAN ===== */
+function getMotionFn(code) {
+  if (!code) return null;
+  if (MOTION_FN_CACHE.has(code)) return MOTION_FN_CACHE.get(code);
+  try {
+    const fn = new Function('ctx', 'W', 'H', 'tm', 'dt', code);
+    MOTION_FN_CACHE.set(code, fn);
+    return fn;
+  } catch (e) {
+    MOTION_FN_CACHE.set(code, null);
+    return null;
+  }
+}
+
 let ENV = null, ampS = 0;
 
 async function decodeAudioEnvelope(url) {
@@ -113,9 +122,7 @@ function setupLinesTimeline(audioDur) {
 
   L = rawLines.map(item => {
     const row = [item[0] || 'b1', item[1] || 'n', item[2] || '', item[3] || 'curtain_wipe', item[4] || null, item[5] || ''];
-    row.t0 = 0;
-    row.t1 = 1;
-    row.wordTimes = [];
+    row.t0 = 0; row.t1 = 1; row.wordTimes = [];
     return row;
   });
 
@@ -136,29 +143,6 @@ function setupLinesTimeline(audioDur) {
     const lastEnd = L[L.length - 1].t1;
     LEN = Math.max(lastEnd + 1.3, (audioDur ? COVER_HOLD + audioDur + 0.6 : lastEnd + 1.3));
     L[L.length - 1].t1 = LEN;
-  } else {
-    const speakDur = Math.max(14, audioDur || (L.length * 4.5));
-    const weights = L.map(r => Math.max(4, r[2].length));
-    const totW = weights.reduce((a, b) => a + b, 0);
-    let cur = COVER_HOLD;
-
-    L.forEach((row, i) => {
-      const dur = speakDur * (weights[i] / totW);
-      row.t0 = cur;
-      row.t1 = cur + dur;
-      const tokens = row[2].split(/\s+/).filter(Boolean);
-      let wc = row.t0;
-      row.wordTimes = tokens.map(tk => {
-        const wd = dur / Math.max(1, tokens.length);
-        const pair = [wc, wc + wd];
-        wc += wd;
-        return pair;
-      });
-      cur += dur;
-    });
-
-    LEN = cur + 1.3;
-    L[L.length - 1].t1 = LEN;
   }
 }
 
@@ -170,7 +154,6 @@ function lineAt(t) {
   return Math.max(0, L.length - 1);
 }
 
-/* ===== 3. HELPER & BACKGROUND SEJARAH + ANIMASI KEJADIAN DRAMATIS (GUNUNG MELETUS / AWAN PANAS) ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   X.fillStyle = f;
   if (s) { X.strokeStyle = s; X.lineWidth = lw; }
@@ -180,139 +163,11 @@ const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   if (s) X.stroke();
 };
 
-function drawCloud(cx, cy, sc, alpha = 0.55) {
-  X.save();
-  X.translate(cx, cy);
-  X.scale(sc, sc);
-  X.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-  X.beginPath();
-  X.arc(0, 0, 36, 0, Math.PI * 2);
-  X.arc(32, -10, 44, 0, Math.PI * 2);
-  X.arc(72, 0, 34, 0, Math.PI * 2);
-  X.arc(36, 14, 38, 0, Math.PI * 2);
-  X.fill();
-  X.restore();
-}
-
-// Efek latar dramatis penuh untuk kejadian aksi VO (misalnya gunung meletus duarr, awan panas, badai api)
-function drawDramaticEventLayer(bgEffect, dt) {
-  if (bgEffect === 'eruption') {
-    // Kilat ledakan "DUARR!" di awal adegan (0.0 - 0.55 detik)
-    if (dt < 0.55) {
-      const flash = Math.max(0, 1 - dt / 0.55);
-      const rad = 120 + (1 - flash) * 480;
-      const blast = X.createRadialGradient(W / 2, H * 0.42, 10, W / 2, H * 0.42, rad);
-      blast.addColorStop(0, `rgba(255, 251, 235, ${0.95 * flash})`);
-      blast.addColorStop(0.45, `rgba(251, 146, 60, ${0.75 * flash})`);
-      blast.addColorStop(1, 'rgba(239, 68, 68, 0)');
-      X.fillStyle = blast;
-      X.fillRect(0, 0, W, H);
-    }
-
-    // Gunung berapi megah berlekuk halus + kawah menyala + semburan lava & asap tebal
-    const peakY = PORT ? H * 0.43 : H * 0.42;
-    const baseY = H;
-
-    // Kolom asap vulkanik mengepul naik ke langit
-    for (let s = 0; s < 9; s++) {
-      const age = ((tm * 1.1 + s * 0.35) % 3.0) / 3.0;
-      const sy = peakY - age * (PORT ? 360 : 230);
-      const sx = W / 2 + Math.sin(tm * 2.2 + s * 1.7) * (35 + age * 85);
-      const sr = 38 + age * 75;
-      X.fillStyle = `rgba(30, 41, 59, ${(1 - age) * 0.52})`;
-      X.beginPath();
-      X.arc(sx, sy, sr, 0, Math.PI * 2);
-      X.fill();
-    }
-
-    // Badan gunung berapi dengan gradasi tebing vulkanik
-    const mGrad = X.createLinearGradient(W / 2, peakY, W / 2, baseY);
-    mGrad.addColorStop(0, '#334155');
-    mGrad.addColorStop(0.45, '#1e293b');
-    mGrad.addColorStop(1, '#0f172a');
-    X.fillStyle = mGrad;
-    X.beginPath();
-    X.moveTo(-40, baseY);
-    X.quadraticCurveTo(W * 0.28, peakY + 140, W / 2 - 48, peakY);
-    X.lineTo(W / 2 + 48, peakY);
-    X.quadraticCurveTo(W * 0.72, peakY + 140, W + 40, baseY);
-    X.closePath();
-    X.fill();
-
-    // Cahaya kawah & aliran lava oranye-merah menyala menuruni lereng
-    const lavaGlow = X.createRadialGradient(W / 2, peakY, 8, W / 2, peakY, 170);
-    lavaGlow.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
-    lavaGlow.addColorStop(0.4, 'rgba(249, 115, 22, 0.72)');
-    lavaGlow.addColorStop(1, 'rgba(220, 38, 38, 0)');
-    X.fillStyle = lavaGlow;
-    X.beginPath();
-    X.arc(W / 2, peakY, 170, 0, Math.PI * 2);
-    X.fill();
-
-    X.strokeStyle = '#fb923c';
-    X.lineWidth = 7;
-    X.lineCap = 'round';
-    [-1, 0, 1].forEach((dir, idx) => {
-      const flowLen = 150 + Math.sin(tm * 5 + idx) * 28;
-      X.beginPath();
-      X.moveTo(W / 2 + dir * 18, peakY + 4);
-      X.quadraticCurveTo(W / 2 + dir * 55, peakY + flowLen * 0.55, W / 2 + dir * 92, peakY + flowLen);
-      X.stroke();
-    });
-
-    // Lontaran batu pijar & bara api beterbangan
-    for (let p = 0; p < 22; p++) {
-      const cycle = ((tm * 1.45 + p * 0.29) % 1.4) / 1.4;
-      const angle = -Math.PI / 2 + ((p % 9) - 4) * 0.22;
-      const dist = cycle * (PORT ? 340 : 230);
-      const px = W / 2 + Math.cos(angle) * dist;
-      const py = peakY + Math.sin(angle) * dist + cycle * cycle * 110;
-      X.fillStyle = p % 2 === 0 ? '#fde047' : '#fb923c';
-      X.globalAlpha = 1 - cycle;
-      X.beginPath();
-      X.arc(px, py, 3.5 + (p % 3) * 1.8, 0, Math.PI * 2);
-      X.fill();
-    }
-    X.globalAlpha = 1;
-  } else if (bgEffect === 'ash_storm' || bgEffect === 'battle_fire') {
-    // Gelombang awan panas / badai abu & bara menyapu layar
-    const col = bgEffect === 'battle_fire' ? 'rgba(239, 68, 68, 0.24)' : 'rgba(148, 163, 184, 0.28)';
-    for (let w = 0; w < 5; w++) {
-      const wy = (PORT ? 220 : 140) + w * 130;
-      const wx = ((tm * (90 + w * 22) + w * 160) % (W + 360)) - 180;
-      X.fillStyle = col;
-      X.beginPath();
-      X.ellipse(wx, wy, 220, 48, 0, 0, Math.PI * 2);
-      X.fill();
-    }
-    for (let a = 0; a < 28; a++) {
-      const ax = (W - ((tm * 160 + a * 97) % (W + 60)));
-      const ay = ((tm * 85 + a * 131) % H);
-      X.fillStyle = bgEffect === 'battle_fire' ? '#fb923c' : '#e2e8f0';
-      X.globalAlpha = 0.55;
-      X.beginPath();
-      X.arc(ax, ay, 2.5 + (a % 3), 0, Math.PI * 2);
-      X.fill();
-    }
-    X.globalAlpha = 1;
-  }
-}
-
-function drawSceneBackground(bgImg, bgEffect = 'epic_sky', dt = 0) {
+function drawSceneBackground(bgImg, motionCode, dt) {
   const sky = X.createLinearGradient(0, 0, 0, H);
-  if (bgEffect === 'eruption') {
-    sky.addColorStop(0, '#450a0a');
-    sky.addColorStop(0.5, '#b91c1c');
-    sky.addColorStop(1, '#f97316');
-  } else if (bgEffect === 'ash_storm') {
-    sky.addColorStop(0, '#1e293b');
-    sky.addColorStop(0.55, '#475569');
-    sky.addColorStop(1, '#94a3b8');
-  } else {
-    sky.addColorStop(0, '#0284c7');
-    sky.addColorStop(0.55, '#38bdf8');
-    sky.addColorStop(1, '#bae6fd');
-  }
+  sky.addColorStop(0, '#0284c7');
+  sky.addColorStop(0.55, '#38bdf8');
+  sky.addColorStop(1, '#bae6fd');
   X.fillStyle = sky;
   X.fillRect(0, 0, W, H);
 
@@ -327,53 +182,22 @@ function drawSceneBackground(bgImg, bgEffect = 'epic_sky', dt = 0) {
     X.restore();
   }
 
-  // Lapisan panorama halus (awan berarak + bukit melengkung lembut + burung terbang)
-  const c1x = ((tm * 18) % (W + 260)) - 130;
-  const c2x = W - ((tm * 13) % (W + 280)) + 120;
-  drawCloud(c1x, PORT ? 205 : 125, PORT ? 0.95 : 0.8, bgEffect === 'eruption' ? 0.25 : 0.52);
-  drawCloud(c2x, PORT ? 320 : 190, PORT ? 0.78 : 0.65, bgEffect === 'eruption' ? 0.22 : 0.46);
-
-  // Lapisan kejadian dramatis penuh jika mode adegan memicu aksi (seperti gunung meletus duarr!)
-  drawDramaticEventLayer(bgEffect, dt);
-
-  // Burung-burung kecil terbang pelan di kejauhan saat cuaca normal
-  if (bgEffect === 'epic_sky') {
-    X.strokeStyle = 'rgba(15, 23, 42, 0.32)';
-    X.lineWidth = 2;
-    for (let b = 0; b < 3; b++) {
-      const bx = ((W * 0.2 + b * 65 + tm * 24) % (W + 80)) - 40;
-      const by = (PORT ? 260 : 150) + b * 22 + Math.sin(tm * 4 + b) * 4;
-      const flap = Math.sin(tm * 9 + b * 1.5) * 5;
-      X.beginPath();
-      X.moveTo(bx - 10, by - flap);
-      X.quadraticCurveTo(bx - 4, by - 5, bx, by);
-      X.quadraticCurveTo(bx + 4, by - 5, bx + 10, by - flap);
-      X.stroke();
-    }
+  // Jalankan kode animasi khusus milik adegan ini saja (jika ada)
+  const motionFn = getMotionFn(motionCode);
+  if (motionFn) {
+    X.save();
+    try { motionFn(X, W, H, tm, dt); } catch (e) {}
+    X.restore();
   }
 
   const vg = X.createLinearGradient(0, 0, 0, H);
-  vg.addColorStop(0, 'rgba(7, 18, 42, 0.25)');
-  vg.addColorStop(0.35, 'rgba(255, 255, 255, 0.03)');
-  vg.addColorStop(0.75, 'rgba(7, 18, 42, 0.14)');
-  vg.addColorStop(1, 'rgba(7, 18, 42, 0.36)');
+  vg.addColorStop(0, 'rgba(7, 18, 42, 0.22)');
+  vg.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
+  vg.addColorStop(1, 'rgba(7, 18, 42, 0.34)');
   X.fillStyle = vg;
   X.fillRect(0, 0, W, H);
-
-  for (let i = 0; i < 16; i++) {
-    const px = ((i * 137 + tm * (15 + (i % 3) * 6)) % (W + 40)) - 20;
-    const py = H - ((i * 173 + tm * (21 + (i % 4) * 7)) % H);
-    const rad = 2.0 + (i % 3) * 1.2;
-    X.fillStyle = i % 3 === 0 ? '#fef08a' : '#ffffff';
-    X.globalAlpha = 0.26 + 0.34 * Math.abs(Math.sin(tm * 2.1 + i));
-    X.beginPath();
-    X.arc(px, py, rad, 0, Math.PI * 2);
-    X.fill();
-  }
-  X.globalAlpha = 1;
 }
 
-/* ===== 4. KARAKTER SETENGAH BADAN + OUTLINE PUTIH ===== */
 function drawCharacterHalfBody(x, bottomY, targetH) {
   const bob = Math.sin(tm * 3.1) * 4.0 - ampS * 6.5;
   const tilt = Math.sin(tm * 2.0) * 0.014;
@@ -392,25 +216,18 @@ function drawCharacterHalfBody(x, bottomY, targetH) {
   if (CHAR_IMG && CHAR_IMG.naturalWidth > 0) {
     const srcW = CHAR_IMG.naturalWidth;
     const srcH = CHAR_IMG.naturalHeight * 0.48;
-    const ratio = srcW / srcH;
     const dh = targetH;
-    const dw = dh * ratio * 1.08;
+    const dw = dh * (srcW / srcH) * 1.08;
     const dx = -dw / 2;
     const dy = -dh + 22;
 
     X.imageSmoothingEnabled = false;
-
     if (CHAR_WHITE_SIL) {
       const outPx = 4;
-      const dirs = [
-        [-outPx, 0], [outPx, 0], [0, -outPx], [0, outPx],
-        [-outPx, -outPx], [outPx, -outPx], [-outPx, outPx], [outPx, outPx]
-      ];
-      for (const [ox, oy] of dirs) {
+      for (const [ox, oy] of [[-outPx,0],[outPx,0],[0,-outPx],[0,outPx],[-outPx,-outPx],[outPx,-outPx],[-outPx,outPx],[outPx,outPx]]) {
         X.drawImage(CHAR_WHITE_SIL, 0, 0, srcW, srcH, dx + ox, dy + oy, dw, dh);
       }
     }
-
     X.drawImage(CHAR_IMG, 0, 0, srcW, srcH, dx, dy, dw, dh);
     X.imageSmoothingEnabled = true;
   } else {
@@ -419,33 +236,14 @@ function drawCharacterHalfBody(x, bottomY, targetH) {
   X.restore();
 }
 
-/* ===== 5. RENDER B-ROLL HD FULL LAYAR (LABEL 100% SINKRON DENGAN GAMBAR) ===== */
-function drawCrispHdAsset(img, cx, cy, size, animType = 'pulse', dt = 0, borderCol = PAL.accent2) {
+function drawCrispHdAsset(img, cx, cy, size, dt, borderCol) {
   const tPop = Math.min(1, dt / 0.36);
   const elastic = tPop < 1 ? (1 - Math.pow(1 - tPop, 3) * Math.cos(tPop * Math.PI * 1.3)) : 1;
-
-  let scale = 0.84 + 0.16 * elastic;
-  let ox = 0, oy = 0, rot = 0;
-
-  if (animType === 'pulse') {
-    scale *= 1 + Math.sin(tm * 3.8) * 0.04;
-    oy = Math.sin(tm * 2.5) * 7;
-  } else if (animType === 'bounce') {
-    oy = -Math.abs(Math.sin(tm * 4.0)) * 13;
-  } else if (animType === 'orbit') {
-    ox = Math.cos(tm * 2.6) * 9;
-    oy = Math.sin(tm * 2.6) * 7;
-    rot = Math.sin(tm * 2.0) * 0.04;
-  } else if (animType === 'flow') {
-    ox = Math.sin(tm * 3.2) * 9;
-    oy = Math.cos(tm * 2.2) * 5;
-  } else {
-    oy = Math.sin(tm * 2.8) * 8;
-  }
+  const scale = (0.84 + 0.16 * elastic) * (1 + Math.sin(tm * 3.8) * 0.035);
+  const oy = Math.sin(tm * 2.5) * 7;
 
   X.save();
-  X.translate(cx + ox, cy + oy);
-  X.rotate(rot);
+  X.translate(cx, cy + oy);
   X.scale(scale, scale);
 
   const cardR = size * 0.58;
@@ -459,310 +257,163 @@ function drawCrispHdAsset(img, cx, cy, size, animType = 'pulse', dt = 0, borderC
   BOX(-cardR, -cardR, cardR * 2, cardR * 2, 36, glassGrad, borderCol, 4);
   X.shadowColor = 'transparent';
 
-  const sheenX = Math.sin(tm * 1.8) * cardR * 0.5;
-  const sheen = X.createLinearGradient(sheenX - 60, -cardR, sheenX + 60, cardR);
-  sheen.addColorStop(0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.5, 'rgba(255,255,255,0.45)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0)');
-  X.fillStyle = sheen;
-  X.beginPath();
-  X.roundRect(-cardR, -cardR, cardR * 2, cardR * 2, 36);
-  X.fill();
-
   if (img && img.naturalWidth > 0) {
     X.imageSmoothingEnabled = true;
     X.imageSmoothingQuality = 'high';
     const drawSz = size * 0.86;
     X.drawImage(img, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
   }
-
   X.restore();
 }
 
 function renderFullBrollScene(meta, dt) {
-  const layout = meta.layout || 'dual_broll';
-  const anim = meta.anim || 'pulse';
   const img1 = SVG_CACHE.get(meta.svg1) || null;
   const img2 = SVG_CACHE.get(meta.svg2) || img1;
-
   const topY = PORT ? 82 : 48;
-  const kicker = (meta.kicker || '').toUpperCase();
-  if (kicker) {
-    const kw = Math.min(340, Math.max(180, kicker.length * 13 + 48));
-    BOX(W / 2 - kw / 2, topY, kw, 32, 16, PAL.accent2, '#0f172a', 2.5);
-    X.fillStyle = '#070c1b';
-    X.font = '900 13px "Segoe UI",sans-serif';
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
-    X.fillText(kicker, W / 2, topY + 16);
-  }
 
-  const title = (meta.title || '').toUpperCase();
-  if (title) {
+  if (meta.kicker) {
+    const k = meta.kicker.toUpperCase();
+    const kw = Math.min(340, Math.max(180, k.length * 13 + 48));
+    BOX(W / 2 - kw / 2, topY, kw, 32, 16, PAL.accent2, '#0f172a', 2.5);
+    X.fillStyle = '#070c1b'; X.font = '900 13px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(k, W / 2, topY + 16);
+  }
+  if (meta.title) {
+    const t = meta.title.toUpperCase();
     X.font = `900 ${PORT ? 44 : 38}px "Segoe UI",sans-serif`;
-    X.lineWidth = 8;
-    X.strokeStyle = '#050811';
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
-    X.strokeText(title, W / 2, topY + 72);
-    X.fillStyle = PAL.text;
-    X.fillText(title, W / 2, topY + 72);
+    X.lineWidth = 8; X.strokeStyle = '#050811'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.strokeText(t, W / 2, topY + 72);
+    X.fillStyle = PAL.text; X.fillText(t, W / 2, topY + 72);
   }
 
   const stageY = PORT ? 450 : 315;
   const iconSize = PORT ? 255 : 205;
   const offset = PORT ? 182 : 255;
 
-  if (layout === 'process_flow') {
-    drawCrispHdAsset(img1, W / 2 - offset, stageY, iconSize * 0.94, anim, dt, PAL.accent);
-    drawCrispHdAsset(img2, W / 2 + offset, stageY, iconSize * 0.94, anim, dt, PAL.accent2);
-
-    const pulseX = Math.sin(tm * 5.0) * 6;
-    X.fillStyle = PAL.accent2;
-    X.strokeStyle = '#0f172a';
-    X.lineWidth = 2.5;
-    X.beginPath();
-    X.moveTo(W / 2 - 20 + pulseX, stageY - 10);
-    X.lineTo(W / 2 + 8 + pulseX, stageY - 10);
-    X.lineTo(W / 2 + 8 + pulseX, stageY - 20);
-    X.lineTo(W / 2 + 28 + pulseX, stageY);
-    X.lineTo(W / 2 + 8 + pulseX, stageY + 20);
-    X.lineTo(W / 2 + 8 + pulseX, stageY + 10);
-    X.lineTo(W / 2 - 20 + pulseX, stageY + 10);
-    X.closePath();
-    X.fill();
-    X.stroke();
-  } else {
-    drawCrispHdAsset(img1, W / 2 - offset, stageY, iconSize, anim, dt, PAL.accent);
-    drawCrispHdAsset(img2, W / 2 + offset, stageY, iconSize, anim, dt, PAL.accent2);
-  }
+  drawCrispHdAsset(img1, W / 2 - offset, stageY, iconSize, dt, PAL.accent);
+  drawCrispHdAsset(img2, W / 2 + offset, stageY, iconSize, dt, PAL.accent2);
 
   if (meta.badge1) {
-    const bw = 210;
     const by = stageY + iconSize * 0.64;
-    BOX(W / 2 - offset - bw / 2, by, bw, 36, 18, 'rgba(15, 23, 42, 0.94)', PAL.accent, 2.5);
-    X.fillStyle = '#ffffff'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, by + 18);
+    BOX(W / 2 - offset - 107, by, 214, 36, 18, 'rgba(15, 23, 42, 0.94)', PAL.accent, 2.5);
+    X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(meta.badge1.slice(0, 19), W / 2 - offset, by + 18);
   }
   if (meta.badge2) {
-    const bw = 210;
     const by = stageY + iconSize * 0.64;
-    BOX(W / 2 + offset - bw / 2, by, bw, 36, 18, 'rgba(15, 23, 42, 0.94)', PAL.accent2, 2.5);
-    X.fillStyle = '#ffffff'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, by + 18);
+    BOX(W / 2 + offset - 107, by, 214, 36, 18, 'rgba(15, 23, 42, 0.94)', PAL.accent2, 2.5);
+    X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(meta.badge2.slice(0, 19), W / 2 + offset, by + 18);
   }
-
   if (meta.sub) {
     const subTxt = meta.sub.trim();
     const pw = Math.min(W - 80, Math.max(360, subTxt.length * 12 + 60));
     const py = PORT ? 775 : 510;
     BOX(W / 2 - pw / 2, py, pw, 46, 15, PAL.accent2, '#0f172a', 2.5);
-    X.fillStyle = '#070c1b';
-    X.font = '900 17px "Segoe UI",sans-serif';
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
+    X.fillStyle = '#070c1b'; X.font = '900 17px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
     X.fillText(subTxt.slice(0, 52), W / 2, py + 23);
   }
 }
 
-/* ===== 6. SCENE DEFINITIONS + TRANSISI SINEMATIK TERLIHAT JELAS ===== */
 const SCN = {
   cover: function() {
     if (TX.kicker) {
       BOX(W / 2 - 145, PORT ? 76 : 46, 290, 34, 17, 'rgba(15,23,42,0.88)', PAL.accent2, 2);
-      X.fillStyle = PAL.accent2;
-      X.font = '900 13px "Segoe UI",sans-serif';
-      X.textAlign = 'center';
-      X.textBaseline = 'middle';
+      X.fillStyle = PAL.accent2; X.font = '900 13px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
       X.fillText(`•  ${TX.kicker.toUpperCase()}  •`, W / 2, (PORT ? 76 : 46) + 17);
     }
-
     X.font = `900 ${PORT ? 62 : 50}px "Segoe UI",sans-serif`;
-    X.lineWidth = 10;
-    X.strokeStyle = '#050811';
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
-    const y1 = PORT ? 182 : 126;
-    const y2 = PORT ? 254 : 186;
-    X.strokeText((TX.t1 || '').toUpperCase(), W / 2, y1);
-    X.fillStyle = PAL.text;
-    X.fillText((TX.t1 || '').toUpperCase(), W / 2, y1);
-
-    X.strokeText((TX.t2 || '').toUpperCase(), W / 2, y2);
-    X.fillStyle = PAL.text;
-    X.fillText((TX.t2 || '').toUpperCase(), W / 2, y2);
+    X.lineWidth = 10; X.strokeStyle = '#050811'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    const y1 = PORT ? 182 : 126, y2 = PORT ? 254 : 186;
+    X.strokeText((TX.t1 || '').toUpperCase(), W / 2, y1); X.fillStyle = PAL.text; X.fillText((TX.t1 || '').toUpperCase(), W / 2, y1);
+    X.strokeText((TX.t2 || '').toUpperCase(), W / 2, y2); X.fillStyle = PAL.text; X.fillText((TX.t2 || '').toUpperCase(), W / 2, y2);
 
     if (TX.watch) {
       const wy = PORT ? 304 : 234;
       BOX(W / 2 - 150, wy, 300, 36, 18, 'rgba(15,23,42,0.88)', PAL.accent2, 2);
-      X.fillStyle = PAL.text;
-      X.font = '900 13px "Segoe UI",sans-serif';
+      X.fillStyle = PAL.text; X.font = '900 13px "Segoe UI",sans-serif';
       X.fillText(TX.watch.toUpperCase(), W / 2, wy + 18);
     }
 
-    const iconY = PORT ? 465 : 340;
-    const iconOff = PORT ? 232 : 340;
-    const bobL = Math.sin(tm * 3) * 6;
-    const bobR = Math.cos(tm * 3) * 6;
-
+    const iconY = PORT ? 465 : 340, iconOff = PORT ? 232 : 340;
     [
-      { x: W / 2 - iconOff, y: iconY + bobL, img: STICKER_1_IMG, stroke: PAL.accent2 },
-      { x: W / 2 + iconOff, y: iconY + bobR, img: STICKER_2_IMG, stroke: PAL.accent }
+      { x: W / 2 - iconOff, y: iconY + Math.sin(tm * 3) * 6, img: STICKER_1_IMG, stroke: PAL.accent2 },
+      { x: W / 2 + iconOff, y: iconY + Math.cos(tm * 3) * 6, img: STICKER_2_IMG, stroke: PAL.accent }
     ].forEach(item => {
-      X.save();
-      X.translate(item.x, item.y);
-
-      X.shadowColor = 'rgba(0,0,0,0.45)';
-      X.shadowBlur = 16;
-      X.shadowOffsetY = 8;
-      X.fillStyle = 'rgba(255, 255, 255, 0.94)';
-      X.strokeStyle = item.stroke;
-      X.lineWidth = 5.5;
+      X.save(); X.translate(item.x, item.y);
+      X.fillStyle = 'rgba(255, 255, 255, 0.94)'; X.strokeStyle = item.stroke; X.lineWidth = 5.5;
       X.beginPath(); X.arc(0, 0, 58, 0, Math.PI * 2); X.fill(); X.stroke();
-      X.shadowColor = 'transparent';
-
-      if (item.img && item.img.naturalWidth > 0) {
-        X.imageSmoothingEnabled = true;
-        X.imageSmoothingQuality = 'high';
-        X.drawImage(item.img, -42, -42, 84, 84);
-      }
+      if (item.img && item.img.naturalWidth > 0) X.drawImage(item.img, -42, -42, 84, 84);
       X.restore();
     });
 
     drawCharacterHalfBody(W / 2, H, PORT ? 625 : 415);
   },
-
-  char_talk: function() {
-    drawCharacterHalfBody(W / 2, H, PORT ? 655 : 435);
-  },
-
-  // Mode khusus kejadian dramatis penuh di background (tanpa kotak B-Roll menghalangi aksi!)
-  bg_drama: function() {
-    drawCharacterHalfBody(W / 2, H, PORT ? 625 : 415);
-  },
-
+  char_talk: function() { drawCharacterHalfBody(W / 2, H, PORT ? 655 : 435); },
+  bg_drama: function() { drawCharacterHalfBody(W / 2, H, PORT ? 625 : 415); },
   b1: function(dt) {
-    const row = L[li];
-    const meta = row && row[4];
+    const meta = L[li] && L[li][4];
     if (meta && meta.brollType === 'full_broll') renderFullBrollScene(meta, dt);
     else drawCharacterHalfBody(W / 2, H, PORT ? 645 : 425);
   },
-
   end: function() {
-    const cw = W - (PORT ? 92 : 380);
-    const ch = 128;
-    const cy = H - 156;
+    const cw = W - (PORT ? 92 : 380), ch = 128, cy = H - 156;
     drawCharacterHalfBody(W / 2, cy + 8, PORT ? 545 : 355);
-
     BOX(W / 2 - cw / 2, cy, cw, ch, 18, 'rgba(11,19,43,0.95)', PAL.accent2, 2.5);
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
-
-    X.fillStyle = PAL.accent2;
-    X.font = '900 17px "Segoe UI",sans-serif';
-    X.fillText(TX.src || 'Sumber Sejarah', W / 2, cy + 26);
-
+    X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillStyle = PAL.accent2; X.font = '900 17px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Sumber Sejarah', W / 2, cy + 26);
     const srcs = Array.isArray(DATA.src) ? DATA.src : [];
-    X.fillStyle = PAL.text;
-    X.font = '700 16px "Segoe UI",sans-serif';
-    X.fillText((srcs[0] || '').slice(0, 42), W / 2, cy + 54);
-
-    X.fillStyle = '#cbd5e1';
-    X.font = '600 15px "Segoe UI",sans-serif';
-    X.fillText((srcs[1] || DATA.title || '').slice(0, 42), W / 2, cy + 80);
-
-    X.fillStyle = PAL.accent2;
-    X.font = '800 15px "Segoe UI",sans-serif';
-    X.fillText(WATERMARK, W / 2, cy + 106);
+    X.fillStyle = PAL.text; X.font = '700 16px "Segoe UI",sans-serif'; X.fillText((srcs[0] || '').slice(0, 42), W / 2, cy + 54);
+    X.fillStyle = '#cbd5e1'; X.font = '600 15px "Segoe UI",sans-serif'; X.fillText((srcs[1] || DATA.title || '').slice(0, 42), W / 2, cy + 80);
+    X.fillStyle = PAL.accent2; X.font = '800 15px "Segoe UI",sans-serif'; X.fillText(WATERMARK, W / 2, cy + 106);
   }
 };
-
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
-// Transisi sinematik yang benar-benar terlihat jelas di setiap pergantian adegan (0.42 detik)
 function drawSceneTransitionOverlay(trAge, trType) {
   const dur = 0.42;
   if (trAge < 0 || trAge > dur) return;
-  const p = 1 - trAge / dur; // 1.0 -> 0.0
-  const ease = p * p;
-
+  const ease = Math.pow(1 - trAge / dur, 2);
   X.save();
   if (trType === 'curtain_wipe') {
-    // Tirai diagonal menyapu mulus dari kanan ke kiri dengan garis aksen emas
     const wipeX = W * (1 - ease);
     X.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    X.beginPath();
-    X.moveTo(wipeX, 0);
-    X.lineTo(W, 0);
-    X.lineTo(W, H);
-    X.lineTo(Math.max(0, wipeX - 90), H);
-    X.closePath();
-    X.fill();
-
-    X.strokeStyle = PAL.accent2;
-    X.lineWidth = 8;
-    X.beginPath();
-    X.moveTo(wipeX, 0);
-    X.lineTo(Math.max(0, wipeX - 90), H);
-    X.stroke();
+    X.beginPath(); X.moveTo(wipeX, 0); X.lineTo(W, 0); X.lineTo(W, H); X.lineTo(Math.max(0, wipeX - 90), H); X.closePath(); X.fill();
+    X.strokeStyle = PAL.accent2; X.lineWidth = 8;
+    X.beginPath(); X.moveTo(wipeX, 0); X.lineTo(Math.max(0, wipeX - 90), H); X.stroke();
   } else if (trType === 'iris_zoom') {
-    // Cincin iris cahaya membesar dari tengah layar
-    const maxR = Math.hypot(W, H) * 0.65;
-    const curR = (1 - ease) * maxR;
-    X.strokeStyle = PAL.accent2;
-    X.lineWidth = 26 * ease;
-    X.globalAlpha = 0.85 * ease;
-    X.beginPath();
-    X.arc(W / 2, H / 2, curR, 0, Math.PI * 2);
-    X.stroke();
+    X.strokeStyle = PAL.accent2; X.lineWidth = 26 * ease; X.globalAlpha = 0.85 * ease;
+    X.beginPath(); X.arc(W / 2, H / 2, (1 - ease) * Math.hypot(W, H) * 0.65, 0, Math.PI * 2); X.stroke();
   } else {
-    // flash_slide: Kilat cahaya sinematik + garis sapuan terang
-    X.fillStyle = `rgba(255, 255, 255, ${0.65 * ease})`;
-    X.fillRect(0, 0, W, H);
-    const barY = H * (1 - ease);
-    X.fillStyle = PAL.accent2;
-    X.globalAlpha = 0.8 * ease;
-    X.fillRect(0, barY - 12, W, 24);
+    X.fillStyle = `rgba(255, 255, 255, ${0.65 * ease})`; X.fillRect(0, 0, W, H);
   }
   X.restore();
 }
 
-/* ===== 7. SUBTITLE KARAOKE SINKRON 100% DENGAN INTONASI VO ===== */
 function drawSubs() {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
   if (!row || !row[2]) return;
-
   const tokens = row[2].split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return;
 
   const wTimes = row.wordTimes || [];
   let activeIdx = 0;
-
   if (wTimes.length === tokens.length) {
     for (let i = 0; i < wTimes.length; i++) {
       if (tm + 0.015 >= wTimes[i][0]) activeIdx = i;
       else break;
     }
-  } else {
-    const dur = Math.max(0.2, (row.t1 || 1) - (row.t0 || 0));
-    const prog = Math.min(0.999, Math.max(0, (tm - (row.t0 || 0)) / dur));
-    activeIdx = Math.floor(prog * tokens.length);
   }
 
   const wordsPerPage = PORT ? 6 : 10;
-  const pageIdx = Math.floor(activeIdx / wordsPerPage);
-  const pageStart = pageIdx * wordsPerPage;
+  const pageStart = Math.floor(activeIdx / wordsPerPage) * wordsPerPage;
   const pageTokens = tokens.slice(pageStart, pageStart + wordsPerPage);
-
-  const isEnd = row[0] === 'end';
-  const baseY = isEnd ? (PORT ? 132 : 95) : (PORT ? 985 : 595);
+  const baseY = row[0] === 'end' ? (PORT ? 132 : 95) : (PORT ? 985 : 595);
   const maxPerLine = PORT ? 3 : 5;
 
   const subLines = [];
-  for (let i = 0; i < pageTokens.length; i += maxPerLine) {
-    subLines.push(pageTokens.slice(i, i + maxPerLine));
-  }
+  for (let i = 0; i < pageTokens.length; i += maxPerLine) subLines.push(pageTokens.slice(i, i + maxPerLine));
 
   let localOffset = 0;
   subLines.forEach((lineTokens, lineNo) => {
@@ -779,57 +430,38 @@ function drawSubs() {
 
     let cx = -totalW / 2;
     lineTokens.forEach((rawTk, idxInLine) => {
-      const globalWordIdx = pageStart + localOffset + idxInLine;
+      const isCur = (pageStart + localOffset + idxInLine) === activeIdx;
       const word = cleanWords[idxInLine];
       const ww = widths[idxInLine];
-      const isEmph = rawTk.includes('*');
-      const isCur = globalWordIdx === activeIdx;
 
       X.save();
       X.translate(cx + ww / 2, 0);
-
       if (isCur) {
         BOX(-ww / 2 - 11, -25, ww + 22, 50, 12, PAL.accent2, '#050811', 3);
-        X.textAlign = 'center';
-        X.textBaseline = 'middle';
-        X.fillStyle = '#070c1b';
-        X.fillText(word, 0, 1);
+        X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillStyle = '#070c1b'; X.fillText(word, 0, 1);
       } else {
-        X.textAlign = 'center';
-        X.textBaseline = 'middle';
-        X.lineWidth = 9;
-        X.strokeStyle = '#050811';
+        X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineWidth = 9; X.strokeStyle = '#050811';
         X.strokeText(word, 0, 0);
-        X.fillStyle = isEmph ? PAL.accent2 : PAL.text;
+        X.fillStyle = rawTk.includes('*') ? PAL.accent2 : PAL.text;
         X.fillText(word, 0, 0);
       }
       X.restore();
-
       cx += ww + spaceW;
     });
-
     X.restore();
     localOffset += lineTokens.length;
   });
 }
 
 function drawWatermark() {
-  if (!WATERMARK) return;
-  const curSc = (tm < COVER_HOLD) ? 'cover' : (L[li] ? L[li][0] : 'a');
-  if (curSc === 'end') return;
+  if (!WATERMARK || (tm >= COVER_HOLD && L[li] && L[li][0] === 'end')) return;
   X.save();
-  X.fillStyle = 'rgba(248,250,252,0.95)';
-  X.font = '800 17px "Segoe UI",sans-serif';
-  X.textAlign = 'center';
-  X.textBaseline = 'middle';
-  X.lineWidth = 5;
-  X.strokeStyle = 'rgba(5,8,17,0.92)';
-  X.strokeText(WATERMARK, W / 2, H - 18);
-  X.fillText(WATERMARK, W / 2, H - 18);
+  X.fillStyle = 'rgba(248,250,252,0.95)'; X.font = '800 17px "Segoe UI",sans-serif';
+  X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineWidth = 5; X.strokeStyle = 'rgba(5,8,17,0.92)';
+  X.strokeText(WATERMARK, W / 2, H - 18); X.fillText(WATERMARK, W / 2, H - 18);
   X.restore();
 }
 
-/* ===== 8. RENDER BRIDGE UNTUK PLAYWRIGHT ===== */
 window.__ASSETS_READY = false;
 window.__VIDEO_LEN = LEN;
 window.__SCENE_TIMES = [];
@@ -838,14 +470,9 @@ window.__renderFrameAt = function(tSec) {
   tm = Math.min(Math.max(0, Number(tSec) || 0), LEN);
   const activeIdx = tm < COVER_HOLD ? -1 : lineAt(tm);
   li = activeIdx < 0 ? 0 : activeIdx;
-
-  if (pLineIdx !== activeIdx) {
-    trT = tm;
-    pLineIdx = activeIdx;
-  }
+  if (pLineIdx !== activeIdx) { trT = tm; pLineIdx = activeIdx; }
 
   const curSc = tm < COVER_HOLD ? 'cover' : (L[li] ? L[li][0] : 'b1');
-
   let a = 0;
   if (ENV && tm >= COVER_HOLD) {
     const idx = Math.min(ENV.length - 1, Math.max(0, Math.floor((tm - COVER_HOLD) * 50)));
@@ -855,42 +482,24 @@ window.__renderFrameAt = function(tSec) {
 
   const row = L[li];
   const meta = (row && row[4]) || {};
-  const bgEffect = tm < COVER_HOLD ? 'epic_sky' : (meta.bgEffect || 'epic_sky');
   const lineBgStr = (tm >= COVER_HOLD && row && row[5]) ? row[5] : DATA.coverBgSvg;
   const activeBgImg = SVG_CACHE.get(lineBgStr) || COVER_BG_IMG;
-
   const trAge = tm - trT;
-  const trType = (row && row[3]) ? row[3] : 'curtain_wipe';
   const lineStart = (row && typeof row.t0 === 'number') ? row.t0 : 0;
   const dt = tm < COVER_HOLD ? tm : Math.max(0, tm - lineStart);
 
   X.clearRect(0, 0, W, H);
   X.save();
-
-  // Efek kamera saat transisi (zoom + geser masuk) & getaran halus saat gunung meletus
   if (trAge >= 0 && trAge < 0.35 && tm >= COVER_HOLD) {
-    const p = 1 - trAge / 0.35;
-    const z = 1 + p * p * 0.07;
-    X.translate(W / 2, H / 2);
-    X.scale(z, z);
-    X.translate(-W / 2, -H / 2);
-  }
-  if (bgEffect === 'eruption' && dt < 0.9 && tm >= COVER_HOLD) {
-    const shake = (1 - dt / 0.9) * 9;
-    X.translate(Math.sin(tm * 55) * shake, Math.cos(tm * 48) * shake * 0.7);
+    const z = 1 + Math.pow(1 - trAge / 0.35, 2) * 0.07;
+    X.translate(W / 2, H / 2); X.scale(z, z); X.translate(-W / 2, -H / 2);
   }
 
-  drawSceneBackground(activeBgImg, bgEffect, dt);
-
-  const fn = SCN[curSc] || SCN.b1;
-  fn(dt);
-
+  drawSceneBackground(activeBgImg, tm < COVER_HOLD ? '' : (meta.bgMotionCode || ''), dt);
+  (SCN[curSc] || SCN.b1)(dt);
   X.restore();
 
-  if (tm >= COVER_HOLD) {
-    drawSceneTransitionOverlay(trAge, trType);
-  }
-
+  if (tm >= COVER_HOLD) drawSceneTransitionOverlay(trAge, (row && row[3]) || 'curtain_wipe');
   drawSubs();
   drawWatermark();
 };
@@ -899,37 +508,26 @@ window.__renderFrameAt = function(tSec) {
   try {
     CHAR_IMG = await loadImg(DATA.charUrl);
     if (CHAR_IMG) CHAR_WHITE_SIL = buildWhiteSilhouette(CHAR_IMG);
-
     COVER_BG_IMG = await loadImg(svgToDataUrl(DATA.coverBgSvg));
     STICKER_1_IMG = await loadImg(svgToDataUrl(DATA.sticker1));
     STICKER_2_IMG = await loadImg(svgToDataUrl(DATA.sticker2));
 
-    const lines = Array.isArray(DATA.lines) ? DATA.lines : [];
     const svgPromises = [];
-    const cacheSvg = (svgCode) => {
-      if (svgCode && !SVG_CACHE.has(svgCode)) {
-        svgPromises.push(loadImg(svgToDataUrl(svgCode)).then(im => SVG_CACHE.set(svgCode, im)));
-      }
+    const cacheSvg = (code) => {
+      if (code && !SVG_CACHE.has(code)) svgPromises.push(loadImg(svgToDataUrl(code)).then(im => SVG_CACHE.set(code, im)));
     };
-
     cacheSvg(DATA.coverBgSvg);
-    lines.forEach(row => {
+    (Array.isArray(DATA.lines) ? DATA.lines : []).forEach(row => {
       if (row && row[5]) cacheSvg(row[5]);
-      const meta = row && row[4];
-      if (meta && typeof meta === 'object') {
-        cacheSvg(meta.svg1);
-        cacheSvg(meta.svg2);
-      }
+      if (row && row[4]) { cacheSvg(row[4].svg1); cacheSvg(row[4].svg2); }
     });
     await Promise.all(svgPromises);
 
     const audioDur = DATA.audioUrl ? await decodeAudioEnvelope(DATA.audioUrl) : null;
     setupLinesTimeline(audioDur);
   } catch (e) {
-    console.warn('Boot warning:', e);
     setupLinesTimeline(null);
   }
-
   window.__VIDEO_LEN = LEN;
   window.__SCENE_TIMES = L.map(x => ({ sc: x[0], t0: x.t0 || 0, fx: x[3] || '' }));
   window.__ASSETS_READY = true;
