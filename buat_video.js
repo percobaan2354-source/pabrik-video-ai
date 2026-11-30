@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap Utuh: Judul -> Naskah Tanpa CTA -> Keyword BG Cerah -> B-Roll Detail -> VO & Word-Sync VTT -> Render) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap Utuh + B-Roll HD Multi-Sistem + VO Per-Bagian Presisi) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -17,6 +17,7 @@ const YT_CLIENT_SECRET = process.env.YT_CLIENT_SECRET || '';
 const YT_REFRESH_TOKEN = process.env.YT_REFRESH_TOKEN || '';
 
 const COVER_HOLD_SEC = 1.65;
+const PAUSE_BETWEEN_PARTS = 0.16;
 
 if (!GEMINI_API_KEY) {
   console.error('ERROR: GEMINI_API_KEY belum diisi di Secrets!');
@@ -145,7 +146,7 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`Gagal menjalankan ${namaTahap} dari Gemini API.`);
 }
 
-/* ===== TAHAP 2: NULIS NASKAH DULU (MURNI STORYTELLING YOUTUBE, TANPA CTA) ===== */
+/* ===== TAHAP 2: NULIS NASKAH DULU (SELANG-SELING KARAKTER & FULL B-ROLL, TANPA CTA) ===== */
 async function tahap2NulisNaskah(ttsInfo) {
   const prompt = `Kamu adalah penulis naskah YouTube Shorts / video storytelling viral yang gaya bicaranya SANGAT NATURAL seperti manusia asli mengobrol.
 Judul yang diterima: "${JUDUL}"
@@ -154,10 +155,12 @@ Bahasa: ${BAHASA} (${ttsInfo.langCode})
 Tulis naskah VO lengkap terbagi menjadi 9 bagian berurutan khusus membahas "${JUDUL}".
 ATURAN WAJIB:
 - DILARANG KERAS memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun! Fokus 100% membangun cerita berkualitas untuk channel YouTube.
+- Gunakan selang-seling tampilan ("sceneMode"):
+  * "char_talk": Karakter utama setengah badan tampil besar berbicara langsung ke penonton (tanpa B-Roll).
+  * "full_broll": B-Roll HD Full Layar tampil penuh menggantikan karakter sementara VO menjelaskan objek/kejadian.
 - Gunakan bahasa lisan alami seperti manusia asli bercerita, sisipkan tanda baca jeda napas (koma ',', tanda tanya '?', tanda seru '!').
 - Panjang tiap bagian 8-12 kata.
 - Tandai 1-2 kata penting di setiap bagian dengan *kata* untuk highlight kuning.
-- Tentukan "brollType": "small_broll" (B-Roll di atas + karakter setengah badan besar di bawah) atau "full_broll" (B-Roll gede di tengah layar).
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
@@ -166,15 +169,15 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
   "videoTags": "#edukasi #faktaunik #storytelling #youtube",
   "sources": ["Referensi Utama Topik", "Sumber Pendukung"],
   "parts": [
-    {"part": 0, "role": "hook",  "brollType": "small_broll", "vo": "Kalimat hook pembuka 8-12 kata yang bikin penasaran!"},
-    {"part": 1, "role": "story", "brollType": "full_broll",  "vo": "Kalimat fakta awal mula kejadian 8-12 kata."},
-    {"part": 2, "role": "story", "brollType": "full_broll",  "vo": "Kalimat detail proses atau peristiwa 8-12 kata."},
-    {"part": 3, "role": "story", "brollType": "small_broll", "vo": "Kalimat fakta mengejutkan di baliknya 8-12 kata!"},
-    {"part": 4, "role": "story", "brollType": "full_broll",  "vo": "Kalimat bukti nyata atau fenomena unik 8-12 kata."},
-    {"part": 5, "role": "story", "brollType": "full_broll",  "vo": "Kalimat dampak besar atau perkembangan terkini 8-12 kata."},
-    {"part": 6, "role": "story", "brollType": "small_broll", "vo": "Kalimat sisi menarik yang jarang diketahui orang 8-12 kata."},
-    {"part": 7, "role": "moral", "brollType": "full_broll",  "vo": "Kalimat kesimpulan utama yang berkesan 8-12 kata."},
-    {"part": 8, "role": "outro", "brollType": "none",        "vo": "Pertanyaan penutup singkat untuk memancing komentar penonton?"}
+    {"part": 0, "role": "hook",  "sceneMode": "char_talk",  "vo": "Kalimat hook pembuka 8-12 kata yang bikin penasaran!"},
+    {"part": 1, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat fakta awal mula kejadian 8-12 kata."},
+    {"part": 2, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat detail objek atau peristiwa utama 8-12 kata."},
+    {"part": 3, "role": "story", "sceneMode": "char_talk",  "vo": "Kalimat reaksi atau fakta mengejutkan di baliknya 8-12 kata!"},
+    {"part": 4, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat bukti nyata atau fenomena unik 8-12 kata."},
+    {"part": 5, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat dampak besar atau perkembangan terkini 8-12 kata."},
+    {"part": 6, "role": "story", "sceneMode": "char_talk",  "vo": "Kalimat sisi menarik yang jarang diketahui orang 8-12 kata."},
+    {"part": 7, "role": "moral", "sceneMode": "full_broll", "vo": "Kalimat kesimpulan utama yang berkesan 8-12 kata."},
+    {"part": 8, "role": "outro", "sceneMode": "outro",      "vo": "Pertanyaan penutup singkat untuk memancing komentar penonton?"}
   ]
 }`;
 
@@ -196,15 +199,12 @@ Daftar Kata dalam Judul: [${kataJudul}]
 Ukuran Kanvas: ${dim.width}x${dim.height} (viewBox wajib: '0 0 ${dim.width} ${dim.height}')
 
 PROSEDUR WAJIB PENENTUAN BACKGROUND CERAH DARI JUDUL:
-1. Baca judul "${JUDUL}" dan periksa kata-katanya ([${kataJudul}]) untuk menentukan latar tempat utama (contoh: Gunung/Krakatau -> panorama pegunungan megah & langit biru cerah berawan putih; Laut -> lautan biru toska jernih & sinar matahari; Kota/Istana -> arsitektur megah di bawah langit biru/sore cerah; Sains/Otak -> ruang laboratorium/langit biru cerah bercahaya).
-2. WAJIB CUACA CERAH / TERANG / SEGAR: DILARANG membuat background hitam pekat atau malam gelap gulita! Gunakan langit biru cerah (#1d4ed8 -> #38bdf8 -> #bae6fd), atau biru toska cerah, atau langit golden hour hangat yang terang sehingga seluruh layar tampak hidup, bersih, dan nyaman ditonton!
+1. Baca judul "${JUDUL}" dan periksa kata-katanya ([${kataJudul}]) untuk menentukan latar tempat utama (contoh: Gunung -> panorama pegunungan megah & langit biru cerah berawan putih; Laut -> lautan biru toska jernih & sinar matahari; Museum/Lukisan -> galeri klasik terang dengan cahaya jendela keemasan; Kota/Istana -> arsitektur megah di bawah langit biru/sore cerah; Sains/Otak -> ruang laboratorium/langit biru cerah bercahaya).
+2. WAJIB CUACA CERAH / TERANG / SEGAR: DILARANG membuat background hitam pekat atau malam gelap gulita!
 3. Terapkan latar tempat dari keyword judul tersebut pada semua bagian (Bagian 0 sampai Bagian ${naskah.parts.length - 1}) dengan variasi sudut pandang/detail sesuai kalimat VO tiap bagian.
 
 Naskah per bagian:
 ${daftarBagian}
-
-ATURAN TEKNIS SVG:
-- Tiap "bgSvg" wajib memiliki minimal 12 elemen vektor berlapis (linearGradient langit cerah, matahari/cahaya lembut, awan putih berlapis, siluet gunung/laut/bangunan sesuai keyword judul dengan warna-warna harmonis).
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
@@ -227,39 +227,81 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
   return mapBg;
 }
 
-/* ===== TAHAP 4: BUAT STIKER SAMPUL & B-ROLL DETAIL TINGGI (TAJAM, TIDAK BURIK) ===== */
+/* ===== TAHAP 4: 2 SISTEM DETEKSI KATA NASKAH & KEYWORD + AMBIL ASET VEKTOR HD ASLI (ANTI-BURIK) ===== */
+// Kamus pemetaan objek HD berbasis Twemoji/OpenMoji SVG Vector beresolusi tak terbatas (crisp HD)
+const HD_ASSET_MAP = {
+  // Benda & Barang Sehari-hari
+  tas: '1f392', ransel: '1f392', koper: '1f9f3', dompet: '1f45b', uang: '1f4b5', emas: '1fa99', harta: '1f48e', berlian: '1f48e',
+  kunci: '1f511', gembok: '1f512', rahasia: '1f510', surat: '1f4dc', dokumen: '1f4c4', buku: '1f4d6', peta: '1f5fa', kompas: '1f9ed',
+  kaca: '1f50d', pembesar: '1f50d', mikroskop: '1f52c', teleskop: '1f52d', kamera: '1f4f8', foto: '1f5bc', lukisan: '1f5bc', seni: '1f3a8',
+  kuas: '1f58c', mahkota: '1f451', raja: '1f451', ratu: '1f451', pedang: '2694', perisai: '1f6e1', piala: '1f3c6', medali: '1f3c5',
+  jam: '23f3', waktu: '23f3', sejarah: '1f3db', museum: '1f3db', istana: '1f3f0', kastil: '1f3f0', rumah: '1f3e0', kota: '1f3d9',
+  // Alam, Geografi & Cuaca
+  gunung: '1f3d4', berapi: '1f30b', lava: '1f30b', laut: '1f30a', ombak: '1f30a', pulau: '1f3dd', hutan: '1f332', pohon: '1f333',
+  bumi: '1f30d', dunia: '1f30d', global: '1f310', matahari: '2600', bulan: '1f319', bintang: '2b50', petir: '26a1', api: '1f525',
+  air: '1f4a7', es: '1f9ca', salju: '2744', awan: '2601', pelangi: '1f308',
+  // Sains, Tubuh & Teknologi
+  otak: '1f9e0', jenius: '1f9e0', ide: '1f4a1', lampu: '1f4a1', mata: '1f441', senyum: '1f60a', wajah: '1f3ad', topeng: '1f3ad',
+  jantung: '2764', hati: '2764', dna: '1f9ec', atom: '269b', kimia: '1f9ea', robot: '1f916', ai: '1f916', komputer: '1f4bb',
+  hp: '1f4f1', sinyal: '1f4e1', roket: '1f680', pesawat: '2708', kapal: '1f6a2', mobil: '1f697', kereta: '1f686',
+  // Hewan & Makhluk
+  hiu: '1f988', paus: '1f40b', naga: '1f409', elang: '1f985', singa: '1f981', serigala: '1f43a', kucing: '1f431', dinosaurus: '1f996',
+  // Simbol & Emosi
+  misteri: '2753', tanya: '2753', bahaya: '26a0', peringatan: '26a0', maling: '1f978', pencuri: '1f978', polisi: '1f46e',
+  target: '1f3af', fokus: '1f3af', grafik: '1f4c8', naik: '1f4c8', turun: '1f4c9', megafon: '1f4e2', viral: '1f525'
+};
+
+// Sistem 1: Deteksi langsung dari kata naskah & keyword terdekat -> Unduh SVG vektor HD asli Twemoji
+async function unduhAsetVektorHD(kataKunciRaw, unicodeFallback = '2728') {
+  const kataBersih = String(kataKunciRaw || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  let code = '';
+
+  // Sistem 1A: Cek kecocokan langsung kata naskah
+  for (const k of kataBersih) {
+    if (HD_ASSET_MAP[k]) { code = HD_ASSET_MAP[k]; break; }
+  }
+  // Sistem 1B: Cek substring/keyword terdekat
+  if (!code) {
+    for (const k of kataBersih) {
+      const foundKey = Object.keys(HD_ASSET_MAP).find(key => k.includes(key) || key.includes(k));
+      if (foundKey) { code = HD_ASSET_MAP[foundKey]; break; }
+    }
+  }
+  if (!code) code = unicodeFallback;
+
+  const cdnUrls = [
+    `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${code}.svg`,
+    `https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/${code}.svg`
+  ];
+
+  for (const u of cdnUrls) {
+    try {
+      const res = await fetch(u, { signal: AbortSignal.timeout(8000) });
+      if (res.ok) {
+        const svgText = await res.text();
+        if (svgText.includes('<svg')) return svgText;
+      }
+    } catch (e) {}
+  }
+  return '';
+}
+
 async function tahap4BuatBrollDanSampul(naskah, dim) {
   const daftarBagian = naskah.parts.map(p =>
-    `Bagian ${p.part} [mode: ${p.brollType}, role: ${p.role}]: "${p.vo}"`
+    `Bagian ${p.part} [mode: ${p.sceneMode}, role: ${p.role}]: "${p.vo}"`
   ).join('\n');
 
-  const prompt = `Kamu adalah Senior Vector & 3D Motion Graphic Illustrator.
+  const prompt = `Kamu adalah Visual Director & Semantic Asset Matcher untuk video animasi HD.
 Judul Video: "${JUDUL}"
-Ukuran Sampul: ${dim.width}x${dim.height}
 
 Naskah per bagian:
 ${daftarBagian}
 
-TUGAS TAHAP 4 (UPGRADE TOTAL KUALITAS VISUAL B-ROLL & STIKER SAMPUL):
-ATURAN WAJIB KUALITAS ILUSTRASI SVG (viewBox='0 0 240 240'):
-- DILARANG KERAS menggambar 1 lingkaran polos, segitiga polos, atau ikon burik seadanya!
-- Setiap ilustrasi ("sticker1", "sticker2", serta semua "svg1" dan "svg2") WAJIB menjadi **ilustrasi vektor kaya detail (minimal 14-20 elemen SVG)** dengan:
-  1. <defs> berisi <linearGradient> & <radialGradient> cerah, kontras, dan mengilap.
-  2. Bentuk objek utama yang jelas & mudah dikenali langsung oleh penonton (misalnya: gunung berapi lengkap dengan kawah, aliran lava oranye menyala, kepulan awan putih & bebatuan; pulau hijau lengkap dengan pohon kelapa, pasir pantai & ombak biru; jam pasir emas detail; roket/kapal/otak/bangunan berarsitektur lengkap).
-  3. Outline gelap tegas (#0f172a, stroke-width="3") + kilau cahaya putih (*specular highlight*) + bayangan 3D agar tampak tajam, bersih, berbentuk, dan sangat enak dilihat!
-
-1. SAMPUL VIDEO ("cover") sesuai judul "${JUDUL}":
-   - "kicker": kategori 2 kata huruf kapital
-   - "t1": baris 1 judul sampul maksimal 3 kata huruf kapital
-   - "t2": baris 2 judul sampul maksimal 3 kata huruf kapital
-   - "watch": ajakan pill 2-3 kata
-   - "coverBgSvg": SVG latar sampul cerah & megah (<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>) sesuai keyword judul "${JUDUL}".
-   - "sticker1" & "sticker2": 2 stiker 3D detail tinggi (<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>) mewakili 2 objek utama judul "${JUDUL}".
-2. B-ROLL KECIL & GEDE PER BAGIAN ("brolls"):
-   Untuk setiap bagian dengan mode "small_broll" atau "full_broll":
-   - Jika "small_broll": B-Roll di atas + karakter setengah badan besar di bawah ("sub" = "").
-   - Jika "full_broll": B-Roll gede di tengah + "sub" (ringkasan 4-6 kata untuk kotak pill kuning).
-   - "svg1" & "svg2": 2 ilustrasi detail tinggi (<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>) yang menggambarkan PERSIS apa yang sedang dibicarakan VO pada bagian tersebut.
+TUGAS TAHAP 4 (SISTEM DETEKSI KATA NASKAH + KEYWORD TERDEKAT UNTUK B-ROLL HD & STIKER SAMPUL):
+Untuk Sampul dan setiap bagian dengan mode "full_broll":
+1. Baca kata-kata konkret yang diucapkan VO (contoh: "tas", "lukisan", "mata", "museum", "gunung", "otak", "uang", "kapal", "kunci", "waktu", "dunia", dll.).
+2. Jika ada benda konkret di naskah, masukkan nama benda itu di "obj1" & "obj2" beserta kode hex Unicode emoji objek paling akurat di "unicode1" & "unicode2" (tanpa U+, huruf kecil, contoh: tas="1f392", lukisan="1f5bc", kaca pembesar="1f50d", otak="1f9e0", gunung berapi="1f30b", museum="1f3db", jam pasir="23f3", berlian="1f48e", mahkota="1f451", bumi="1f30d", api="1f525", lampu ide="1f4a1").
+3. Jika kalimat VO bersifat abstrak, pilih benda visual metafora yang paling mendekati makna kalimat tersebut!
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
@@ -270,28 +312,47 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
     "t2": "BARIS DUA",
     "watch": "TONTON SAMPAI HABIS",
     "coverBgSvg": "<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>",
-    "sticker1": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>",
-    "sticker2": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>"
+    "sticker1Keyword": "kata benda 1 judul",
+    "sticker1Unicode": "1f5bc",
+    "sticker2Keyword": "kata benda 2 judul",
+    "sticker2Unicode": "1f50d"
   },
   "srcLabel": "Sumber",
   "brolls": [
     {
-      "part": 0,
-      "brollType": "small_broll",
+      "part": 1,
       "layout": "dual_broll",
       "anim": "pulse",
       "kicker": "BADGE 1-2 KATA",
       "title": "JUDUL ADEGAN",
-      "sub": "",
-      "badge1": "Objek 1",
-      "badge2": "Objek 2",
-      "svg1": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>",
-      "svg2": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>"
+      "sub": "Ringkasan 4-6 kata isi VO",
+      "badge1": "Label Objek 1",
+      "badge2": "Label Objek 2",
+      "obj1Keyword": "kata objek 1 dari VO",
+      "obj1Unicode": "1f30d",
+      "obj2Keyword": "kata objek 2 dari VO",
+      "obj2Unicode": "1f3a8"
     }
   ]
 }`;
 
-  return await panggilGeminiJSON(prompt, 'Tahap 4 - B-Roll Detail & Stiker 3D');
+  const paket = await panggilGeminiJSON(prompt, 'Tahap 4 - Deteksi Kata & Keyword B-Roll HD');
+
+  // Unduh aset vektor HD Twemoji berdasarkan 2 sistem (deteksi kata naskah + keyword/unicode terdekat)
+  const cover = paket.cover || {};
+  cover.sticker1 = await unduhAsetVektorHD(`${cover.sticker1Keyword || ''} ${JUDUL}`, cover.sticker1Unicode || '2728');
+  cover.sticker2 = await unduhAsetVektorHD(`${cover.sticker2Keyword || ''} ${JUDUL}`, cover.sticker2Unicode || '1f50d');
+
+  if (Array.isArray(paket.brolls)) {
+    for (const br of paket.brolls) {
+      const partObj = naskah.parts.find(p => p.part === br.part);
+      const teksVo = partObj ? partObj.vo : '';
+      br.svg1 = await unduhAsetVektorHD(`${br.obj1Keyword || ''} ${br.badge1 || ''} ${teksVo}`, br.obj1Unicode || '1f4a1');
+      br.svg2 = await unduhAsetVektorHD(`${br.obj2Keyword || ''} ${br.badge2 || ''} ${teksVo}`, br.obj2Unicode || '2728');
+    }
+  }
+
+  return paket;
 }
 
 /* ===== RAKIT SEMUA HASIL TAHAP 1-4 UNTUK TAHAP 5 RENDER ===== */
@@ -306,25 +367,25 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
     });
   }
 
-  // Filter otomatis memastikan tidak ada adegan CTA masuk
   const cleanParts = naskah.parts.filter(p => (p.role || '').toLowerCase() !== 'cta');
 
   const lines = cleanParts.map((p, idx) => {
     const role = p.role || 'story';
-    const sc = role === 'outro' ? 'end' : (p.brollType === 'small_broll' ? 'a' : `b${idx}`);
+    const mode = p.sceneMode || (idx % 3 === 0 ? 'char_talk' : 'full_broll');
+    const sc = role === 'outro' ? 'end' : (mode === 'char_talk' ? 'char_talk' : `b${idx}`);
     const fx = role === 'outro' ? '' : 'p';
     const bgSvg = mapBg.get(p.part) || cover.coverBgSvg || '';
     const br = mapBroll.get(p.part) || null;
 
     let meta = null;
-    if (br && p.brollType !== 'none') {
+    if (br && mode === 'full_broll' && role !== 'outro') {
       meta = {
-        brollType: p.brollType === 'small_broll' ? 'small_broll' : 'full_broll',
+        brollType: 'full_broll',
         layout: br.layout || 'dual_broll',
         anim: br.anim || 'pulse',
         kicker: br.kicker || '',
         title: br.title || '',
-        sub: p.brollType === 'small_broll' ? '' : (br.sub || ''),
+        sub: br.sub || '',
         badge1: br.badge1 || '',
         badge2: br.badge2 || '',
         svg1: br.svg1 || '',
@@ -367,176 +428,168 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
   };
 }
 
-/* ===== VOICE OVER + WORD-LEVEL TIMESTAMPS PRESISI (ELEVENLABS -> EDGE-TTS VTT -> GTTS) ===== */
-function parseElevenLabsAlignment(lineRanges, alignment) {
-  if (!alignment || !Array.isArray(alignment.characters) || !Array.isArray(alignment.character_start_times_seconds)) return null;
-  const chars = alignment.characters;
-  const starts = alignment.character_start_times_seconds;
-  const ends = alignment.character_end_times_seconds || starts;
-  const joinedAlign = chars.join('');
-
-  const lineTimings = [];
-  let searchCursor = 0;
-
-  for (let idx = 0; idx < lineRanges.length; idx++) {
-    const lr = lineRanges[idx];
-    const cleanLine = lr.cleanText;
-    let foundIdx = joinedAlign.indexOf(cleanLine, searchCursor);
-    if (foundIdx === -1) foundIdx = lr.startChar;
-
-    const endCharIdx = Math.min(chars.length - 1, foundIdx + cleanLine.length - 1);
-    const ss = starts[foundIdx] ?? (idx > 0 ? lineTimings[idx - 1].se + 0.05 : 0);
-    const se = ends[endCharIdx] ?? (ss + 1.5);
-    searchCursor = Math.min(chars.length, foundIdx + cleanLine.length);
-
-    const words = lr.words;
-    const wordTimes = [];
-    let wCursor = foundIdx;
-    for (let w = 0; w < words.length; w++) {
-      const wClean = words[w];
-      let wPos = joinedAlign.indexOf(wClean, wCursor);
-      if (wPos === -1 || wPos > endCharIdx + 2) wPos = Math.min(endCharIdx, wCursor);
-      const wEndPos = Math.min(endCharIdx, wPos + Math.max(0, wClean.length - 1));
-      const ws = starts[wPos] ?? ss;
-      const we = ends[wEndPos] ?? se;
-      wordTimes.push([Number(ws.toFixed(3)), Number(Math.max(ws + 0.05, we).toFixed(3))]);
-      wCursor = Math.min(chars.length, wPos + wClean.length);
-    }
-
-    lineTimings.push({
-      ss: Number(ss.toFixed(3)),
-      se: Number(Math.max(ss + 0.25, se).toFixed(3)),
-      wordTimes
-    });
+/* ===== VOICE OVER PER-BAGIAN + WORD-BOUNDARY SUBTITLE PRESISI (0% DRIFT) ===== */
+function getMediaDurationSec(filePath) {
+  try {
+    const out = execSync(
+      `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`,
+      { encoding: 'utf8' }
+    ).trim();
+    const d = parseFloat(out);
+    return Number.isFinite(d) && d > 0 ? d : 2.5;
+  } catch (e) {
+    return 2.5;
   }
-  return lineTimings;
 }
 
-// Parse file VTT dari edge-tts untuk mendapatkan waktu mulai & selesai SETIAP KATA secara nyata!
 function parseVttTime(ts) {
   const m = ts.trim().match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/);
   if (!m) return 0;
-  const h = Number(m[1] || 0);
-  const min = Number(m[2] || 0);
-  const sec = Number(m[3] || 0);
-  const ms = Number((m[4] || '0').padEnd(3, '0').slice(0, 3));
-  return h * 3600 + min * 60 + sec + ms / 1000;
+  return Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0) + Number((m[4] || '0').padEnd(3, '0').slice(0, 3)) / 1000;
 }
 
-function parseEdgeTtsVtt(lines, vttPath) {
-  if (!fs.existsSync(vttPath)) return null;
-  const rawVtt = fs.readFileSync(vttPath, 'utf8');
+function parseSinglePartVtt(tokens, vttPath, partDur) {
   const cues = [];
-  const blocks = rawVtt.split(/\r?\n\r?\n/);
+  if (fs.existsSync(vttPath)) {
+    const rawVtt = fs.readFileSync(vttPath, 'utf8');
+    const blocks = rawVtt.split(/\r?\n\r?\n/);
+    for (const blk of blocks) {
+      const lns = blk.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const timeLn = lns.find(s => s.includes('-->'));
+      if (!timeLn) continue;
+      const [tStartStr, tEndStr] = timeLn.split('-->');
+      const sSec = parseVttTime(tStartStr);
+      const eSec = parseVttTime(tEndStr);
+      const txt = lns.slice(lns.indexOf(timeLn) + 1).join(' ').replace(/<[^>]+>/g, '').trim();
+      if (!txt) continue;
 
-  for (const blk of blocks) {
-    const lns = blk.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    const timeLn = lns.find(s => s.includes('-->'));
-    if (!timeLn) continue;
-    const [tStartStr, tEndStr] = timeLn.split('-->');
-    const startSec = parseVttTime(tStartStr);
-    const endSec = parseVttTime(tEndStr);
-    const textPart = lns.slice(lns.indexOf(timeLn) + 1).join(' ').replace(/<[^>]+>/g, '').trim();
-    if (!textPart) continue;
-
-    // Jika edge-tts mengelompokkan beberapa kata dalam 1 cue, pecah proporsional per kata
-    const subWords = textPart.split(/\s+/).filter(Boolean);
-    const totalChars = subWords.reduce((a, w) => a + w.length, 0) || 1;
-    let curT = startSec;
-    const dur = Math.max(0.05, endSec - startSec);
-    subWords.forEach(sw => {
-      const wd = dur * (sw.length / totalChars);
-      cues.push({ word: sw, ss: curT, se: curT + wd });
-      curT += wd;
-    });
+      const subWords = txt.split(/\s+/).filter(Boolean);
+      const totChars = subWords.reduce((a, w) => a + w.length, 0) || 1;
+      let cur = sSec;
+      const dur = Math.max(0.05, eSec - sSec);
+      subWords.forEach(sw => {
+        const wd = dur * (sw.length / totChars);
+        cues.push({ ss: cur, se: cur + wd });
+        cur += wd;
+      });
+    }
   }
 
-  if (cues.length === 0) return null;
-
-  const lineTimings = [];
-  let cueIdx = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const tokens = lines[i][2].split(/\s+/).filter(Boolean);
+  if (cues.length > 0) {
     const wordTimes = [];
     for (let w = 0; w < tokens.length; w++) {
-      const cue = cues[Math.min(cues.length - 1, cueIdx)];
-      wordTimes.push([Number(cue.ss.toFixed(3)), Number(Math.max(cue.ss + 0.05, cue.se).toFixed(3))]);
-      if (cueIdx < cues.length - 1) cueIdx++;
+      const idx = Math.min(cues.length - 1, Math.floor((w / tokens.length) * cues.length));
+      const c = cues[idx];
+      wordTimes.push([c.ss, Math.max(c.ss + 0.06, c.se)]);
     }
-    const ss = wordTimes.length > 0 ? wordTimes[0][0] : (i > 0 ? lineTimings[i - 1].se : 0);
-    const se = wordTimes.length > 0 ? wordTimes[wordTimes.length - 1][1] : ss + 1.5;
-    lineTimings.push({ ss, se, wordTimes });
+    return wordTimes;
   }
-  return lineTimings;
+
+  // Fallback proporsional berbasis durasi riil audio bagian ini
+  const weights = tokens.map(tk => {
+    const cl = tk.replace(/\*/g, '');
+    return cl.length + (/,/.test(cl) ? 4 : 0) + (/[.!?]/.test(cl) ? 6 : 0);
+  });
+  const totW = weights.reduce((a, b) => a + b, 0) || 1;
+  let cur = 0;
+  return tokens.map((tk, idx) => {
+    const wd = partDur * (weights[idx] / totW);
+    const pair = [cur, cur + wd];
+    cur += wd;
+    return pair;
+  });
 }
 
-async function buatAudioElevenLabs(lines, outPath) {
-  if (!ELEVENLABS_API_KEY) return null;
+async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
+  fs.rmSync('vo_parts', { recursive: true, force: true });
+  fs.mkdirSync('vo_parts', { recursive: true });
 
-  const lineRanges = [];
-  let fullText = '';
+  const concatList = [];
+  const lineTimings = [];
+  let cursorSec = 0;
+
   for (let i = 0; i < lines.length; i++) {
-    const clean = lines[i][2].replace(/\*/g, '').replace(/\s+/g, ' ').trim();
-    const words = clean.split(' ').filter(Boolean);
-    const startChar = fullText.length;
-    fullText += clean;
-    const endChar = fullText.length;
-    lineRanges.push({ cleanText: clean, words, startChar, endChar });
-    if (i < lines.length - 1) fullText += ' ... ';
-  }
+    const rawLine = lines[i][2];
+    const cleanText = rawLine.replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+    const tokens = rawLine.split(/\s+/).filter(Boolean);
+    const partMp3 = path.join('vo_parts', `p_${i}.mp3`);
+    const partWav = path.join('vo_parts', `p_${i}.wav`);
+    const partVtt = path.join('vo_parts', `p_${i}.vtt`);
+    const partTxt = path.join('vo_parts', `p_${i}.txt`);
+    fs.writeFileSync(partTxt, cleanText, 'utf8');
 
-  for (const modelId of ['eleven_multilingual_v2', 'eleven_flash_v2_5']) {
-    try {
-      const url = `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}/with-timestamps?output_format=mp3_44100_128`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'xi-api-key': ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(60000),
-        body: JSON.stringify({
-          text: fullText,
-          model_id: modelId,
-          voice_settings: { stability: 0.40, similarity_boost: 0.80, style: 0.58, use_speaker_boost: true }
-        })
-      });
-      if (!res.ok) continue;
-      const json = await res.json();
-      if (!json.audio_base64) continue;
+    let generated = false;
 
-      fs.writeFileSync(outPath, Buffer.from(json.audio_base64, 'base64'));
-      const alignment = json.normalized_alignment || json.alignment;
-      return parseElevenLabsAlignment(lineRanges, alignment);
-    } catch (err) {}
-  }
-  return null;
-}
-
-async function buatAudioTTS(lines, outPath, ttsInfo) {
-  const elTimings = await buatAudioElevenLabs(lines, outPath);
-  if (elTimings && fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) return elTimings;
-
-  const teksBersih = lines.map(l => {
-    let s = l[2].replace(/\*/g, '').trim();
-    if (!/[.!?]$/.test(s)) s += '.';
-    return s;
-  }).join('\n\n');
-  fs.writeFileSync('naskah_vo.txt', teksBersih, 'utf8');
-
-  try {
-    execSync(
-      `edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-2%" --pitch="+1Hz" ` +
-      `--file naskah_vo.txt --write-media "${outPath}" --write-subtitles vo_subs.vtt`,
-      { stdio: 'inherit' }
-    );
-    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) {
-      const vttTimings = parseEdgeTtsVtt(lines, 'vo_subs.vtt');
-      if (vttTimings) console.log('WordBoundary VTT edge-tts berhasil diparsing untuk sinkronisasi kata 100%!');
-      return vttTimings;
+    // Opsi 1: ElevenLabs per bagian jika API key tersedia
+    if (ELEVENLABS_API_KEY) {
+      try {
+        const url = `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'xi-api-key': ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(30000),
+          body: JSON.stringify({
+            text: cleanText,
+            model_id: 'eleven_multilingual_v2',
+            voice_settings: { stability: 0.42, similarity_boost: 0.80, style: 0.55, use_speaker_boost: true }
+          })
+        });
+        if (res.ok) {
+          fs.writeFileSync(partMp3, Buffer.from(await res.arrayBuffer()));
+          generated = true;
+        }
+      } catch (e) {}
     }
-  } catch (e) {}
 
-  execSync(`python3 -c "from gtts import gTTS; text=open('naskah_vo.txt').read(); gTTS(text=text, lang='${ttsInfo.gttsLang}').save('${outPath}')"`, { stdio: 'inherit' });
-  return null;
+    // Opsi 2: edge-tts per bagian + VTT word boundary
+    if (!generated) {
+      try {
+        execSync(
+          `edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-1%" --pitch="+1Hz" ` +
+          `--file "${partTxt}" --write-media "${partMp3}" --write-subtitles "${partVtt}"`,
+          { stdio: 'pipe' }
+        );
+        if (fs.existsSync(partMp3) && fs.statSync(partMp3).size > 500) generated = true;
+      } catch (e) {}
+    }
+
+    // Opsi 3: gTTS fallback
+    if (!generated) {
+      execSync(`python3 -c "from gtts import gTTS; text=open('${partTxt}').read(); gTTS(text=text, lang='${ttsInfo.gttsLang}').save('${partMp3}')"`, { stdio: 'pipe' });
+    }
+
+    // Normalisasi ke WAV 44.1kHz stereo & trim keheningan kosong di ujung file
+    execSync(
+      `ffmpeg -y -i "${partMp3}" -af "silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse" -ar 44100 -ac 2 "${partWav}"`,
+      { stdio: 'pipe' }
+    );
+
+    const partDur = getMediaDurationSec(partWav);
+    const localWordTimes = parseSinglePartVtt(tokens, partVtt, partDur);
+
+    const ss = Number(cursorSec.toFixed(3));
+    const se = Number((cursorSec + partDur).toFixed(3));
+    const wordTimes = localWordTimes.map(([ws, we]) => [
+      Number((ss + Math.min(partDur, ws)).toFixed(3)),
+      Number((ss + Math.min(partDur, Math.max(ws + 0.05, we))).toFixed(3))
+    ]);
+
+    lineTimings.push({ ss, se, wordTimes });
+    concatList.push(`file '${path.resolve(partWav)}'`);
+    cursorSec = se;
+
+    if (i < lines.length - 1) {
+      const gapWav = path.join('vo_parts', `gap_${i}.wav`);
+      execSync(`ffmpeg -y -f lavfi -i "anullsrc=r=44100:cl=stereo:d=${PAUSE_BETWEEN_PARTS}" "${gapWav}"`, { stdio: 'pipe' });
+      concatList.push(`file '${path.resolve(gapWav)}'`);
+      cursorSec += PAUSE_BETWEEN_PARTS;
+    }
+  }
+
+  fs.writeFileSync('vo_concat.txt', concatList.join('\n'), 'utf8');
+  execSync(`ffmpeg -y -f concat -safe 0 -i vo_concat.txt -c:a libmp3lame -q:a 2 "${outPath}"`, { stdio: 'pipe' });
+  console.log(`VO per bagian berhasil disinkronkan presisi (${lines.length} bagian, total ${cursorSec.toFixed(2)}s)!`);
+  return lineTimings;
 }
 
 /* ===== AUDIO MIXING (BGM + SFX + VO) ===== */
@@ -684,22 +737,22 @@ async function uploadKeYouTube(videoPath, data) {
 
     await kirimPesanTelegram(
       `🔔 TAHAP 1 — Judul diterima: ${JUDUL}\n` +
-      `✍️ Tahap 2 — Menulis naskah YouTube...`
+      `✍️ Tahap 2 — Menulis naskah selang-seling karakter & full B-Roll...`
     );
 
-    console.log('=== TAHAP 2: Nulis naskah dulu (tanpa CTA) ===');
+    console.log('=== TAHAP 2: Nulis naskah dulu ===');
     const naskah = await tahap2NulisNaskah(ttsInfo);
 
     console.log('=== TAHAP 3: Deteksi keyword judul & gambar background cerah per adegan ===');
     const mapBg = await tahap3GambarBackgroundPerAdegan(naskah, dim);
 
-    console.log('=== TAHAP 4: Buat stiker sampul 3D & B-Roll detail tinggi per bagian ===');
+    console.log('=== TAHAP 4: Deteksi kata naskah/keyword & ambil aset B-Roll HD ===');
     const visualPaket = await tahap4BuatBrollDanSampul(naskah, dim);
 
     const videoData = rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo);
 
-    console.log('=== TAHAP 5: Merekam suara VO & word-boundary subtitle presisi ===');
-    const exactTimings = await buatAudioTTS(videoData.lines, 'vo.mp3', ttsInfo);
+    console.log('=== TAHAP 5: Merekam suara VO per bagian & sinkronisasi subtitle presisi ===');
+    const exactTimings = await buatAudioPerBagianPresisi(videoData.lines, 'vo.mp3', ttsInfo);
     if (exactTimings) videoData.lineTimings = exactTimings;
 
     videoData.audioUrl = 'vo.mp3';
