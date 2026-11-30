@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none}
 html,body{width:100%;height:100%;background:#04060b;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;color:#f8fafc}
-.app,.frame{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#0ea5e9;overflow:hidden}
+.app,.frame{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#090d16;overflow:hidden}
 canvas#cv{width:100%;height:100%;display:block}
 </style>
 <script src="scene_bundle.js"></script>
@@ -36,9 +36,9 @@ const TX = DATA.tx || {};
 const COVER_HOLD = Number(DATA.coverHold) || 1.75;
 
 let tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
-let CHAR_IMG = null, CHAR_WHITE_SIL = null, COVER_BG_IMG = null, STICKER_1_IMG = null, STICKER_2_IMG = null;
+let CHAR_IMG = null, CHAR_WHITE_SIL = null, STICKER_1_IMG = null, STICKER_2_IMG = null;
 const SVG_CACHE = new Map();
-const MOTION_FN_CACHE = new Map();
+const SCENE_FN_CACHE = new Map();
 
 function loadImg(url) {
   return new Promise(resolve => {
@@ -72,15 +72,15 @@ function buildWhiteSilhouette(img) {
   return off;
 }
 
-function getMotionFn(code) {
+function getSceneCanvasFn(code) {
   if (!code) return null;
-  if (MOTION_FN_CACHE.has(code)) return MOTION_FN_CACHE.get(code);
+  if (SCENE_FN_CACHE.has(code)) return SCENE_FN_CACHE.get(code);
   try {
     const fn = new Function('ctx', 'W', 'H', 'tm', 'dt', code);
-    MOTION_FN_CACHE.set(code, fn);
+    SCENE_FN_CACHE.set(code, fn);
     return fn;
   } catch (e) {
-    MOTION_FN_CACHE.set(code, null);
+    SCENE_FN_CACHE.set(code, null);
     return null;
   }
 }
@@ -121,7 +121,7 @@ function setupLinesTimeline(audioDur) {
   const exact = Array.isArray(DATA.lineTimings) ? DATA.lineTimings : null;
 
   L = rawLines.map(item => {
-    const row = [item[0] || 'b1', item[1] || 'n', item[2] || '', item[3] || 'curtain_wipe', item[4] || null, item[5] || ''];
+    const row = [item[0] || 'b1', item[1] || 'n', item[2] || '', item[3] || 'curtain_wipe', item[4] || null];
     row.t0 = 0; row.t1 = 1; row.wordTimes = [];
     return row;
   });
@@ -163,37 +163,55 @@ const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   if (s) X.stroke();
 };
 
-function drawSceneBackground(bgImg, motionCode, dt) {
+/* ===== PENGGAMBAR BACKGROUND FILM HIDUP BERGERAK ===== */
+function drawFallbackCinematicBg(dt) {
   const sky = X.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#0284c7');
-  sky.addColorStop(0.55, '#38bdf8');
-  sky.addColorStop(1, '#bae6fd');
+  sky.addColorStop(0, '#090d16');
+  sky.addColorStop(0.55, '#1e293b');
+  sky.addColorStop(1, '#334155');
   X.fillStyle = sky;
   X.fillRect(0, 0, W, H);
 
-  if (bgImg && bgImg.naturalWidth > 0) {
-    const zoom = 1.04 + Math.sin(tm * 0.5) * 0.015;
-    const dx = Math.sin(tm * 0.4) * 8;
-    const dy = Math.cos(tm * 0.3) * 5;
+  // Siluet cakrawala bergerak & partikel cahaya sinematik
+  X.fillStyle = 'rgba(15, 23, 42, 0.75)';
+  X.beginPath();
+  X.moveTo(0, H);
+  for (let x = 0; x <= W; x += 40) {
+    X.lineTo(x, H * 0.68 + Math.sin(x * 0.012 + tm * 0.4) * 28);
+  }
+  X.lineTo(W, H);
+  X.closePath();
+  X.fill();
+
+  for (let i = 0; i < 24; i++) {
+    const px = ((i * 97 + tm * (25 + (i % 5) * 10)) % (W + 40)) - 20;
+    const py = H - ((i * 61 + tm * (45 + (i % 4) * 18)) % H);
+    X.fillStyle = i % 2 === 0 ? 'rgba(250, 204, 21, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+    X.beginPath();
+    X.arc(px, py, 2 + (i % 3), 0, Math.PI * 2);
+    X.fill();
+  }
+}
+
+function drawCinematicSceneBackground(canvasCode, dt) {
+  drawFallbackCinematicBg(dt);
+
+  const sceneFn = getSceneCanvasFn(canvasCode);
+  if (sceneFn) {
     X.save();
-    X.translate(W / 2 + dx, H / 2 + dy);
-    X.scale(zoom, zoom);
-    X.drawImage(bgImg, -W / 2, -H / 2, W, H);
+    try {
+      sceneFn(X, W, H, tm, dt);
+    } catch (e) {
+      // Tetap aman jika ada kode dinamis yang meleset
+    }
     X.restore();
   }
 
-  // Jalankan kode animasi khusus milik adegan ini saja (jika ada)
-  const motionFn = getMotionFn(motionCode);
-  if (motionFn) {
-    X.save();
-    try { motionFn(X, W, H, tm, dt); } catch (e) {}
-    X.restore();
-  }
-
+  // Vignette film agar karakter & teks selalu kontras terbaca
   const vg = X.createLinearGradient(0, 0, 0, H);
-  vg.addColorStop(0, 'rgba(7, 18, 42, 0.22)');
-  vg.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
-  vg.addColorStop(1, 'rgba(7, 18, 42, 0.34)');
+  vg.addColorStop(0, 'rgba(5, 8, 17, 0.28)');
+  vg.addColorStop(0.5, 'rgba(0, 0, 0, 0.0)');
+  vg.addColorStop(1, 'rgba(5, 8, 17, 0.45)');
   X.fillStyle = vg;
   X.fillRect(0, 0, W, H);
 }
@@ -350,7 +368,8 @@ const SCN = {
     drawCharacterHalfBody(W / 2, H, PORT ? 625 : 415);
   },
   char_talk: function() { drawCharacterHalfBody(W / 2, H, PORT ? 655 : 435); },
-  bg_drama: function() { drawCharacterHalfBody(W / 2, H, PORT ? 625 : 415); },
+  // Pada mode bg_drama (kejadian non-benda), karakter diperkecil sedikit agar adegan film di background terlihat luas & jelas
+  bg_drama: function() { drawCharacterHalfBody(W / 2, H, PORT ? 550 : 375); },
   b1: function(dt) {
     const meta = L[li] && L[li][4];
     if (meta && meta.brollType === 'full_broll') renderFullBrollScene(meta, dt);
@@ -482,8 +501,7 @@ window.__renderFrameAt = function(tSec) {
 
   const row = L[li];
   const meta = (row && row[4]) || {};
-  const lineBgStr = (tm >= COVER_HOLD && row && row[5]) ? row[5] : DATA.coverBgSvg;
-  const activeBgImg = SVG_CACHE.get(lineBgStr) || COVER_BG_IMG;
+  const activeCanvasCode = (tm >= COVER_HOLD && meta.bgCanvasCode) ? meta.bgCanvasCode : DATA.coverCanvasCode;
   const trAge = tm - trT;
   const lineStart = (row && typeof row.t0 === 'number') ? row.t0 : 0;
   const dt = tm < COVER_HOLD ? tm : Math.max(0, tm - lineStart);
@@ -495,7 +513,7 @@ window.__renderFrameAt = function(tSec) {
     X.translate(W / 2, H / 2); X.scale(z, z); X.translate(-W / 2, -H / 2);
   }
 
-  drawSceneBackground(activeBgImg, tm < COVER_HOLD ? '' : (meta.bgMotionCode || ''), dt);
+  drawCinematicSceneBackground(activeCanvasCode, dt);
   (SCN[curSc] || SCN.b1)(dt);
   X.restore();
 
@@ -508,7 +526,6 @@ window.__renderFrameAt = function(tSec) {
   try {
     CHAR_IMG = await loadImg(DATA.charUrl);
     if (CHAR_IMG) CHAR_WHITE_SIL = buildWhiteSilhouette(CHAR_IMG);
-    COVER_BG_IMG = await loadImg(svgToDataUrl(DATA.coverBgSvg));
     STICKER_1_IMG = await loadImg(svgToDataUrl(DATA.sticker1));
     STICKER_2_IMG = await loadImg(svgToDataUrl(DATA.sticker2));
 
@@ -516,9 +533,7 @@ window.__renderFrameAt = function(tSec) {
     const cacheSvg = (code) => {
       if (code && !SVG_CACHE.has(code)) svgPromises.push(loadImg(svgToDataUrl(code)).then(im => SVG_CACHE.set(code, im)));
     };
-    cacheSvg(DATA.coverBgSvg);
     (Array.isArray(DATA.lines) ? DATA.lines : []).forEach(row => {
-      if (row && row[5]) cacheSvg(row[5]);
       if (row && row[4]) { cacheSvg(row[4].svg1); cacheSvg(row[4].svg2); }
     });
     await Promise.all(svgPromises);
