@@ -18,7 +18,7 @@ body.headless-mode .stage{width:100vw !important;height:100vh !important;max-wid
 </div>
 
 <script>
-/* ===== DATA KOSONGAN (BARU DIISI SAAT RENDER OLEH buat_video.js) ===== */
+/* ===== WADAH KOSONGAN (BARU DIISI SAAT DIMASAK OLEH buat_video.js) ===== */
 var STORY_DATA = __STORY_DATA_JSON__;
 
 const IS_HEADLESS = new URLSearchParams(window.location.search).get('headless') === '1';
@@ -249,7 +249,7 @@ function buildTimeline() {
   window.__V47_SFX_EVENTS__ = sfxList;
 }
 
-/* ===== 3. PROCEDURAL ENVIRONMENT PAINTER (BERSIH & DINAMIS) ===== */
+/* ===== 3. PROCEDURAL ENVIRONMENT PAINTER ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 4) => {
   bCtx.fillStyle = f; bCtx.strokeStyle = s; bCtx.lineWidth = lw;
   bCtx.beginPath(); bCtx.roundRect(x, y, w, h, r); bCtx.fill(); if (s) bCtx.stroke();
@@ -342,7 +342,7 @@ function drawEnvironmentFromVO(env, t, par = 0) {
   if (env.roomSign) {
     BOX(W / 2 - 145, 34, 290, 34, 17, 'rgba(9,13,22,0.82)', '#facc15', 2);
     bCtx.fillStyle = '#facc15'; bCtx.font = '900 14px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
-    bCtx.fillText(`📍 ${env.roomSign}`, W / 2, 51);
+    bCtx.fillText('📍 ' + env.roomSign, W / 2, 51);
   }
   bCtx.restore();
 
@@ -426,7 +426,6 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
   }
   const dir = (totalNpcs > 1 && slotIdx > 0) ? -1 : 1;
 
-  // === POSE TIDUR REBAHAN DI KASUR ===
   if (pose === 'sleeping_bed') {
     bCtx.save();
     bCtx.translate(W / 2, FLOOR_Y - 148);
@@ -450,7 +449,7 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
       bCtx.save();
       bCtx.globalAlpha = 1 - cycle;
       bCtx.fillStyle = '#facc15';
-      bCtx.font = `900 ${22 + z * 6}px "Comic Sans MS",sans-serif`;
+      bCtx.font = '900 ' + (22 + z * 6) + 'px "Comic Sans MS",sans-serif';
       bCtx.fillText('Z', -175 - cycle * 35 + Math.sin(t * 3 + z) * 8, -65 - cycle * 95);
       bCtx.restore();
     }
@@ -458,7 +457,6 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
     return;
   }
 
-  // Prinsip Animasi Manual: Anticipation + Overshoot Squash & Stretch + Secondary Follow-Through
   const popT = Math.min(1, dtInShot / 0.32);
   const overshoot = Math.sin(popT * Math.PI * 1.5) * 0.11 * (1 - popT);
   const breathe = Math.sin(t * 3.3 + slotIdx * 1.7) * 0.022;
@@ -481,7 +479,6 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
     bCtx.beginPath(); bCtx.ellipse(0, 0, 64, 13, 0, 0, 7); bCtx.fill();
   }
 
-  // Kaki (ikut sedikit menekuk saat squash!)
   [-18, 18].forEach((lx, k) => {
     const legSwing = isRunning ? Math.sin(t * 15 + k * Math.PI) * 28 : 0;
     bCtx.save();
@@ -492,7 +489,6 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
     bCtx.restore();
   });
 
-  // Badan condong dinamis mengikuti emosi
   const emotionLean = (expr === 'shock' || expr === 'panic') ? -0.07 : (expr === 'angry' ? 0.09 : 0);
   const bodyLean = (isRunning ? 0.16 : emotionLean + (isTalk ? Math.sin(t * 6.2) * 0.045 : Math.sin(t * 2.2 + slotIdx) * 0.025)) * dir;
   bCtx.save();
@@ -500,21 +496,18 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
   bCtx.rotate(bodyLean);
   BOX(-38, -72, 76, 74, 18, npc.shirtColor || '#38bdf8', K, 4.6);
 
-  // Leher & Kepala dengan Secondary Follow-Through (terlambat 0.15 detik dari badan!)
   BOX(-12, -88, 24, 20, 6, skin, K, 4);
   const headTilt = (isTalk ? Math.sin(t * 6.2 - 0.4) * 0.085 * (0.4 + amp) : Math.sin(t * 2.2 + slotIdx - 0.4) * 0.045) * dir;
   bCtx.save();
   bCtx.translate(0, -138);
   bCtx.rotate(headTilt);
 
-  // Wajah
   bCtx.fillStyle = skin; bCtx.strokeStyle = K; bCtx.lineWidth = 4.8;
   bCtx.beginPath();
   bCtx.moveTo(-64, -14); bCtx.quadraticCurveTo(-68, -62, 0, -62); bCtx.quadraticCurveTo(68, -62, 64, -14);
   bCtx.quadraticCurveTo(68, 50, 0, 50); bCtx.quadraticCurveTo(-68, 50, -64, -14);
   bCtx.closePath(); bCtx.fill(); bCtx.stroke();
 
-  // Mata berkedip alami + pupil melirik dinamis
   const blink = ((t + slotIdx * 1.9) % 3.1) < 0.11;
   const lookShift = Math.sin(t * 1.8 + slotIdx) * 2.2;
   [-20, 20].forEach(ex => {
@@ -543,7 +536,6 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
     }
   });
 
-  // Mulut Lip-Sync + gigi/lidah saat tertawa/teriak
   bCtx.fillStyle = '#e11d48'; bCtx.strokeStyle = K; bCtx.lineWidth = 3.8;
   if (isTalk && amp > 0.11) {
     const openH = Math.min(18, 4 + amp * 22);
@@ -557,7 +549,6 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
     bCtx.stroke();
   }
 
-  // Rambut dengan secondary bounce ringan
   bCtx.save();
   bCtx.translate(0, -talkBounce * 0.25);
   bCtx.fillStyle = npc.hairColor || '#1e1b18'; bCtx.strokeStyle = K; bCtx.lineWidth = 4.5;
@@ -565,11 +556,9 @@ function drawNpcCharacter(npc, slotIdx, totalNpcs, t, dtInShot, amp, vowel, cust
   hFn(bCtx); bCtx.fill(); bCtx.stroke();
   bCtx.restore();
 
-  // Efek ekspresi komik (keringat, urat marah, tanda tanya, garis kaget)
   drawComicFx(npc.fx, t, dir);
   bCtx.restore();
 
-  // Dua Tangan Melengkung Luwes (bukan garis kaku!)
   const wave = Math.sin(t * 7.5 + slotIdx) * 12;
   const talkWave = isTalk ? Math.sin(t * 10.5) * 14 * (0.3 + amp) : Math.sin(t * 3.2 + slotIdx) * 5;
   let lx = -48, ly = -16 + Math.cos(t * 3.2) * 5;
@@ -641,7 +630,6 @@ function drawIntroWithNpcs(shot, t, amp) {
   bCtx.fillStyle = g;
   bCtx.fillRect(0, 0, W, H);
 
-  // Sinar komik berputar halus di latar belakang
   bCtx.save();
   bCtx.translate(W / 2, FLOOR_Y - 180);
   bCtx.rotate(t * 0.15);
@@ -663,7 +651,6 @@ function drawIntroWithNpcs(shot, t, amp) {
     drawNpcCharacter(npc, idx, introNpcs.length, t, t, amp, 'a', pos);
   });
 
-  // Kartu Judul di atas kepala NPC
   const pop = Math.min(1, t / 0.25);
   const elastic = 0.86 + 0.14 * pop + Math.sin(pop * Math.PI) * 0.06 * (1 - pop);
   bCtx.save();
@@ -682,7 +669,7 @@ function drawIntroWithNpcs(shot, t, amp) {
   const boxH = lines.length * 52 + 36;
   BOX(-(W - 70) / 2, -boxH / 2, W - 70, boxH, 22, '#111827', '#ffffff', 6);
   bCtx.fillStyle = '#facc15';
-  bCtx.font = `900 ${IS_PORTRAIT ? 38 : 42}px "Comic Sans MS","Segoe UI",sans-serif`;
+  bCtx.font = '900 ' + (IS_PORTRAIT ? 38 : 42) + 'px "Comic Sans MS","Segoe UI",sans-serif';
   bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
   lines.forEach((ln, i) => {
     const ly = -((lines.length - 1) * 52) / 2 + i * 52;
@@ -700,7 +687,7 @@ function drawOutroTamat() {
   bCtx.font = '900 92px "Comic Sans MS","Segoe UI",sans-serif';
   bCtx.fillStyle = '#facc15'; bCtx.fillText('TAMAT', W / 2, H / 2 - 30);
   bCtx.fillStyle = '#1e293b'; bCtx.font = '900 20px sans-serif';
-  bCtx.fillText(`“${OUTRO_PUNCHLINE.slice(0, 42)}”`, W / 2, H / 2 + 145);
+  bCtx.fillText('“' + OUTRO_PUNCHLINE.slice(0, 42) + '”', W / 2, H / 2 + 145);
 }
 
 function drawCaption(beat, prog) {
@@ -749,7 +736,7 @@ function drawCaption(beat, prog) {
   bCtx.restore();
 }
 
-/* ===== 6. RENDER STEP (KAMERA HANDHELD ORGANIK + WHIP-PAN TRANSITION) ===== */
+/* ===== 6. RENDER STEP ===== */
 function renderStep() {
   let bi = TL.findIndex(b => elapsed >= b.t0 && elapsed < b.t1);
   if (bi < 0) bi = Math.max(0, TL.length - 1);
