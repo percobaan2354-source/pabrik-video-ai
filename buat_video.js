@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (V47.0 — Hand-Crafted Fluid NPC Engine + Loose Story Mode) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (V47.1 — Kosongan + Deteksi Otomatis Lewat Naskah VO) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -111,8 +111,8 @@ async function panggilGeminiJSON(promptText, tagProses = 'Gemini') {
   for (let putaran = 1; putaran <= 3; putaran++) {
     for (const model of models) {
       try {
-        console.log(`[${tagProses}] Putaran ${putaran}: mencoba ${model}...`);
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+        console.log('[' + tagProses + '] Putaran ' + putaran + ': mencoba ' + model + '...');
+        const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + GEMINI_API_KEY;
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -131,43 +131,27 @@ async function panggilGeminiJSON(promptText, tagProses = 'Gemini') {
     }
     await tunggu(3000);
   }
-  throw new Error(`Gagal menjalankan ${tagProses} dari Gemini API.`);
+  throw new Error('Gagal menjalankan ' + tagProses + ' dari Gemini API.');
 }
 
-/* ===== TAHAP 1: PENULIS NASKAH KOMEDI (TIDAK TERPAKU JUDUL!) ===== */
+/* ===== TAHAP 1: PENULIS NASKAH KOMEDI (TIDAK TERPAKU JUDUL) ===== */
 async function tulisNaskahVO(dim, ttsInfo) {
-  const prompt = `Kamu adalah kreator animasi komedi Indonesia bergaya Tekotok / animasi manual YouTube & TikTok yang santai, absurd, dan relatable.
-Pemantik ide awal: "${JUDUL}"
-Bahasa: ${BAHASA}
-
-ATURAN PENULISAN (SANGAT PENTING!):
-1. **JANGAN TERPAKU PADA JUDUL:** Jadikan pemantik di atas hanya sebagai titik awal kejadian kocak! Biarkan ceritanya mengalir bebas ke situasi absurd, salah paham antar karakter, drama receh, atau plot twist komedi (JANGAN jadi video penjelasan ensiklopedia kaku tentang judul!).
-2. **GAYA BAHASA NGOBROL NYATA:** Tulis "script" 10-13 kalimat pendek seperti teman lagi curhat tongkrongan (pakai "gue", "lo", "anjir", "eh tau-tau", dll — natural, bukan bahasa buku!), wajib berisi 3-5 dialog karakter lain di dalam tanda kutip ganda "...".
-3. **VISUAL & AKSI JELAS:** Setiap kalimat harus menggambarkan orang/NPC sedang melakukan sesuatu (misal lagi rebahan, lari, panik, nyetir, jajan, ngomel, melongo).
-4. Tentukan "hookTitle": judul pendek maksimal 5 kata yang catchy untuk layar pembuka (boleh beda/lebih santai dari input mentah).
-5. Tentukan "voiceProfile":
-   - "gender": "male" atau "female"
-   - "style": "energetic_comedy" | "chill_sarcastic" | "chaotic_fast"
-   - "rate": "+7%"
-   - "pitch": "+2Hz"
-   - "bgmMood": "upbeat_comedy" | "chaotic_fast" | "warm_lofi"
-6. Tentukan "outroPunchline": 1 kalimat penutup komedi maksimal 8 kata untuk layar TAMAT.
-
-KELUARKAN HANYA JSON MURNI:
-{
-  "title": "JUDUL SINGKAT CATCHY",
-  "script": "Naskah cerita komedi lengkap...",
-  "outroPunchline": "Kalimat penutup lucu.",
-  "desc": "Deskripsi video singkat.",
-  "tags": "#animasi #komedi #storytime #shorts",
-  "voiceProfile": {
-    "gender": "male",
-    "style": "energetic_comedy",
-    "rate": "+7%",
-    "pitch": "+2Hz",
-    "bgmMood": "upbeat_comedy"
-  }
-}`;
+  const prompt = [
+    'Kamu adalah kreator animasi komedi Indonesia bergaya Tekotok / animasi manual YouTube & TikTok yang santai, absurd, dan relatable.',
+    'Pemantik ide awal: "' + JUDUL + '"',
+    'Bahasa: ' + BAHASA,
+    '',
+    'ATURAN PENULISAN (SANGAT PENTING):',
+    '1. JANGAN TERPAKU PADA JUDUL: Jadikan pemantik di atas hanya sebagai titik awal kejadian kocak! Biarkan ceritanya mengalir bebas ke situasi absurd, salah paham antar karakter, drama receh, atau plot twist komedi (JANGAN jadi video penjelasan kaku tentang judul).',
+    '2. GAYA BAHASA NGOBROL NYATA: Tulis "script" 10-13 kalimat pendek seperti teman lagi curhat tongkrongan (pakai "gue", "lo", "anjir", "eh tau-tau", dll — natural, bukan bahasa buku), wajib berisi 3-5 dialog karakter lain di dalam tanda kutip ganda "...".',
+    '3. VISUAL & AKSI JELAS: Setiap kalimat harus menggambarkan orang/NPC sedang melakukan sesuatu (misal lagi rebahan, lari, panik, nyetir, jajan, ngomel, melongo).',
+    '4. Tentukan "title": judul pendek maksimal 5 kata yang catchy untuk layar pembuka (boleh beda/lebih santai dari input mentah).',
+    '5. Tentukan "voiceProfile": gender ("male" atau "female"), style ("energetic_comedy"), rate ("+7%"), pitch ("+2Hz"), bgmMood ("upbeat_comedy" | "chaotic_fast" | "warm_lofi").',
+    '6. Tentukan "outroPunchline": 1 kalimat penutup komedi maksimal 8 kata untuk layar TAMAT.',
+    '',
+    'KELUARKAN HANYA JSON MURNI:',
+    '{"title":"JUDUL SINGKAT CATCHY","script":"Naskah cerita komedi lengkap...","outroPunchline":"Kalimat penutup lucu.","desc":"Deskripsi video singkat.","tags":"#animasi #komedi #storytime #shorts","voiceProfile":{"gender":"male","style":"energetic_comedy","rate":"+7%","pitch":"+2Hz","bgmMood":"upbeat_comedy"}}'
+  ].join('\n');
 
   const parsed = await panggilGeminiJSON(prompt, 'Tahap1-NaskahKomedi');
   if (!parsed || typeof parsed.script !== 'string' || parsed.script.trim().length < 30) {
@@ -190,110 +174,48 @@ KELUARKAN HANYA JSON MURNI:
   };
 }
 
-/* ===== TAHAP 2: SUTRADARA ANIMASI MANUAL (INTRO NPC + FLUID ACTING + BACKGROUND DINAMIS) ===== */
+/* ===== TAHAP 2: DETEKSI OTOMATIS LEWAT NASKAH VO -> KOREOGRAFI NPC + INTRO + BACKGROUND ===== */
 async function analisaNaskahKeAdeganNPC(storyData) {
-  const prompt = `Kamu adalah SUTRADARA ANIMASI 2D MANUAL BERGAYA TEKOTOK.
-Tugasmu: Ubah NASKAH VO di bawah ini menjadi koreografi akting **100% NPC** yang hidup, ekspresif, dinamis, dan tidak kaku sama sekali!
+  const prompt = [
+    'Kamu adalah SUTRADARA ANIMASI 2D MANUAL BERGAYA TEKOTOK.',
+    'Tugasmu: Baca NASKAH VO yang baru saja dimasak di bawah ini dari awal sampai akhir, lalu rakit adegan 100% NPC yang hidup, ekspresif, dinamis, dan tidak kaku.',
+    '',
+    'JUDUL PEMBUKA: "' + storyData.title + '"',
+    'NASKAH VO LENGKAP:',
+    '"""',
+    storyData.script,
+    '"""',
+    '',
+    'ATURAN MUTLAK:',
+    '1. INTRO WAJIB HIDUP DENGAN 2 NPC ("introNpcs"):',
+    '   - Buat 2 karakter NPC yang langsung berakting di layar pembuka (satu heboh menunjuk judul/berbicara, satu lagi bereaksi kaget/cengengesan/panik sesuai cerita).',
+    '2. SETIAP ADEGAN WAJIB ADA 1-3 NPC ("npcs" TIDAK PERNAH BOLEH KOSONG):',
+    '   - Pecah naskah VO menjadi potongan pendek (4-9 kata per adegan) secara berurutan 100% dari awal sampai akhir tanpa mengubah satu kata pun.',
+    '   - Setiap potongan VO wajib punya karakter NPC yang sedang berakting, berekspresi, atau berdialog sesuai ucapan VO.',
+    '3. VARIASI POSE & AKSI TANGAN BIAR TIDAK KAKU:',
+    '   - "pose": "standing" | "sitting_chair" | "driving_car" | "sleeping_bed" | "running"',
+    '   - "expression": "talk_normal" | "happy" | "shock" | "panic" | "angry" | "smug" | "confused" | "deadpan" | "eyes_closed_sleep"',
+    '   - "handAction": "explain" | "point_up" | "point_side" | "both_up" | "facepalm" | "wipe_glass" | "knock_door" | "hold_item" | "relaxed"',
+    '   - "camera": "wide" | "medium" | "closeup" | "dramatic_zoom"',
+    '   - "fx": "none" | "sweat_drop" | "anger_vein" | "question_marks" | "shock_lines" | "sparkle"',
+    '4. BACKGROUND & PROPERTI ("environment") HARUS SESUAI VO:',
+    '   - "skyTop" & "skyBottom": warna hex suasana.',
+    '   - "floorColor": warna hex lantai.',
+    '   - "timeOfDay": "day" | "night" | "indoor"',
+    '   - "weather": "none" | "rain" | "stars"',
+    '   - "props": array objek latar yang relevan ("bed_pillow", "wardrobe", "lamp_night", "car_windshield_fog", "car_windshield_clear", "street_food_cart", "wok_fire", "fridge", "school_board", "office_desk", "sofa_tv", "street_lamp")',
+    '   - "cartSign": HANYA diisi jika memakai "street_food_cart"! Tulis dagangan sesuai VO (misal "SATE MADURA", "NASI GORENG", "BAKSO", atau "").',
+    '   - "roomSign": label lokasi singkat 1-2 kata jika perlu (atau "").',
+    '5. BENDA DI TANGAN NPC ("heldItem"):',
+    '   - Jika VO menyebut benda di tangan (misal "🍢|SATE", "📱|HP", "☕|KOPI", "🧻|TISU"), isi di "heldItem".',
+    '',
+    'KELUARKAN HANYA JSON MURNI dengan format:',
+    '{"introNpcs":[{"label":"","gender":"male","hairStyle":"spiky","hairColor":"#1e1b18","shirtColor":"#ef4444","pantsColor":"#1e293b","pose":"standing","expression":"shock","handAction":"point_up","fx":"shock_lines","heldItem":"","isSpeaking":true},{"label":"","gender":"male","hairStyle":"messy_short","hairColor":"#1e1b18","shirtColor":"#38bdf8","pantsColor":"#1e293b","pose":"standing","expression":"smug","handAction":"both_up","fx":"sparkle","heldItem":"","isSpeaking":false}],"scenes":[{"vo":"Contoh kalimat pertama...","camera":"medium","environment":{"skyTop":"#090d16","skyBottom":"#1e1b4b","floorColor":"#111827","timeOfDay":"night","weather":"stars","props":["street_lamp"],"cartSign":"","roomSign":""},"npcs":[{"label":"","gender":"male","hairStyle":"spiky","hairColor":"#1e1b18","shirtColor":"#ef4444","pantsColor":"#1e293b","pose":"standing","expression":"talk_normal","handAction":"explain","fx":"none","heldItem":"","isSpeaking":true}]}]}'
+  ].join('\n');
 
-JUDUL PEMBUKA: "${storyData.title}"
-NASKAH VO LENGKAP:
-"""
-${storyData.script}
-"""
-
-ATURAN MUTLAK:
-1. **INTRO WAJIB HIDUP DENGAN 2 NPC (\`"introNpcs"\`):**
-   - Buat 2 karakter NPC yang langsung berakting di layar pembuka (satu heboh menunjuk judul/berbicara, satu lagi bereaksi kaget/cengengesan/panik sesuai cerita).
-2. **SETIAP ADEGAN WAJIB ADA 1-3 NPC (\`"npcs"\` TIDAK PERNAH BOLEH KOSONG `[]`):**
-   - Pecah naskah VO menjadi potongan pendek (4-9 kata per adegan) secara berurutan 100% dari awal sampai akhir tanpa mengubah satu kata pun.
-   - Setiap potongan VO wajib punya karakter NPC yang sedang berakting, berekspresi, atau berdialog.
-3. **VARIASI POSE & AKSI TANGAN BIAR TIDAK KAKU:**
-   - \`"pose"\`: \`"standing"\` | \`"sitting_chair"\` | \`"driving_car"\` | \`"sleeping_bed"\` | \`"running"\`
-   - \`"expression"\`: \`"talk_normal"\` | \`"happy"\` | \`"shock"\` | \`"panic"\` | \`"angry"\` | \`"smug"\` | \`"confused"\` | \`"deadpan"\` | \`"eyes_closed_sleep"\`
-   - \`"handAction"\`: \`"explain"\` | \`"point_up"\` | \`"point_side"\` | \`"both_up"\` | \`"facepalm"\` | \`"wipe_glass"\` | \`"knock_door"\` | \`"hold_item"\` | \`"relaxed"\`
-   - \`"camera"\`: \`"wide"\` | \`"medium"\` | \`"closeup"\` | \`"dramatic_zoom"\`
-   - \`"fx"\`: \`"none"\` | \`"sweat_drop"\` | \`"anger_vein"\` | \`"question_marks"\` | \`"shock_lines"\` | \`"sparkle"\` (efek komik anime/Tekotok di dekat kepala NPC!)
-4. **BACKGROUND & PROPERTI (\`"environment"\`) HARUS SESUAI VO:**
-   - \`"skyTop"\` & \`"skyBottom"\`: warna hex suasana.
-   - \`"floorColor"\`: warna hex lantai.
-   - \`"timeOfDay"\`: \`"day"\` | \`"night"\` | \`"indoor"\`
-   - \`"weather"\`: \`"none"\` | \`"rain"\` | \`"stars"\`
-   - \`"props"\`: array objek latar yang relevan:
-     \`"bed_pillow"\`, \`"wardrobe"\`, \`"lamp_night"\`, \`"car_windshield_fog"\`, \`"car_windshield_clear"\`, \`"street_food_cart"\`, \`"wok_fire"\`, \`"fridge"\`, \`"school_board"\`, \`"office_desk"\`, \`"sofa_tv"\`, \`"street_lamp"\`
-   - \`"cartSign"\`: HANYA diisi jika memakai \`"street_food_cart"\`! Tulis dagangan sesuai VO (misal \`"SATE MADURA"\`, \`"NASI GORENG"\`, \`"BAKSO"\`, atau \`""\`).
-   - \`"roomSign"\`: label lokasi singkat 1-2 kata jika perlu (atau \`""\`).
-5. **BENDA DI TANGAN NPC (\`"heldItem"\`):**
-   - Jika VO menyebut benda di tangan (misal \`"🍢|SATE"\`, \`"📱|HP"\`, \`"☕|KOPI"\`, \`"🧻|TISU"\`), isi di \`"heldItem"\`.
-
-KELUARKAN HANYA JSON MURNI:
-{
-  "introNpcs": [
-    {
-      "label": "",
-      "gender": "male",
-      "hairStyle": "spiky",
-      "hairColor": "#1e1b18",
-      "shirtColor": "#ef4444",
-      "pantsColor": "#1e293b",
-      "pose": "standing",
-      "expression": "shock",
-      "handAction": "point_up",
-      "fx": "shock_lines",
-      "heldItem": "",
-      "isSpeaking": true
-    },
-    {
-      "label": "",
-      "gender": "male",
-      "hairStyle": "messy_short",
-      "hairColor": "#1e1b18",
-      "shirtColor": "#38bdf8",
-      "pantsColor": "#1e293b",
-      "pose": "standing",
-      "expression": "smug",
-      "handAction": "both_up",
-      "fx": "sparkle",
-      "heldItem": "",
-      "isSpeaking": false
-    }
-  ],
-  "scenes": [
-    {
-      "vo": "Contoh kalimat pertama dari naskah VO...",
-      "camera": "medium",
-      "environment": {
-        "skyTop": "#090d16",
-        "skyBottom": "#1e1b4b",
-        "floorColor": "#111827",
-        "timeOfDay": "night",
-        "weather": "stars",
-        "props": ["street_lamp"],
-        "cartSign": "",
-        "roomSign": ""
-      },
-      "npcs": [
-        {
-          "label": "",
-          "gender": "male",
-          "hairStyle": "spiky",
-          "hairColor": "#1e1b18",
-          "shirtColor": "#ef4444",
-          "pantsColor": "#1e293b",
-          "pose": "standing",
-          "expression": "talk_normal",
-          "handAction": "explain",
-          "fx": "none",
-          "heldItem": "",
-          "isSpeaking": true
-        }
-      ]
-    }
-  ]
-}`;
-
-  const result = await panggilGeminiJSON(prompt, 'Tahap2-KoreografiNPC-V47');
+  const result = await panggilGeminiJSON(prompt, 'Tahap2-DeteksiVO-V47');
   if (!result || !Array.isArray(result.scenes) || result.scenes.length === 0) {
-    throw new Error('Gagal menyusun koreografi adegan NPC.');
+    throw new Error('Gagal menyusun koreografi adegan NPC dari VO.');
   }
 
   const normalizeNpc = (n, idx = 0) => ({
@@ -363,7 +285,7 @@ async function buatAudioElevenLabs(fullVoText, voiceProfile, outPath) {
 
   for (const modelId of ['eleven_multilingual_v2', 'eleven_flash_v2_5']) {
     try {
-      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${chosenVoiceId}?output_format=mp3_44100_128`, {
+      const res = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + chosenVoiceId + '?output_format=mp3_44100_128', {
         method: 'POST',
         headers: { 'xi-api-key': ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(60000),
@@ -392,7 +314,7 @@ async function buatAudioElevenLabs(fullVoText, voiceProfile, outPath) {
 async function buatAudioVO(storyData, outPath, ttsInfo) {
   const cleanTitle = storyData.title.replace(/[#*"]/g, '').trim();
   const joinedSceneVo = storyData.scenes.map(s => s.vo.replace(/[*]/g, '').trim()).join(' ');
-  const fullVoText = `${cleanTitle}! ... ${joinedSceneVo}`;
+  const fullVoText = cleanTitle + '! ... ' + joinedSceneVo;
 
   const vp = storyData.voiceProfile || {};
   const elOk = await buatAudioElevenLabs(fullVoText, vp, outPath);
@@ -407,11 +329,11 @@ async function buatAudioVO(storyData, outPath, ttsInfo) {
 
   fs.writeFileSync('naskah_vo.txt', fullVoText, 'utf8');
   try {
-    execSync(`edge-tts --voice "${chosenEdgeVoice}" --rate="${rate}" --pitch="${pitch}" --file naskah_vo.txt --write-media "${outPath}"`, { stdio: 'inherit' });
+    execSync('edge-tts --voice "' + chosenEdgeVoice + '" --rate="' + rate + '" --pitch="' + pitch + '" --file naskah_vo.txt --write-media "' + outPath + '"', { stdio: 'inherit' });
     if (fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) return;
   } catch (_) {}
 
-  execSync(`python3 -c "from gtts import gTTS; text=open('naskah_vo.txt').read(); gTTS(text=text, lang='${ttsInfo.gttsLang}').save('${outPath}')"`, { stdio: 'inherit' });
+  execSync('python3 -c "from gtts import gTTS; text=open(\'naskah_vo.txt\').read(); gTTS(text=text, lang=\'' + ttsInfo.gttsLang + '\').save(\'' + outPath + '\')"', { stdio: 'inherit' });
 }
 
 /* ===== TAHAP 4: AUDIO MIXING ===== */
@@ -430,43 +352,43 @@ function mixAudioStorytime(voPath, sfxEvents, totalLenSec, outWavPath, bgmMood) 
   const rate = spec.tempo.toFixed(2);
 
   execSync(
-    `ffmpeg -y -f lavfi -i "sine=frequency=${fA}:duration=${totalLenSec}" ` +
-    `-f lavfi -i "sine=frequency=${fB}:duration=${totalLenSec}" ` +
-    `-f lavfi -i "sine=frequency=${fC}:duration=${totalLenSec}" ` +
-    `-f lavfi -i "sine=frequency=${fBass}:duration=${totalLenSec}" ` +
-    `-filter_complex "[0:a]aeval='val(0)*max(0,sin(2*PI*${rate}*t))':c=same,volume=0.05[a0];` +
-    `[1:a]aeval='val(0)*max(0,sin(2*PI*${rate}*t+2.1))':c=same,volume=0.045[a1];` +
-    `[2:a]aeval='val(0)*max(0,sin(2*PI*${rate}*t+4.2))':c=same,volume=0.045[a2];` +
-    `[3:a]volume=0.06[a3];[a0][a1][a2][a3]amix=inputs=4:normalize=0,lowpass=f=${spec.lp},aecho=0.8:0.7:180:0.35[out]" ` +
-    `-map "[out]" -ar 44100 -ac 2 "${bgmTemp}"`,
+    'ffmpeg -y -f lavfi -i "sine=frequency=' + fA + ':duration=' + totalLenSec + '" ' +
+    '-f lavfi -i "sine=frequency=' + fB + ':duration=' + totalLenSec + '" ' +
+    '-f lavfi -i "sine=frequency=' + fC + ':duration=' + totalLenSec + '" ' +
+    '-f lavfi -i "sine=frequency=' + fBass + ':duration=' + totalLenSec + '" ' +
+    '-filter_complex "[0:a]aeval=\'val(0)*max(0,sin(2*PI*' + rate + '*t))\':c=same,volume=0.05[a0];' +
+    '[1:a]aeval=\'val(0)*max(0,sin(2*PI*' + rate + '*t+2.1))\':c=same,volume=0.045[a1];' +
+    '[2:a]aeval=\'val(0)*max(0,sin(2*PI*' + rate + '*t+4.2))\':c=same,volume=0.045[a2];' +
+    '[3:a]volume=0.06[a3];[a0][a1][a2][a3]amix=inputs=4:normalize=0,lowpass=f=' + spec.lp + ',aecho=0.8:0.7:180:0.35[out]" ' +
+    '-map "[out]" -ar 44100 -ac 2 "' + bgmTemp + '"',
     { stdio: 'pipe' }
   );
 
   const activeTr = (sfxEvents || []).slice(0, 26);
   if (activeTr.length > 0) {
-    const inputs = [`-f lavfi -i "anullsrc=r=44100:cl=stereo:d=${totalLenSec}"`];
+    const inputs = ['-f lavfi -i "anullsrc=r=44100:cl=stereo:d=' + totalLenSec + '"'];
     const filters = [];
     activeTr.forEach((tr, idx) => {
       const delayMs = Math.max(0, Math.round(tr.t * 1000));
       if (tr.type === 'cekrek') {
-        inputs.push(`-f lavfi -i "anoisesrc=color=white:duration=0.12:amplitude=0.7"`);
-        filters.push(`[${idx + 1}:a]bandpass=f=2200:width_type=h:w=1500,afade=t=out:st=0.02:d=0.09,volume=0.9,adelay=${delayMs}|${delayMs}[s${idx}]`);
+        inputs.push('-f lavfi -i "anoisesrc=color=white:duration=0.12:amplitude=0.7"');
+        filters.push('[' + (idx + 1) + ':a]bandpass=f=2200:width_type=h:w=1500,afade=t=out:st=0.02:d=0.09,volume=0.9,adelay=' + delayMs + '|' + delayMs + '[s' + idx + ']');
       } else {
-        inputs.push(`-f lavfi -i "sine=frequency=640:duration=0.055"`);
-        filters.push(`[${idx + 1}:a]afade=t=out:st=0.01:d=0.045,volume=0.16,adelay=${delayMs}|${delayMs}[s${idx}]`);
+        inputs.push('-f lavfi -i "sine=frequency=640:duration=0.055"');
+        filters.push('[' + (idx + 1) + ':a]afade=t=out:st=0.01:d=0.045,volume=0.16,adelay=' + delayMs + '|' + delayMs + '[s' + idx + ']');
       }
     });
-    const mixLabels = ['[0:a]', ...activeTr.map((_, i) => `[s${i}]`)].join('');
-    filters.push(`${mixLabels}amix=inputs=${activeTr.length + 1}:normalize=0[sfxout]`);
-    execSync(`ffmpeg -y ${inputs.join(' ')} -filter_complex "${filters.join(';')}" -map "[sfxout]" -ar 44100 -ac 2 "${sfxTemp}"`, { stdio: 'pipe' });
+    const mixLabels = ['[0:a]', ...activeTr.map((_, i) => '[s' + i + ']')].join('');
+    filters.push(mixLabels + 'amix=inputs=' + (activeTr.length + 1) + ':normalize=0[sfxout]');
+    execSync('ffmpeg -y ' + inputs.join(' ') + ' -filter_complex "' + filters.join(';') + '" -map "[sfxout]" -ar 44100 -ac 2 "' + sfxTemp + '"', { stdio: 'pipe' });
   } else {
-    execSync(`ffmpeg -y -f lavfi -i "anullsrc=r=44100:cl=stereo:d=${totalLenSec}" -ar 44100 -ac 2 "${sfxTemp}"`, { stdio: 'pipe' });
+    execSync('ffmpeg -y -f lavfi -i "anullsrc=r=44100:cl=stereo:d=' + totalLenSec + '" -ar 44100 -ac 2 "' + sfxTemp + '"', { stdio: 'pipe' });
   }
 
   execSync(
-    `ffmpeg -y -i "${voPath}" -i "${bgmTemp}" -i "${sfxTemp}" ` +
-    `-filter_complex "[0:a]apad=whole_dur=${totalLenSec},volume=1.35[vo];[1:a]volume=0.80[bgm];[2:a]volume=1.05[sfx];[vo][bgm][sfx]amix=inputs=3:normalize=0,alimiter=limit=0.96[final]" ` +
-    `-map "[final]" -t ${totalLenSec} -ar 44100 -ac 2 "${outWavPath}"`,
+    'ffmpeg -y -i "' + voPath + '" -i "' + bgmTemp + '" -i "' + sfxTemp + '" ' +
+    '-filter_complex "[0:a]apad=whole_dur=' + totalLenSec + ',volume=1.35[vo];[1:a]volume=0.80[bgm];[2:a]volume=1.05[sfx];[vo][bgm][sfx]amix=inputs=3:normalize=0,alimiter=limit=0.96[final]" ' +
+    '-map "[final]" -t ' + totalLenSec + ' -ar 44100 -ac 2 "' + outWavPath + '"',
     { stdio: 'pipe' }
   );
 }
@@ -493,41 +415,41 @@ function mulaiServerLokal(dir) {
 async function kirimVideoTelegram(videoPath, data) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   const caption =
-    `🎬 STORYTIME ANIMASI V47.0 SELESAI!\n\n` +
-    `📍 Judul: ${bersihkanMarkdown(data.title)}\n` +
-    `🎭 Intro NPC + ${data.scenes.length} Adegan Komedi\n\n` +
-    `📝 ${bersihkanMarkdown(data.desc)}\n` +
-    `🏷️ ${bersihkanMarkdown(data.tags)}`;
+    '🎬 STORYTIME ANIMASI V47.1 SELESAI!\n\n' +
+    '📍 Judul: ' + bersihkanMarkdown(data.title) + '\n' +
+    '🎭 Intro NPC + ' + data.scenes.length + ' Adegan Komedi\n\n' +
+    '📝 ' + bersihkanMarkdown(data.desc) + '\n' +
+    '🏷️ ' + bersihkanMarkdown(data.tags);
 
   const form = new FormData();
   form.append('chat_id', TELEGRAM_CHAT_ID);
   form.append('caption', caption.slice(0, 1024));
   form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'storytime_v47.mp4');
 
-  const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
+  const res = await fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/sendVideo', { method: 'POST', body: form });
   const json = await res.json();
-  if (!json.ok) throw new Error(`Telegram Error ${json.error_code}: ${json.description}`);
+  if (!json.ok) throw new Error('Telegram Error ' + json.error_code + ': ' + json.description);
 }
 
-/* ===== PROSES UTAMA ===== */
+/* ===== PROSES UTAMA (LANGSUNG DETEKSI LEWAT NASKAH VO SAAT DIMASAK) ===== */
 (async () => {
   try {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 MEMPROSES PERINTAH: ${JUDUL}\n1️⃣ Menyusun cerita komedi & koreografi NPC (termasuk Intro)...`);
+    await kirimPesanTelegram('🔔 MEMASAK PERINTAH: ' + JUDUL + '\n1️⃣ Menulis naskah VO & mendeteksi adegan NPC...');
 
-    console.log('1. Menyusun naskah komedi (tidak terpaku judul)...');
+    console.log('1. Menulis naskah VO komedi...');
     const storyData = await tulisNaskahVO(dim, ttsInfo);
 
-    console.log('2. Menyusun koreografi animasi manual NPC + Intro + Background...');
+    console.log('2. Mendeteksi isi naskah VO -> Intro NPC + Adegan NPC + Background...');
     await analisaNaskahKeAdeganNPC(storyData);
     storyData.audioUrl = 'vo.mp3';
 
     console.log('3. Merekam audio Voice Over...');
     await buatAudioVO(storyData, 'vo.mp3', ttsInfo);
 
-    console.log('4. Merakit index.html...');
+    console.log('4. Merakit index.html dari template.html kosongan...');
     let tpl = fs.readFileSync('template.html', 'utf8');
     const safeTitle = storyData.title.replace(/"/g, '&quot;');
     const safeJson = JSON.stringify(storyData).replace(/<\/script>/gi, '<\\/script>');
@@ -536,14 +458,14 @@ async function kirimVideoTelegram(videoPath, data) {
              .replace('__STORY_DATA_JSON__', () => safeJson);
     fs.writeFileSync('index.html', tpl, 'utf8');
 
-    console.log('5. Merender animasi V47.0...');
+    console.log('5. Merender animasi V47.1...');
     const { server, port } = await mulaiServerLokal(process.cwd());
     const browser = await chromium.launch({
       headless: true,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required']
     });
     const page = await browser.newPage({ viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1 });
-    await page.goto(`http://127.0.0.1:${port}/index.html?headless=1`, { waitUntil: 'domcontentloaded' });
+    await page.goto('http://127.0.0.1:' + port + '/index.html?headless=1', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__V47_READY__ === true, { timeout: 90000 });
 
     const totalLenSec = await page.evaluate(() => window.__V47_TOTAL_DURATION__);
@@ -557,12 +479,12 @@ async function kirimVideoTelegram(videoPath, data) {
     for (let f = 0; f < totalFrames; f++) {
       await page.evaluate((t) => window.__renderV47At(t), f / fps);
       await page.screenshot({
-        path: path.join('frames', `f_${String(f).padStart(5, '0')}.jpg`),
+        path: path.join('frames', 'f_' + String(f).padStart(5, '0') + '.jpg'),
         type: 'jpeg',
         quality: 94,
         clip: { x: 0, y: 0, width: dim.width, height: dim.height }
       });
-      if (f % 150 === 0) console.log(`Render progress: ${f}/${totalFrames} frame...`);
+      if (f % 150 === 0) console.log('Render progress: ' + f + '/' + totalFrames + ' frame...');
     }
 
     await browser.close();
@@ -571,9 +493,9 @@ async function kirimVideoTelegram(videoPath, data) {
     console.log('6. Menggabungkan audio & merender MP4 final...');
     mixAudioStorytime('vo.mp3', sfxEvents, totalLenSec, 'mixed_audio.wav', storyData.voiceProfile.bgmMood);
     execSync(
-      `ffmpeg -y -framerate ${fps} -i frames/f_%05d.jpg -i mixed_audio.wav ` +
-      `-vf "scale=${dim.width}:${dim.height}:flags=lanczos,setsar=1" ` +
-      `-c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest output_final.mp4`,
+      'ffmpeg -y -framerate ' + fps + ' -i frames/f_%05d.jpg -i mixed_audio.wav ' +
+      '-vf "scale=' + dim.width + ':' + dim.height + ':flags=lanczos,setsar=1" ' +
+      '-c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest output_final.mp4',
       { stdio: 'inherit' }
     );
 
@@ -582,7 +504,7 @@ async function kirimVideoTelegram(videoPath, data) {
     console.log('=== SELESAI 100%! ===');
   } catch (err) {
     console.error('ERROR:', err);
-    await kirimPesanTelegram(`❌ GAGAL RENDER: ${err.message}`);
+    await kirimPesanTelegram('❌ GAGAL RENDER: ' + err.message);
     process.exit(1);
   }
 })();
