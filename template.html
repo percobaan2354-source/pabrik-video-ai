@@ -19,7 +19,6 @@ canvas#cv{width:100%;height:100%;display:block}
 </div>
 
 <script>
-/* ===== RUMAH KOSONG: SEMUA SAMPUL, BG PER ADEGAN, B-ROLL KECIL & GEDE DIISI SAAT RENDER ===== */
 var DATA = __VIDEO_DATA_JSON__;
 
 const cv = document.getElementById('cv');
@@ -162,7 +161,7 @@ function lineAt(t) {
   return Math.max(0, L.length - 1);
 }
 
-/* ===== 3. HELPER & RENDER BACKGROUND PER ADEGAN ===== */
+/* ===== 3. HELPER & RENDER BACKGROUND HIDUP PER ADEGAN ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   X.fillStyle = f;
   if (s) { X.strokeStyle = s; X.lineWidth = lw; }
@@ -173,35 +172,61 @@ const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
 };
 
 function drawSceneBackground(bgImg) {
-  X.fillStyle = '#070c1b';
+  X.fillStyle = '#091229';
   X.fillRect(0, 0, W, H);
 
   if (bgImg && bgImg.naturalWidth > 0) {
-    const zoom = 1.03 + Math.sin(tm * 0.5) * 0.015;
-    const dx = Math.sin(tm * 0.4) * 8;
+    const zoom = 1.04 + Math.sin(tm * 0.65) * 0.018;
+    const dx = Math.sin(tm * 0.45) * 10;
+    const dy = Math.cos(tm * 0.35) * 6;
     X.save();
-    X.translate(W / 2 + dx, H / 2);
+    X.translate(W / 2 + dx, H / 2 + dy);
     X.scale(zoom, zoom);
     X.drawImage(bgImg, -W / 2, -H / 2, W, H);
     X.restore();
   }
 
+  // Vignette lembut agar tetap terang & atmosferik, tidak terlalu gelap
   const vg = X.createLinearGradient(0, 0, 0, H);
-  vg.addColorStop(0, 'rgba(5,9,20,0.40)');
-  vg.addColorStop(0.5, 'rgba(5,9,20,0.16)');
-  vg.addColorStop(1, 'rgba(5,9,20,0.68)');
+  vg.addColorStop(0, 'rgba(6,12,28,0.32)');
+  vg.addColorStop(0.5, 'rgba(6,12,28,0.10)');
+  vg.addColorStop(1, 'rgba(6,12,28,0.52)');
   X.fillStyle = vg;
   X.fillRect(0, 0, W, H);
+
+  // Partikel cahaya hidup melayang perlahan di latar belakang
+  for (let i = 0; i < 20; i++) {
+    const px = ((i * 137 + tm * (14 + (i % 3) * 6)) % (W + 40)) - 20;
+    const py = H - ((i * 173 + tm * (22 + (i % 4) * 8)) % H);
+    const rad = 1.8 + (i % 3) * 1.1;
+    X.fillStyle = i % 2 === 0 ? PAL.accent : PAL.accent2;
+    X.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(tm * 2.2 + i));
+    X.beginPath();
+    X.arc(px, py, rad, 0, Math.PI * 2);
+    X.fill();
+  }
+  X.globalAlpha = 1;
 }
 
-/* ===== 4. KARAKTER UTAMA FULL-BODY DI ATAS WATERMARK ===== */
+/* ===== 4. KARAKTER UTAMA BESAR & JELAS SEPERTI CONTOH VIDEO DULU ===== */
 function drawCharacter(x, bottomY, targetH) {
-  const bob = Math.sin(tm * 3.1) * 3.5 - ampS * 5;
-  const tilt = Math.sin(tm * 2.0) * 0.014;
-  const sy = 1 + ampS * 0.02 + Math.sin(tm * 3.1) * 0.007;
+  const bob = Math.sin(tm * 3.2) * 4.5 - ampS * 7.5;
+  const tilt = Math.sin(tm * 2.1) * 0.018;
+  const sy = 1 + ampS * 0.028 + Math.sin(tm * 3.2) * 0.008;
   const sx = 1 / sy;
 
   X.save();
+  // Soft rim light di belakang karakter supaya kontras dan hidup (tidak tenggelam)
+  const glowY = bottomY - targetH * 0.52;
+  const cg = X.createRadialGradient(x, glowY, 20, x, glowY, targetH * 0.62);
+  cg.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+  cg.addColorStop(0.6, 'rgba(250, 204, 21, 0.08)');
+  cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  X.fillStyle = cg;
+  X.beginPath();
+  X.arc(x, glowY, targetH * 0.62, 0, Math.PI * 2);
+  X.fill();
+
   X.translate(x, bottomY + bob);
   X.rotate(tilt);
   X.scale(sx, sy);
@@ -214,30 +239,75 @@ function drawCharacter(x, bottomY, targetH) {
     X.drawImage(CHAR_IMG, -dw / 2, -dh, dw, dh);
     X.imageSmoothingEnabled = true;
   } else {
-    BOX(-90, -targetH, 180, targetH, 28, '#18181b', PAL.accent2, 3);
+    BOX(-140, -targetH, 280, targetH, 32, '#18181b', PAL.accent2, 3);
   }
   X.restore();
 }
 
-/* ===== 5. RENDER B-ROLL KECIL & B-ROLL GEDE / FULL LAYAR ===== */
-function drawSvgAsset(img, cx, cy, size, animType = 'pulse', dt = 0) {
-  const pop = Math.min(1, dt / 0.30);
-  let scale = 0.82 + 0.18 * pop;
-  let ox = 0, oy = 0;
+/* ===== 5. RENDER B-ROLL KECIL & GEDE YANG HIDUP & ENANG DILIHAT ===== */
+function drawLiveBrollAsset(img, cx, cy, size, animType = 'pulse', dt = 0, accentCol = PAL.accent) {
+  // Efek masuk pegas (elastic pop-in) saat ganti adegan
+  const tPop = Math.min(1, dt / 0.35);
+  const elastic = tPop < 1 ? (1 - Math.pow(1 - tPop, 3) * Math.cos(tPop * Math.PI * 1.5)) : 1;
 
-  if (animType === 'pulse') scale *= 1 + Math.sin(tm * 4.2) * 0.045;
-  else if (animType === 'bounce') oy = -Math.abs(Math.sin(tm * 4.5)) * 11;
-  else if (animType === 'orbit') { ox = Math.cos(tm * 2.8) * 9; oy = Math.sin(tm * 2.8) * 7; }
-  else if (animType === 'flow') ox = Math.sin(tm * 3.5) * 9;
-  else if (animType === 'rise') oy = Math.sin(tm * 3.0) * 7;
+  let scale = 0.78 + 0.22 * elastic;
+  let ox = 0, oy = 0, rot = 0;
 
-  X.fillStyle = 'rgba(4, 7, 16, 0.55)';
+  // Gerakan hidup terus-menerus sesuai jenis animasi
+  if (animType === 'pulse') {
+    scale *= 1 + Math.sin(tm * 4.5) * 0.055;
+    oy = Math.sin(tm * 2.8) * 5;
+  } else if (animType === 'bounce') {
+    oy = -Math.abs(Math.sin(tm * 4.6)) * 14;
+    scale *= 1 + Math.cos(tm * 4.6) * 0.03;
+  } else if (animType === 'orbit') {
+    ox = Math.cos(tm * 3.0) * 11;
+    oy = Math.sin(tm * 3.0) * 9;
+    rot = Math.sin(tm * 2.5) * 0.06;
+  } else if (animType === 'flow') {
+    ox = Math.sin(tm * 3.6) * 11;
+    oy = Math.cos(tm * 2.6) * 6;
+    rot = Math.sin(tm * 3.6) * 0.05;
+  } else {
+    oy = Math.sin(tm * 3.2) * 9;
+    rot = Math.cos(tm * 2.2) * 0.04;
+  }
+
+  // Aura panggung cahaya berpendar di belakang objek B-Roll agar hidup & menonjol
+  const auraR = size * 0.68 * (1 + Math.sin(tm * 3.5) * 0.06);
+  const ag = X.createRadialGradient(cx + ox, cy + oy, size * 0.08, cx + ox, cy + oy, auraR);
+  ag.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+  ag.addColorStop(0.65, 'rgba(250, 204, 21, 0.10)');
+  ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  X.fillStyle = ag;
   X.beginPath();
-  X.ellipse(cx, cy + size * 0.56, size * 0.46 * scale, size * 0.08 * scale, 0, 0, Math.PI * 2);
+  X.arc(cx + ox, cy + oy, auraR, 0, Math.PI * 2);
   X.fill();
 
+  // Cincin orbit tipis berputar di belakang visual B-Roll
   X.save();
   X.translate(cx + ox, cy + oy);
+  X.rotate(tm * 0.8);
+  X.strokeStyle = accentCol;
+  X.globalAlpha = 0.28;
+  X.lineWidth = 2.5;
+  X.setLineDash([12, 10]);
+  X.beginPath();
+  X.arc(0, 0, size * 0.54 * scale, 0, Math.PI * 2);
+  X.stroke();
+  X.setLineDash([]);
+  X.restore();
+
+  // Bayangan dasar
+  X.fillStyle = 'rgba(4, 7, 16, 0.52)';
+  X.beginPath();
+  X.ellipse(cx, cy + size * 0.58, size * 0.46 * scale, size * 0.08 * scale, 0, 0, Math.PI * 2);
+  X.fill();
+
+  // Gambar SVG Utama
+  X.save();
+  X.translate(cx + ox, cy + oy);
+  X.rotate(rot);
   X.scale(scale, scale);
 
   if (img && img.naturalWidth > 0) {
@@ -259,7 +329,7 @@ function renderBrollScene(meta, dt) {
   const img1 = SVG_CACHE.get(meta.svg1) || null;
   const img2 = SVG_CACHE.get(meta.svg2) || img1;
 
-  const topY = PORT ? 88 : 54;
+  const topY = PORT ? 82 : 50;
   const kicker = (meta.kicker || '').toUpperCase();
   if (kicker) {
     const kw = Math.min(340, Math.max(175, kicker.length * 13 + 48));
@@ -283,19 +353,18 @@ function renderBrollScene(meta, dt) {
     X.fillText(title, W / 2, topY + 72);
   }
 
-  // B-ROLL KECIL (berada di atas sambil memberi ruang bagi karakter berbicara di bawah)
-  // vs B-ROLL GEDE / FULL LAYAR (memenuhi stage utama dengan ukuran ilustrasi besar)
-  const stageY = isSmall ? (PORT ? 375 : 265) : (PORT ? 445 : 315);
-  const iconSize = isSmall ? (PORT ? 148 : 125) : (PORT ? 205 : 170);
-  const offset = isSmall ? (PORT ? 140 : 195) : (PORT ? 165 : 235);
+  // Panggung B-Roll Kecil (atas, beri ruang karakter besar di bawah) vs B-Roll Gede (tengah layar penuh)
+  const stageY = isSmall ? (PORT ? 345 : 245) : (PORT ? 445 : 315);
+  const iconSize = isSmall ? (PORT ? 165 : 135) : (PORT ? 225 : 185);
+  const offset = isSmall ? (PORT ? 148 : 205) : (PORT ? 172 : 245);
 
   if (layout === 'split_compare') {
-    const boxW = isSmall ? (PORT ? 250 : 300) : (PORT ? 290 : 350);
-    const boxH = isSmall ? (PORT ? 235 : 195) : (PORT ? 295 : 245);
-    BOX(W / 2 - offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 22, 'rgba(14,24,52,0.86)', PAL.accent, 2.5);
-    BOX(W / 2 + offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 22, 'rgba(14,24,52,0.86)', PAL.accent2, 2.5);
-    drawSvgAsset(img1, W / 2 - offset, stageY - 16, iconSize * 0.85, anim, dt);
-    drawSvgAsset(img2, W / 2 + offset, stageY - 16, iconSize * 0.85, anim, dt);
+    const boxW = isSmall ? (PORT ? 265 : 310) : (PORT ? 305 : 365);
+    const boxH = isSmall ? (PORT ? 245 : 200) : (PORT ? 310 : 255);
+    BOX(W / 2 - offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 24, 'rgba(14,24,52,0.82)', PAL.accent, 2.5);
+    BOX(W / 2 + offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 24, 'rgba(14,24,52,0.82)', PAL.accent2, 2.5);
+    drawLiveBrollAsset(img1, W / 2 - offset, stageY - 16, iconSize * 0.86, anim, dt, PAL.accent);
+    drawLiveBrollAsset(img2, W / 2 + offset, stageY - 16, iconSize * 0.86, anim, dt, PAL.accent2);
     X.font = '800 16px "Segoe UI",sans-serif';
     X.textAlign = 'center';
     X.fillStyle = PAL.accent;
@@ -303,10 +372,22 @@ function renderBrollScene(meta, dt) {
     X.fillStyle = PAL.accent2;
     X.fillText((meta.badge2 || '').slice(0, 18), W / 2 + offset, stageY + boxH / 2 - 24);
   } else if (layout === 'process_flow') {
-    drawSvgAsset(img1, W / 2 - offset, stageY, iconSize * 0.9, anim, dt);
-    drawSvgAsset(img2, W / 2 + offset, stageY, iconSize * 0.9, anim, dt);
-    X.fillStyle = '#ffffff';
-    X.fillRect(W / 2 - 26, stageY - 4, 52, 8);
+    drawLiveBrollAsset(img1, W / 2 - offset, stageY, iconSize * 0.92, anim, dt, PAL.accent);
+    drawLiveBrollAsset(img2, W / 2 + offset, stageY, iconSize * 0.92, anim, dt, PAL.accent2);
+    // Panah aliran berdenyut di tengah
+    const pulseX = Math.sin(tm * 6) * 7;
+    X.fillStyle = PAL.accent2;
+    X.beginPath();
+    X.moveTo(W / 2 - 22 + pulseX, stageY - 10);
+    X.lineTo(W / 2 + 10 + pulseX, stageY - 10);
+    X.lineTo(W / 2 + 10 + pulseX, stageY - 20);
+    X.lineTo(W / 2 + 30 + pulseX, stageY);
+    X.lineTo(W / 2 + 10 + pulseX, stageY + 20);
+    X.lineTo(W / 2 + 10 + pulseX, stageY + 10);
+    X.lineTo(W / 2 - 22 + pulseX, stageY + 10);
+    X.closePath();
+    X.fill();
+
     if (meta.badge1) {
       BOX(W / 2 - offset - 90, stageY + iconSize * 0.56, 180, 32, 16, 'rgba(15,23,42,0.9)', PAL.accent, 2);
       X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center';
@@ -318,23 +399,22 @@ function renderBrollScene(meta, dt) {
       X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, stageY + iconSize * 0.56 + 16);
     }
   } else {
-    drawSvgAsset(img1, W / 2 - offset, stageY, iconSize, anim, dt);
-    drawSvgAsset(img2, W / 2 + offset, stageY, iconSize, anim, dt);
+    drawLiveBrollAsset(img1, W / 2 - offset, stageY, iconSize, anim, dt, PAL.accent);
+    drawLiveBrollAsset(img2, W / 2 + offset, stageY, iconSize, anim, dt, PAL.accent2);
     if (meta.badge1) {
-      X.fillStyle = PAL.accent; X.font = '800 16px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillStyle = PAL.accent; X.font = '800 17px "Segoe UI",sans-serif'; X.textAlign = 'center';
       X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, stageY + iconSize * 0.62);
     }
     if (meta.badge2) {
-      X.fillStyle = PAL.accent2; X.font = '800 16px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillStyle = PAL.accent2; X.font = '800 17px "Segoe UI",sans-serif'; X.textAlign = 'center';
       X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, stageY + iconSize * 0.62);
     }
   }
 
   if (isSmall) {
-    // Karakter tampil penuh di bawah saat B-Roll kecil aktif
-    drawCharacter(W / 2, H - 36, PORT ? 285 : 210);
+    // Karakter besar & jelas berbicara di bawah (persis video contohmu dulu!)
+    drawCharacter(W / 2, H + 12, PORT ? 495 : 335);
   } else if (meta.sub) {
-    // Kotak ringkasan pill saat B-Roll gede / full layar aktif
     const subTxt = meta.sub.trim();
     const pw = Math.min(W - 80, Math.max(360, subTxt.length * 12 + 60));
     const py = PORT ? 755 : 500;
@@ -382,7 +462,6 @@ const SCN = {
       X.fillText(TX.watch.toUpperCase(), W / 2, wy + 18);
     }
 
-    // 2 Stiker Sampul menyesuaikan judul
     const iconY = PORT ? 465 : 340;
     const iconOff = PORT ? 232 : 340;
     const bobL = Math.sin(tm * 3) * 6;
@@ -404,14 +483,15 @@ const SCN = {
       X.restore();
     });
 
-    drawCharacter(W / 2, H - 36, PORT ? 320 : 235);
+    // Karakter besar close-up di sampul (persis video_2.mp4!)
+    drawCharacter(W / 2, H + 12, PORT ? 545 : 370);
   },
 
   b1: function(dt) {
     const row = L[li];
     const meta = row && row[4];
     if (meta && typeof meta === 'object') renderBrollScene(meta, dt);
-    else drawCharacter(W / 2, H - 36, PORT ? 310 : 230);
+    else drawCharacter(W / 2, H + 12, PORT ? 520 : 350);
   },
 
   cta: function() {
@@ -440,11 +520,12 @@ const SCN = {
     X.font = '900 20px "Segoe UI",sans-serif';
     X.fillText((TX.ctaBio || '').toUpperCase(), W / 2, cy + 201);
 
-    drawCharacter(W / 2, H - 36, PORT ? 285 : 210);
+    drawCharacter(W / 2, H + 12, PORT ? 495 : 335);
   },
 
   end: function() {
-    drawCharacter(W / 2, H - (PORT ? 166 : 140), PORT ? 295 : 215);
+    // Karakter besar di atas kotak sumber outro (persis video_2.mp4 00:41!)
+    drawCharacter(W / 2, H - (PORT ? 132 : 112), PORT ? 465 : 315);
 
     const cw = W - (PORT ? 92 : 380);
     const ch = 128;
@@ -474,56 +555,70 @@ const SCN = {
 
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
-/* ===== 7. SUBTITLE KARAOKE ===== */
+/* ===== 7. SUBTITLE KARAOKE PAGINATED (SELALU MENGIMBANGI SUARA VO, ANTI-KELABAKAN) ===== */
 function drawSubs() {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
   if (!row || !row[2]) return;
 
   const tokens = row[2].split(/\s+/).filter(Boolean);
-  const wTimes = row.wordTimes || [];
+  if (tokens.length === 0) return;
 
+  const wTimes = row.wordTimes || [];
   let activeIdx = 0;
-  for (let i = 0; i < wTimes.length; i++) {
-    if (tm + 0.02 >= wTimes[i][0]) activeIdx = i;
-    else break;
+
+  if (wTimes.length === tokens.length) {
+    for (let i = 0; i < wTimes.length; i++) {
+      if (tm + 0.03 >= wTimes[i][0]) activeIdx = i;
+      else break;
+    }
+  } else {
+    const dur = Math.max(0.2, (row.t1 || 1) - (row.t0 || 0));
+    const prog = Math.min(0.999, Math.max(0, (tm - (row.t0 || 0)) / dur));
+    activeIdx = Math.floor(prog * tokens.length);
   }
+
+  // Bagi kalimat panjang menjadi halaman 6 kata (2 baris x 3 kata) agar SEMUA kata tampil bergantian sesuai VO!
+  const wordsPerPage = PORT ? 6 : 10;
+  const pageIdx = Math.floor(activeIdx / wordsPerPage);
+  const pageStart = pageIdx * wordsPerPage;
+  const pageTokens = tokens.slice(pageStart, pageStart + wordsPerPage);
 
   const isEnd = row[0] === 'end';
-  const baseY = isEnd ? (PORT ? 132 : 95) : (PORT ? 992 : 598);
-  const maxPerLine = PORT ? 4 : 7;
+  const baseY = isEnd ? (PORT ? 132 : 95) : (PORT ? 985 : 595);
+  const maxPerLine = PORT ? 3 : 5;
 
-  const lines = [];
-  for (let i = 0; i < tokens.length; i += maxPerLine) {
-    lines.push(tokens.slice(i, i + maxPerLine));
+  const subLines = [];
+  for (let i = 0; i < pageTokens.length; i += maxPerLine) {
+    subLines.push(pageTokens.slice(i, i + maxPerLine));
   }
 
-  let globalIdx = 0;
-  lines.slice(0, 2).forEach((lineTokens, lineNo) => {
+  let localOffset = 0;
+  subLines.forEach((lineTokens, lineNo) => {
     X.save();
-    X.font = `900 ${PORT ? 38 : 34}px "Segoe UI",sans-serif`;
+    X.font = `900 ${PORT ? 40 : 35}px "Segoe UI",sans-serif`;
     const spaceW = 16;
     const cleanWords = lineTokens.map(tk => tk.replace(/\*/g, ''));
     const widths = cleanWords.map(w => X.measureText(w).width);
     const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, cleanWords.length - 1);
-    const scale = totalW > W - 68 ? (W - 68) / totalW : 1;
+    const scale = totalW > W - 64 ? (W - 64) / totalW : 1;
 
-    X.translate(W / 2, baseY + lineNo * 50);
+    X.translate(W / 2, baseY + lineNo * 52);
     X.scale(scale, scale);
 
     let cx = -totalW / 2;
     lineTokens.forEach((rawTk, idxInLine) => {
-      const idx = globalIdx + idxInLine;
+      const globalWordIdx = pageStart + localOffset + idxInLine;
       const word = cleanWords[idxInLine];
       const ww = widths[idxInLine];
       const isEmph = rawTk.includes('*');
-      const isCur = idx === activeIdx;
+      const isCur = globalWordIdx === activeIdx;
 
       X.save();
       X.translate(cx + ww / 2, 0);
 
       if (isCur) {
-        BOX(-ww / 2 - 10, -24, ww + 20, 48, 12, PAL.accent2, '#050811', 3);
+        BOX(-ww / 2 - 11, -25, ww + 22, 50, 12, PAL.accent2, '#050811', 3);
         X.textAlign = 'center';
         X.textBaseline = 'middle';
         X.fillStyle = '#070c1b';
@@ -531,7 +626,7 @@ function drawSubs() {
       } else {
         X.textAlign = 'center';
         X.textBaseline = 'middle';
-        X.lineWidth = 8;
+        X.lineWidth = 9;
         X.strokeStyle = '#050811';
         X.strokeText(word, 0, 0);
         X.fillStyle = isEmph ? PAL.accent2 : PAL.text;
@@ -543,7 +638,7 @@ function drawSubs() {
     });
 
     X.restore();
-    globalIdx += lineTokens.length;
+    localOffset += lineTokens.length;
   });
 }
 
@@ -552,12 +647,12 @@ function drawWatermark() {
   const curSc = (tm < COVER_HOLD) ? 'cover' : (L[li] ? L[li][0] : 'a');
   if (curSc === 'end') return;
   X.save();
-  X.fillStyle = 'rgba(248,250,252,0.92)';
+  X.fillStyle = 'rgba(248,250,252,0.95)';
   X.font = '800 17px "Segoe UI",sans-serif';
   X.textAlign = 'center';
   X.textBaseline = 'middle';
-  X.lineWidth = 4;
-  X.strokeStyle = 'rgba(5,8,17,0.88)';
+  X.lineWidth = 5;
+  X.strokeStyle = 'rgba(5,8,17,0.92)';
   X.strokeText(WATERMARK, W / 2, H - 18);
   X.fillText(WATERMARK, W / 2, H - 18);
   X.restore();
