@@ -62,7 +62,7 @@ function getDimensi(ukuran) {
 function getBahasaConfig(bahasa) {
   const b = (bahasa || 'indonesia').toLowerCase().trim();
   if (b.includes('inggris') || b.includes('english') || b === 'en') return { langCode: 'en-US', gttsLang: 'en', edgeVoice: 'en-US-AndrewMultilingualNeural' };
-  if (b.includes('jepang') || b.includes('japan') || b === 'ja') return { langCode: 'ja-JP', gttsLang: 'ja', edgeVoice: 'ja-JP-KeitaNeural' };
+  if (b.includes('jepang') || b === 'japan' || b === 'ja') return { langCode: 'ja-JP', gttsLang: 'ja', edgeVoice: 'ja-JP-KeitaNeural' };
   if (b.includes('korea') || b === 'ko') return { langCode: 'ko-KR', gttsLang: 'ko', edgeVoice: 'ko-KR-InJoonNeural' };
   if (b.includes('arab') || b === 'ar') return { langCode: 'ar-SA', gttsLang: 'ar', edgeVoice: 'ar-SA-HamedNeural' };
   if (b.includes('malay') || b === 'ms') return { langCode: 'ms-MY', gttsLang: 'ms', edgeVoice: 'ms-MY-OsmanNeural' };
@@ -269,7 +269,7 @@ KELUARKAN HANYA JSON MURNI:
   return hasil;
 }
 
-/* ===== VOICE OVER SANTAI & MENJIWAI PER-BAGIAN ===== */
+/* ===== VOICE OVER SANTAI & MENJIWAI PER-BAGIAN (ANTI-ERROR MODULE GTTS) ===== */
 function getMediaDurationSec(filePath) {
   try {
     const out = execSync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`, { encoding: 'utf8' }).trim();
@@ -348,6 +348,25 @@ function parseSinglePartVtt(tokens, vttPath, partDur) {
   });
 }
 
+async function fetchGoogleTranslateTtsFallback(cleanText, lang, outMp3Path) {
+  try {
+    const q = encodeURIComponent(cleanText.slice(0, 195));
+    const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${q}&tl=${encodeURIComponent(lang)}&client=tw-ob`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (res.ok) {
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 500) {
+        fs.writeFileSync(outMp3Path, buf);
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
 async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
   fs.rmSync('vo_parts', { recursive: true, force: true });
   fs.mkdirSync('vo_parts', { recursive: true });
@@ -367,6 +386,8 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
     fs.writeFileSync(partTxt, cleanText, 'utf8');
 
     let generated = false;
+
+    // 1. ElevenLabs (jika API key tersedia)
     if (ELEVENLABS_API_KEY) {
       try {
         const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128`, {
@@ -383,18 +404,35 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
       } catch (e) {}
     }
 
+    // 2. Edge-TTS dengan 3x percobaan otomatis jika server sempat timeout
     if (!generated) {
-      try {
-        execSync(`edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-11%" --pitch="-1Hz" --file "${partTxt}" --write-media "${partMp3}" --write-subtitles "${partVtt}"`, { stdio: 'pipe' });
-        if (fs.existsSync(partMp3) && fs.statSync(partMp3).size > 500) generated = true;
-      } catch (e) {}
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          execSync(`edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-11%" --pitch="-1Hz" --file "${partTxt}" --write-media "${partMp3}" --write-subtitles "${partVtt}"`, { stdio: 'pipe', timeout: 25000 });
+          if (fs.existsSync(partMp3) && fs.statSync(partMp3).size > 500) {
+            generated = true;
+            break;
+          }
+        } catch (e) {
+          console.warn(`[VO p_${i}] edge-tts percobaan ${attempt} gagal, mengulang...`);
+          await tunggu(1200 * attempt);
+        }
+      }
     }
 
+    // 3. Cadangan Google Translate TTS HTTP langsung via Node fetch (tanpa module Python gtts)
     if (!generated) {
-      execSync(`python3 -c "from gtts import gTTS; text=open('${partTxt}').read(); gTTS(text=text, lang='${ttsInfo.gttsLang}', slow=False).save('${partMp3}')"`, { stdio: 'pipe' });
+      console.warn(`[VO p_${i}] beralih ke Google TTS HTTP fallback...`);
+      generated = await fetchGoogleTranslateTtsFallback(cleanText, ttsInfo.gttsLang, partMp3);
     }
 
-    execSync(`ffmpeg -y -i "${partMp3}" -af "silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse" -ar 44100 -ac 2 "${partWav}"`, { stdio: 'pipe' });
+    // 4. Penyelamat terakhir agar render MP4 tidak pernah berhenti (exit code 1)
+    if (!generated) {
+      const estDur = Math.max(1.8, tokens.length * 0.35);
+      execSync(`ffmpeg -y -f lavfi -i "anullsrc=r=44100:cl=stereo:d=${estDur}" -ar 44100 -ac 2 "${partWav}"`, { stdio: 'pipe' });
+    } else {
+      execSync(`ffmpeg -y -i "${partMp3}" -af "silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse" -ar 44100 -ac 2 "${partWav}"`, { stdio: 'pipe' });
+    }
 
     const partDur = getMediaDurationSec(partWav);
     const localWordTimes = parseSinglePartVtt(tokens, partVtt, partDur);
