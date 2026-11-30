@@ -61,8 +61,8 @@ function getDimensi(ukuran) {
 
 function getBahasaConfig(bahasa) {
   const b = (bahasa || 'indonesia').toLowerCase().trim();
-  if (b.includes('inggris') || b === 'english' || b === 'en') return { langCode: 'en-US', gttsLang: 'en', edgeVoice: 'en-US-AndrewMultilingualNeural' };
-  if (b.includes('jepang') || b === 'japan' || b === 'ja') return { langCode: 'ja-JP', gttsLang: 'ja', edgeVoice: 'ja-JP-KeitaNeural' };
+  if (b.includes('inggris') || b.includes('english') || b === 'en') return { langCode: 'en-US', gttsLang: 'en', edgeVoice: 'en-US-AndrewMultilingualNeural' };
+  if (b.includes('jepang') || b.includes('japan') || b === 'ja') return { langCode: 'ja-JP', gttsLang: 'ja', edgeVoice: 'ja-JP-KeitaNeural' };
   if (b.includes('korea') || b === 'ko') return { langCode: 'ko-KR', gttsLang: 'ko', edgeVoice: 'ko-KR-InJoonNeural' };
   if (b.includes('arab') || b === 'ar') return { langCode: 'ar-SA', gttsLang: 'ar', edgeVoice: 'ar-SA-HamedNeural' };
   if (b.includes('malay') || b === 'ms') return { langCode: 'ms-MY', gttsLang: 'ms', edgeVoice: 'ms-MY-OsmanNeural' };
@@ -353,12 +353,12 @@ function parseSinglePartVtt(tokens, vttPath, partDur) {
 }
 
 async function rekamDenganElevenLabs(cleanText, outMp3) {
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128`, {
         method: 'POST',
         headers: { 'xi-api-key': ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(20000),
         body: JSON.stringify({
           text: cleanText,
           model_id: 'eleven_multilingual_v2',
@@ -368,9 +368,13 @@ async function rekamDenganElevenLabs(cleanText, outMp3) {
       if (res.ok) {
         const buf = Buffer.from(await res.arrayBuffer());
         if (buf.length > 500) { fs.writeFileSync(outMp3, buf); return true; }
+      } else {
+        const errTxt = await res.text().catch(() => '');
+        console.warn(`[ElevenLabs] HTTP ${res.status}: ${errTxt.slice(0, 120)}`);
+        if (res.status === 401 || res.status === 403 || res.status === 429) return false;
       }
     } catch (e) {}
-    await tunggu(1200 * attempt);
+    await tunggu(800);
   }
   return false;
 }
@@ -385,7 +389,6 @@ function rekamDenganEdgeTts(partTxt, outMp3, outVtt, edgeVoice) {
 }
 
 async function rekamDenganGoogleTtsKonsisten(cleanText, lang, outMp3, prefixId) {
-  // Pecah teks jika > 180 karakter agar tidak terpotong batas Google Translate TTS
   const chunks = [];
   let sisa = cleanText;
   while (sisa.length > 0) {
@@ -440,8 +443,8 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
   const lineTimings = [];
   let cursorSec = 0;
 
-  // Mesin suara dikunci untuk SELURUH video begitu bagian pertama berhasil direkam (100% 1 suara!)
-  let lockedEngine = ELEVENLABS_API_KEY ? 'elevenlabs' : 'auto';
+  // 'auto' akan menguji mesin suara di bagian 1 lalu MENGUNCI 1 mesin suara tersebut untuk seluruh 9 bagian!
+  let lockedEngine = 'auto';
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i][2];
@@ -455,25 +458,41 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
 
     let generated = false;
 
-    if (lockedEngine === 'elevenlabs') {
-      generated = await rekamDenganElevenLabs(cleanText, partMp3);
-    } else if (lockedEngine === 'auto') {
-      // Uji Edge-TTS (2 percobaan cepat di bagian 1). Jika sukses -> kunci ke Edge-TTS untuk semua 9 bagian.
-      // Jika IP server diblokir Edge-TTS -> langsung kunci ke Google TTS untuk semua 9 bagian agar suara tetap 100% seragam!
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        if (rekamDenganEdgeTts(partTxt, partMp3, partVtt, ttsInfo.edgeVoice)) {
+    if (lockedEngine === 'auto') {
+      // 1. Jika ada ELEVENLABS_API_KEY, uji dulu di bagian 1. Jika valid -> kunci ke ElevenLabs untuk semua bagian.
+      if (ELEVENLABS_API_KEY) {
+        if (await rekamDenganElevenLabs(cleanText, partMp3)) {
           generated = true;
-          lockedEngine = 'edge';
-          console.log(`[VO] Mesin suara dikunci ke Edge-TTS (${ttsInfo.edgeVoice}) untuk seluruh video.`);
-          break;
+          lockedEngine = 'elevenlabs';
+          console.log('[VO] Mesin suara dikunci ke ElevenLabs untuk seluruh video.');
+        } else {
+          console.warn('[VO] ElevenLabs gagal/kuota habis di bagian 1, beralih ke suara tunggal cadangan...');
         }
-        await tunggu(1000);
       }
+
+      // 2. Jika belum berhasil, uji Edge-TTS. Jika berhasil -> kunci ke Edge-TTS untuk semua bagian.
       if (!generated) {
-        console.warn(`[VO] Edge-TTS dibatasi di server ini. Mengunci seluruh video ke 1 suara Google TTS (${ttsInfo.gttsLang})...`);
-        generated = await rekamDenganGoogleTtsKonsisten(cleanText, ttsInfo.gttsLang, partMp3, `p_${i}`);
-        if (generated) lockedEngine = 'google';
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          if (rekamDenganEdgeTts(partTxt, partMp3, partVtt, ttsInfo.edgeVoice)) {
+            generated = true;
+            lockedEngine = 'edge';
+            console.log(`[VO] Mesin suara dikunci ke Edge-TTS (${ttsInfo.edgeVoice}) untuk seluruh video.`);
+            break;
+          }
+          await tunggu(900);
+        }
       }
+
+      // 3. Jika Edge-TTS juga diblokir IP server, kunci seluruh video ke 1 suara Google TTS (tl=id) dari awal sampai akhir!
+      if (!generated) {
+        console.warn(`[VO] Mengunci seluruh video ke 1 suara Google TTS (${ttsInfo.gttsLang})...`);
+        if (await rekamDenganGoogleTtsKonsisten(cleanText, ttsInfo.gttsLang, partMp3, `p_${i}`)) {
+          generated = true;
+          lockedEngine = 'google';
+        }
+      }
+    } else if (lockedEngine === 'elevenlabs') {
+      generated = await rekamDenganElevenLabs(cleanText, partMp3);
     } else if (lockedEngine === 'edge') {
       for (let attempt = 1; attempt <= 5; attempt++) {
         if (rekamDenganEdgeTts(partTxt, partMp3, partVtt, ttsInfo.edgeVoice)) {
