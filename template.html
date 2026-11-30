@@ -33,7 +33,7 @@ cv.height = H;
 const WATERMARK = DATA.watermark || '';
 const PAL = Object.assign({ accent: '#38bdf8', accent2: '#facc15', text: '#ffffff' }, DATA.palette || {});
 const TX = DATA.tx || {};
-const COVER_HOLD = Number(DATA.coverHold) || 1.65;
+const COVER_HOLD = Number(DATA.coverHold) || 1.75;
 
 var tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
 
@@ -112,7 +112,7 @@ function setupLinesTimeline(audioDur) {
   const exact = Array.isArray(DATA.lineTimings) ? DATA.lineTimings : null;
 
   L = rawLines.map(item => {
-    const row = [item[0] || 'b1', item[1] || 'n', item[2] || '', item[3] || 'zoom_flash', item[4] || null, item[5] || ''];
+    const row = [item[0] || 'b1', item[1] || 'n', item[2] || '', item[3] || 'curtain_wipe', item[4] || null, item[5] || ''];
     row.t0 = 0;
     row.t1 = 1;
     row.wordTimes = [];
@@ -134,10 +134,10 @@ function setupLinesTimeline(audioDur) {
       if (L[i + 1].t0 > L[i].t1) L[i].t1 = L[i + 1].t0;
     }
     const lastEnd = L[L.length - 1].t1;
-    LEN = Math.max(lastEnd + 1.2, (audioDur ? COVER_HOLD + audioDur + 0.5 : lastEnd + 1.2));
+    LEN = Math.max(lastEnd + 1.3, (audioDur ? COVER_HOLD + audioDur + 0.6 : lastEnd + 1.3));
     L[L.length - 1].t1 = LEN;
   } else {
-    const speakDur = Math.max(12, audioDur || (L.length * 4.0));
+    const speakDur = Math.max(14, audioDur || (L.length * 4.5));
     const weights = L.map(r => Math.max(4, r[2].length));
     const totW = weights.reduce((a, b) => a + b, 0);
     let cur = COVER_HOLD;
@@ -157,7 +157,7 @@ function setupLinesTimeline(audioDur) {
       cur += dur;
     });
 
-    LEN = cur + 1.2;
+    LEN = cur + 1.3;
     L[L.length - 1].t1 = LEN;
   }
 }
@@ -170,7 +170,7 @@ function lineAt(t) {
   return Math.max(0, L.length - 1);
 }
 
-/* ===== 3. HELPER & BACKGROUND SEJARAH YANG RAME, HIDUP & SEIMBANG ===== */
+/* ===== 3. HELPER & BACKGROUND SEJARAH + ANIMASI KEJADIAN DRAMATIS (GUNUNG MELETUS / AWAN PANAS) ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   X.fillStyle = f;
   if (s) { X.strokeStyle = s; X.lineWidth = lw; }
@@ -180,30 +180,144 @@ const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   if (s) X.stroke();
 };
 
-function drawCloud(cx, cy, sc) {
+function drawCloud(cx, cy, sc, alpha = 0.55) {
   X.save();
   X.translate(cx, cy);
   X.scale(sc, sc);
-  X.fillStyle = 'rgba(255, 255, 255, 0.52)';
+  X.fillStyle = `rgba(255, 255, 255, ${alpha})`;
   X.beginPath();
-  X.arc(0, 0, 34, 0, Math.PI * 2);
-  X.arc(30, -8, 42, 0, Math.PI * 2);
-  X.arc(68, 0, 32, 0, Math.PI * 2);
-  X.arc(34, 14, 36, 0, Math.PI * 2);
+  X.arc(0, 0, 36, 0, Math.PI * 2);
+  X.arc(32, -10, 44, 0, Math.PI * 2);
+  X.arc(72, 0, 34, 0, Math.PI * 2);
+  X.arc(36, 14, 38, 0, Math.PI * 2);
   X.fill();
   X.restore();
 }
 
-function drawSceneBackground(bgImg) {
+// Efek latar dramatis penuh untuk kejadian aksi VO (misalnya gunung meletus duarr, awan panas, badai api)
+function drawDramaticEventLayer(bgEffect, dt) {
+  if (bgEffect === 'eruption') {
+    // Kilat ledakan "DUARR!" di awal adegan (0.0 - 0.55 detik)
+    if (dt < 0.55) {
+      const flash = Math.max(0, 1 - dt / 0.55);
+      const rad = 120 + (1 - flash) * 480;
+      const blast = X.createRadialGradient(W / 2, H * 0.42, 10, W / 2, H * 0.42, rad);
+      blast.addColorStop(0, `rgba(255, 251, 235, ${0.95 * flash})`);
+      blast.addColorStop(0.45, `rgba(251, 146, 60, ${0.75 * flash})`);
+      blast.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      X.fillStyle = blast;
+      X.fillRect(0, 0, W, H);
+    }
+
+    // Gunung berapi megah berlekuk halus + kawah menyala + semburan lava & asap tebal
+    const peakY = PORT ? H * 0.43 : H * 0.42;
+    const baseY = H;
+
+    // Kolom asap vulkanik mengepul naik ke langit
+    for (let s = 0; s < 9; s++) {
+      const age = ((tm * 1.1 + s * 0.35) % 3.0) / 3.0;
+      const sy = peakY - age * (PORT ? 360 : 230);
+      const sx = W / 2 + Math.sin(tm * 2.2 + s * 1.7) * (35 + age * 85);
+      const sr = 38 + age * 75;
+      X.fillStyle = `rgba(30, 41, 59, ${(1 - age) * 0.52})`;
+      X.beginPath();
+      X.arc(sx, sy, sr, 0, Math.PI * 2);
+      X.fill();
+    }
+
+    // Badan gunung berapi dengan gradasi tebing vulkanik
+    const mGrad = X.createLinearGradient(W / 2, peakY, W / 2, baseY);
+    mGrad.addColorStop(0, '#334155');
+    mGrad.addColorStop(0.45, '#1e293b');
+    mGrad.addColorStop(1, '#0f172a');
+    X.fillStyle = mGrad;
+    X.beginPath();
+    X.moveTo(-40, baseY);
+    X.quadraticCurveTo(W * 0.28, peakY + 140, W / 2 - 48, peakY);
+    X.lineTo(W / 2 + 48, peakY);
+    X.quadraticCurveTo(W * 0.72, peakY + 140, W + 40, baseY);
+    X.closePath();
+    X.fill();
+
+    // Cahaya kawah & aliran lava oranye-merah menyala menuruni lereng
+    const lavaGlow = X.createRadialGradient(W / 2, peakY, 8, W / 2, peakY, 170);
+    lavaGlow.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+    lavaGlow.addColorStop(0.4, 'rgba(249, 115, 22, 0.72)');
+    lavaGlow.addColorStop(1, 'rgba(220, 38, 38, 0)');
+    X.fillStyle = lavaGlow;
+    X.beginPath();
+    X.arc(W / 2, peakY, 170, 0, Math.PI * 2);
+    X.fill();
+
+    X.strokeStyle = '#fb923c';
+    X.lineWidth = 7;
+    X.lineCap = 'round';
+    [-1, 0, 1].forEach((dir, idx) => {
+      const flowLen = 150 + Math.sin(tm * 5 + idx) * 28;
+      X.beginPath();
+      X.moveTo(W / 2 + dir * 18, peakY + 4);
+      X.quadraticCurveTo(W / 2 + dir * 55, peakY + flowLen * 0.55, W / 2 + dir * 92, peakY + flowLen);
+      X.stroke();
+    });
+
+    // Lontaran batu pijar & bara api beterbangan
+    for (let p = 0; p < 22; p++) {
+      const cycle = ((tm * 1.45 + p * 0.29) % 1.4) / 1.4;
+      const angle = -Math.PI / 2 + ((p % 9) - 4) * 0.22;
+      const dist = cycle * (PORT ? 340 : 230);
+      const px = W / 2 + Math.cos(angle) * dist;
+      const py = peakY + Math.sin(angle) * dist + cycle * cycle * 110;
+      X.fillStyle = p % 2 === 0 ? '#fde047' : '#fb923c';
+      X.globalAlpha = 1 - cycle;
+      X.beginPath();
+      X.arc(px, py, 3.5 + (p % 3) * 1.8, 0, Math.PI * 2);
+      X.fill();
+    }
+    X.globalAlpha = 1;
+  } else if (bgEffect === 'ash_storm' || bgEffect === 'battle_fire') {
+    // Gelombang awan panas / badai abu & bara menyapu layar
+    const col = bgEffect === 'battle_fire' ? 'rgba(239, 68, 68, 0.24)' : 'rgba(148, 163, 184, 0.28)';
+    for (let w = 0; w < 5; w++) {
+      const wy = (PORT ? 220 : 140) + w * 130;
+      const wx = ((tm * (90 + w * 22) + w * 160) % (W + 360)) - 180;
+      X.fillStyle = col;
+      X.beginPath();
+      X.ellipse(wx, wy, 220, 48, 0, 0, Math.PI * 2);
+      X.fill();
+    }
+    for (let a = 0; a < 28; a++) {
+      const ax = (W - ((tm * 160 + a * 97) % (W + 60)));
+      const ay = ((tm * 85 + a * 131) % H);
+      X.fillStyle = bgEffect === 'battle_fire' ? '#fb923c' : '#e2e8f0';
+      X.globalAlpha = 0.55;
+      X.beginPath();
+      X.arc(ax, ay, 2.5 + (a % 3), 0, Math.PI * 2);
+      X.fill();
+    }
+    X.globalAlpha = 1;
+  }
+}
+
+function drawSceneBackground(bgImg, bgEffect = 'epic_sky', dt = 0) {
   const sky = X.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#0284c7');
-  sky.addColorStop(0.55, '#38bdf8');
-  sky.addColorStop(1, '#bae6fd');
+  if (bgEffect === 'eruption') {
+    sky.addColorStop(0, '#450a0a');
+    sky.addColorStop(0.5, '#b91c1c');
+    sky.addColorStop(1, '#f97316');
+  } else if (bgEffect === 'ash_storm') {
+    sky.addColorStop(0, '#1e293b');
+    sky.addColorStop(0.55, '#475569');
+    sky.addColorStop(1, '#94a3b8');
+  } else {
+    sky.addColorStop(0, '#0284c7');
+    sky.addColorStop(0.55, '#38bdf8');
+    sky.addColorStop(1, '#bae6fd');
+  }
   X.fillStyle = sky;
   X.fillRect(0, 0, W, H);
 
   if (bgImg && bgImg.naturalWidth > 0) {
-    const zoom = 1.03 + Math.sin(tm * 0.5) * 0.015;
+    const zoom = 1.04 + Math.sin(tm * 0.5) * 0.015;
     const dx = Math.sin(tm * 0.4) * 8;
     const dy = Math.cos(tm * 0.3) * 5;
     X.save();
@@ -213,50 +327,40 @@ function drawSceneBackground(bgImg) {
     X.restore();
   }
 
-  // Lapisan panorama dinamis (awan berarak halus + siluet perbukitan & arsitektur sejarah di cakrawala)
-  // Supaya tidak pernah sepi/kaku, tapi tetap lembut & seimbang!
+  // Lapisan panorama halus (awan berarak + bukit melengkung lembut + burung terbang)
   const c1x = ((tm * 18) % (W + 260)) - 130;
   const c2x = W - ((tm * 13) % (W + 280)) + 120;
-  drawCloud(c1x, PORT ? 215 : 130, PORT ? 0.95 : 0.8);
-  drawCloud(c2x, PORT ? 330 : 195, PORT ? 0.78 : 0.65);
+  drawCloud(c1x, PORT ? 205 : 125, PORT ? 0.95 : 0.8, bgEffect === 'eruption' ? 0.25 : 0.52);
+  drawCloud(c2x, PORT ? 320 : 190, PORT ? 0.78 : 0.65, bgEffect === 'eruption' ? 0.22 : 0.46);
 
-  // Siluet perbukitan & pilar bersejarah lembut di cakrawala bawah
-  const horY = PORT ? H * 0.72 : H * 0.74;
-  X.fillStyle = 'rgba(15, 35, 68, 0.16)';
-  X.beginPath();
-  X.moveTo(0, H);
-  X.lineTo(0, horY);
-  X.quadraticCurveTo(W * 0.25, horY - 58, W * 0.52, horY - 12);
-  X.quadraticCurveTo(W * 0.78, horY + 28, W, horY - 42);
-  X.lineTo(W, H);
-  X.closePath();
-  X.fill();
+  // Lapisan kejadian dramatis penuh jika mode adegan memicu aksi (seperti gunung meletus duarr!)
+  drawDramaticEventLayer(bgEffect, dt);
 
-  // Burung-burung kecil terbang pelan di kejauhan
-  X.strokeStyle = 'rgba(15, 23, 42, 0.32)';
-  X.lineWidth = 2;
-  for (let b = 0; b < 3; b++) {
-    const bx = ((W * 0.2 + b * 65 + tm * 24) % (W + 80)) - 40;
-    const by = (PORT ? 265 : 155) + b * 22 + Math.sin(tm * 4 + b) * 4;
-    const flap = Math.sin(tm * 9 + b * 1.5) * 5;
-    X.beginPath();
-    X.moveTo(bx - 10, by - flap);
-    X.quadraticCurveTo(bx - 4, by - 5, bx, by);
-    X.quadraticCurveTo(bx + 4, by - 5, bx + 10, by - flap);
-    X.stroke();
+  // Burung-burung kecil terbang pelan di kejauhan saat cuaca normal
+  if (bgEffect === 'epic_sky') {
+    X.strokeStyle = 'rgba(15, 23, 42, 0.32)';
+    X.lineWidth = 2;
+    for (let b = 0; b < 3; b++) {
+      const bx = ((W * 0.2 + b * 65 + tm * 24) % (W + 80)) - 40;
+      const by = (PORT ? 260 : 150) + b * 22 + Math.sin(tm * 4 + b) * 4;
+      const flap = Math.sin(tm * 9 + b * 1.5) * 5;
+      X.beginPath();
+      X.moveTo(bx - 10, by - flap);
+      X.quadraticCurveTo(bx - 4, by - 5, bx, by);
+      X.quadraticCurveTo(bx + 4, by - 5, bx + 10, by - flap);
+      X.stroke();
+    }
   }
 
-  // Vignette ringan agar teks terbaca tajam
   const vg = X.createLinearGradient(0, 0, 0, H);
-  vg.addColorStop(0, 'rgba(7, 18, 42, 0.24)');
+  vg.addColorStop(0, 'rgba(7, 18, 42, 0.25)');
   vg.addColorStop(0.35, 'rgba(255, 255, 255, 0.03)');
-  vg.addColorStop(0.75, 'rgba(7, 18, 42, 0.12)');
-  vg.addColorStop(1, 'rgba(7, 18, 42, 0.34)');
+  vg.addColorStop(0.75, 'rgba(7, 18, 42, 0.14)');
+  vg.addColorStop(1, 'rgba(7, 18, 42, 0.36)');
   X.fillStyle = vg;
   X.fillRect(0, 0, W, H);
 
-  // Partikel cahaya hangat melayang
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 16; i++) {
     const px = ((i * 137 + tm * (15 + (i % 3) * 6)) % (W + 40)) - 20;
     const py = H - ((i * 173 + tm * (21 + (i % 4) * 7)) % H);
     const rad = 2.0 + (i % 3) * 1.2;
@@ -315,7 +419,7 @@ function drawCharacterHalfBody(x, bottomY, targetH) {
   X.restore();
 }
 
-/* ===== 5. RENDER B-ROLL HD FULL LAYAR (PERTAHANKAN!) ===== */
+/* ===== 5. RENDER B-ROLL HD FULL LAYAR (LABEL 100% SINKRON DENGAN GAMBAR) ===== */
 function drawCrispHdAsset(img, cx, cy, size, animType = 'pulse', dt = 0, borderCol = PAL.accent2) {
   const tPop = Math.min(1, dt / 0.36);
   const elastic = tPop < 1 ? (1 - Math.pow(1 - tPop, 3) * Math.cos(tPop * Math.PI * 1.3)) : 1;
@@ -350,8 +454,8 @@ function drawCrispHdAsset(img, cx, cy, size, animType = 'pulse', dt = 0, borderC
   X.shadowOffsetY = 14;
 
   const glassGrad = X.createLinearGradient(-cardR, -cardR, cardR, cardR);
-  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-  glassGrad.addColorStop(1, 'rgba(224, 242, 254, 0.88)');
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
+  glassGrad.addColorStop(1, 'rgba(224, 242, 254, 0.90)');
   BOX(-cardR, -cardR, cardR * 2, cardR * 2, 36, glassGrad, borderCol, 4);
   X.shadowColor = 'transparent';
 
@@ -434,18 +538,18 @@ function renderFullBrollScene(meta, dt) {
   }
 
   if (meta.badge1) {
-    const bw = 195;
+    const bw = 210;
     const by = stageY + iconSize * 0.64;
-    BOX(W / 2 - offset - bw / 2, by, bw, 34, 17, 'rgba(15, 23, 42, 0.92)', PAL.accent, 2.5);
+    BOX(W / 2 - offset - bw / 2, by, bw, 36, 18, 'rgba(15, 23, 42, 0.94)', PAL.accent, 2.5);
     X.fillStyle = '#ffffff'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, by + 17);
+    X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, by + 18);
   }
   if (meta.badge2) {
-    const bw = 195;
+    const bw = 210;
     const by = stageY + iconSize * 0.64;
-    BOX(W / 2 + offset - bw / 2, by, bw, 34, 17, 'rgba(15, 23, 42, 0.92)', PAL.accent2, 2.5);
+    BOX(W / 2 + offset - bw / 2, by, bw, 36, 18, 'rgba(15, 23, 42, 0.94)', PAL.accent2, 2.5);
     X.fillStyle = '#ffffff'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, by + 17);
+    X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, by + 18);
   }
 
   if (meta.sub) {
@@ -461,7 +565,7 @@ function renderFullBrollScene(meta, dt) {
   }
 }
 
-/* ===== 6. SCENE DEFINITIONS + EFEK TRANSISI PERGANTIAN ADEGAN ===== */
+/* ===== 6. SCENE DEFINITIONS + TRANSISI SINEMATIK TERLIHAT JELAS ===== */
 const SCN = {
   cover: function() {
     if (TX.kicker) {
@@ -532,10 +636,15 @@ const SCN = {
     drawCharacterHalfBody(W / 2, H, PORT ? 655 : 435);
   },
 
+  // Mode khusus kejadian dramatis penuh di background (tanpa kotak B-Roll menghalangi aksi!)
+  bg_drama: function() {
+    drawCharacterHalfBody(W / 2, H, PORT ? 625 : 415);
+  },
+
   b1: function(dt) {
     const row = L[li];
     const meta = row && row[4];
-    if (meta && typeof meta === 'object') renderFullBrollScene(meta, dt);
+    if (meta && meta.brollType === 'full_broll') renderFullBrollScene(meta, dt);
     else drawCharacterHalfBody(W / 2, H, PORT ? 645 : 425);
   },
 
@@ -570,27 +679,50 @@ const SCN = {
 
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
-// Efek transisi visual halus di setiap pergantian adegan (0.28 detik pertama tiap adegan)
+// Transisi sinematik yang benar-benar terlihat jelas di setiap pergantian adegan (0.42 detik)
 function drawSceneTransitionOverlay(trAge, trType) {
-  if (trAge < 0 || trAge > 0.28) return;
-  const p = 1 - trAge / 0.28; // 1 -> 0
+  const dur = 0.42;
+  if (trAge < 0 || trAge > dur) return;
+  const p = 1 - trAge / dur; // 1.0 -> 0.0
+  const ease = p * p;
+
   X.save();
-  if (trType === 'slide_wipe') {
-    X.fillStyle = `rgba(255, 255, 255, ${0.32 * p})`;
-    const wipeW = W * p;
-    X.fillRect(W - wipeW, 0, wipeW, H);
-  } else if (trType === 'iris_pop') {
-    X.strokeStyle = PAL.accent2;
-    X.globalAlpha = 0.55 * p;
-    X.lineWidth = 18 * p;
-    const rad = (1 - p) * Math.max(W, H) * 0.75;
+  if (trType === 'curtain_wipe') {
+    // Tirai diagonal menyapu mulus dari kanan ke kiri dengan garis aksen emas
+    const wipeX = W * (1 - ease);
+    X.fillStyle = 'rgba(15, 23, 42, 0.85)';
     X.beginPath();
-    X.arc(W / 2, H / 2, rad, 0, Math.PI * 2);
+    X.moveTo(wipeX, 0);
+    X.lineTo(W, 0);
+    X.lineTo(W, H);
+    X.lineTo(Math.max(0, wipeX - 90), H);
+    X.closePath();
+    X.fill();
+
+    X.strokeStyle = PAL.accent2;
+    X.lineWidth = 8;
+    X.beginPath();
+    X.moveTo(wipeX, 0);
+    X.lineTo(Math.max(0, wipeX - 90), H);
+    X.stroke();
+  } else if (trType === 'iris_zoom') {
+    // Cincin iris cahaya membesar dari tengah layar
+    const maxR = Math.hypot(W, H) * 0.65;
+    const curR = (1 - ease) * maxR;
+    X.strokeStyle = PAL.accent2;
+    X.lineWidth = 26 * ease;
+    X.globalAlpha = 0.85 * ease;
+    X.beginPath();
+    X.arc(W / 2, H / 2, curR, 0, Math.PI * 2);
     X.stroke();
   } else {
-    // zoom_flash / fade_glow
-    X.fillStyle = `rgba(255, 255, 255, ${0.38 * p * p})`;
+    // flash_slide: Kilat cahaya sinematik + garis sapuan terang
+    X.fillStyle = `rgba(255, 255, 255, ${0.65 * ease})`;
     X.fillRect(0, 0, W, H);
+    const barY = H * (1 - ease);
+    X.fillStyle = PAL.accent2;
+    X.globalAlpha = 0.8 * ease;
+    X.fillRect(0, barY - 12, W, 24);
   }
   X.restore();
 }
@@ -722,26 +854,34 @@ window.__renderFrameAt = function(tSec) {
   ampS += (a - ampS) * 0.48;
 
   const row = L[li];
+  const meta = (row && row[4]) || {};
+  const bgEffect = tm < COVER_HOLD ? 'epic_sky' : (meta.bgEffect || 'epic_sky');
   const lineBgStr = (tm >= COVER_HOLD && row && row[5]) ? row[5] : DATA.coverBgSvg;
   const activeBgImg = SVG_CACHE.get(lineBgStr) || COVER_BG_IMG;
 
   const trAge = tm - trT;
-  const trType = (row && row[3]) ? row[3] : 'zoom_flash';
+  const trType = (row && row[3]) ? row[3] : 'curtain_wipe';
+  const lineStart = (row && typeof row.t0 === 'number') ? row.t0 : 0;
+  const dt = tm < COVER_HOLD ? tm : Math.max(0, tm - lineStart);
 
   X.clearRect(0, 0, W, H);
   X.save();
-  // Zoom masuk lembut 1.04 -> 1.00 pada 0.25 detik pertama pergantian adegan
-  if (trAge >= 0 && trAge < 0.25 && tm >= COVER_HOLD) {
-    const z = 1 + (1 - trAge / 0.25) * 0.035;
+
+  // Efek kamera saat transisi (zoom + geser masuk) & getaran halus saat gunung meletus
+  if (trAge >= 0 && trAge < 0.35 && tm >= COVER_HOLD) {
+    const p = 1 - trAge / 0.35;
+    const z = 1 + p * p * 0.07;
     X.translate(W / 2, H / 2);
     X.scale(z, z);
     X.translate(-W / 2, -H / 2);
   }
+  if (bgEffect === 'eruption' && dt < 0.9 && tm >= COVER_HOLD) {
+    const shake = (1 - dt / 0.9) * 9;
+    X.translate(Math.sin(tm * 55) * shake, Math.cos(tm * 48) * shake * 0.7);
+  }
 
-  drawSceneBackground(activeBgImg);
+  drawSceneBackground(activeBgImg, bgEffect, dt);
 
-  const lineStart = (row && typeof row.t0 === 'number') ? row.t0 : 0;
-  const dt = tm < COVER_HOLD ? tm : Math.max(0, tm - lineStart);
   const fn = SCN[curSc] || SCN.b1;
   fn(dt);
 
