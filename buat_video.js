@@ -61,7 +61,7 @@ function getDimensi(ukuran) {
 
 function getBahasaConfig(bahasa) {
   const b = (bahasa || 'indonesia').toLowerCase().trim();
-  if (b.includes('inggris') || b.includes('english') || b === 'en') return { langCode: 'en-US', gttsLang: 'en', edgeVoice: 'en-US-AndrewMultilingualNeural' };
+  if (b.includes('inggris') || b === 'english' || b === 'en') return { langCode: 'en-US', gttsLang: 'en', edgeVoice: 'en-US-AndrewMultilingualNeural' };
   if (b.includes('jepang') || b === 'japan' || b === 'ja') return { langCode: 'ja-JP', gttsLang: 'ja', edgeVoice: 'ja-JP-KeitaNeural' };
   if (b.includes('korea') || b === 'ko') return { langCode: 'ko-KR', gttsLang: 'ko', edgeVoice: 'ko-KR-InJoonNeural' };
   if (b.includes('arab') || b === 'ar') return { langCode: 'ar-SA', gttsLang: 'ar', edgeVoice: 'ar-SA-HamedNeural' };
@@ -273,7 +273,7 @@ KELUARKAN HANYA JSON MURNI:
   return hasil;
 }
 
-/* ===== VOICE OVER SANTAI & MENJIWAI — DIKUNCI 100% 1 SUARA KONSISTEN ===== */
+/* ===== VOICE OVER SANTAI & MENJIWAI — AUTO-LOCK 1 MESIN SUARA UNTUK SELURUH VIDEO ===== */
 function getMediaDurationSec(filePath) {
   try {
     const out = execSync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`, { encoding: 'utf8' }).trim();
@@ -352,6 +352,86 @@ function parseSinglePartVtt(tokens, vttPath, partDur) {
   });
 }
 
+async function rekamDenganElevenLabs(cleanText, outMp3) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128`, {
+        method: 'POST',
+        headers: { 'xi-api-key': ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(30000),
+        body: JSON.stringify({
+          text: cleanText,
+          model_id: 'eleven_multilingual_v2',
+          voice_settings: { stability: 0.36, similarity_boost: 0.82, style: 0.65, use_speaker_boost: true }
+        })
+      });
+      if (res.ok) {
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length > 500) { fs.writeFileSync(outMp3, buf); return true; }
+      }
+    } catch (e) {}
+    await tunggu(1200 * attempt);
+  }
+  return false;
+}
+
+function rekamDenganEdgeTts(partTxt, outMp3, outVtt, edgeVoice) {
+  try {
+    execSync(`edge-tts --voice "${edgeVoice}" --rate="-11%" --pitch="-1Hz" --file "${partTxt}" --write-media "${outMp3}" --write-subtitles "${outVtt}"`, { stdio: 'pipe', timeout: 25000 });
+    return fs.existsSync(outMp3) && fs.statSync(outMp3).size > 500;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function rekamDenganGoogleTtsKonsisten(cleanText, lang, outMp3, prefixId) {
+  // Pecah teks jika > 180 karakter agar tidak terpotong batas Google Translate TTS
+  const chunks = [];
+  let sisa = cleanText;
+  while (sisa.length > 0) {
+    if (sisa.length <= 180) { chunks.push(sisa); break; }
+    let potong = sisa.lastIndexOf(' ', 180);
+    if (potong < 50) potong = 180;
+    chunks.push(sisa.slice(0, potong).trim());
+    sisa = sisa.slice(potong).trim();
+  }
+
+  const chunkFiles = [];
+  for (let c = 0; c < chunks.length; c++) {
+    const cFile = path.join('vo_parts', `${prefixId}_c${c}.mp3`);
+    let ok = false;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunks[c])}&tl=${encodeURIComponent(lang)}&client=tw-ob`;
+        const res = await fetch(url, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+          signal: AbortSignal.timeout(15000)
+        });
+        if (res.ok) {
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (buf.length > 400) {
+            fs.writeFileSync(cFile, buf);
+            ok = true;
+            break;
+          }
+        }
+      } catch (e) {}
+      await tunggu(800 * attempt);
+    }
+    if (!ok) return false;
+    chunkFiles.push(cFile);
+  }
+
+  if (chunkFiles.length === 1) {
+    fs.copyFileSync(chunkFiles[0], outMp3);
+  } else {
+    const listFile = path.join('vo_parts', `${prefixId}_list.txt`);
+    fs.writeFileSync(listFile, chunkFiles.map(f => `file '${path.resolve(f)}'`).join('\n'), 'utf8');
+    execSync(`ffmpeg -y -f concat -safe 0 -i "${listFile}" -c copy "${outMp3}"`, { stdio: 'pipe' });
+  }
+  return fs.existsSync(outMp3) && fs.statSync(outMp3).size > 400;
+}
+
 async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
   fs.rmSync('vo_parts', { recursive: true, force: true });
   fs.mkdirSync('vo_parts', { recursive: true });
@@ -360,8 +440,8 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
   const lineTimings = [];
   let cursorSec = 0;
 
-  // Kunci 1 mesin suara saja untuk seluruh video agar karakter vokal tidak pernah berubah di tengah jalan
-  const mesinSuara = ELEVENLABS_API_KEY ? 'elevenlabs' : 'edge';
+  // Mesin suara dikunci untuk SELURUH video begitu bagian pertama berhasil direkam (100% 1 suara!)
+  let lockedEngine = ELEVENLABS_API_KEY ? 'elevenlabs' : 'auto';
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i][2];
@@ -375,45 +455,39 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
 
     let generated = false;
 
-    if (mesinSuara === 'elevenlabs') {
-      for (let attempt = 1; attempt <= 4; attempt++) {
-        try {
-          const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}?output_format=mp3_44100_128`, {
-            method: 'POST',
-            headers: { 'xi-api-key': ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(30000),
-            body: JSON.stringify({
-              text: cleanText,
-              model_id: 'eleven_multilingual_v2',
-              voice_settings: { stability: 0.36, similarity_boost: 0.82, style: 0.65, use_speaker_boost: true }
-            })
-          });
-          if (res.ok) {
-            fs.writeFileSync(partMp3, Buffer.from(await res.arrayBuffer()));
-            generated = true;
-            break;
-          }
-        } catch (e) {}
-        await tunggu(1500 * attempt);
-      }
-    } else {
-      // 100% memakai suara tunggal edgeVoice (contoh: id-ID-ArdiNeural) dengan retry bertahap agar tidak pernah pindah ke suara cewek Google TTS
-      for (let attempt = 1; attempt <= 6; attempt++) {
-        try {
-          execSync(`edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-11%" --pitch="-1Hz" --file "${partTxt}" --write-media "${partMp3}" --write-subtitles "${partVtt}"`, { stdio: 'pipe', timeout: 30000 });
-          if (fs.existsSync(partMp3) && fs.statSync(partMp3).size > 500) {
-            generated = true;
-            break;
-          }
-        } catch (e) {
-          console.warn(`[VO p_${i}] ${ttsInfo.edgeVoice} percobaan ${attempt}/6 gagal, mengulang...`);
-          await tunggu(1500 * attempt);
+    if (lockedEngine === 'elevenlabs') {
+      generated = await rekamDenganElevenLabs(cleanText, partMp3);
+    } else if (lockedEngine === 'auto') {
+      // Uji Edge-TTS (2 percobaan cepat di bagian 1). Jika sukses -> kunci ke Edge-TTS untuk semua 9 bagian.
+      // Jika IP server diblokir Edge-TTS -> langsung kunci ke Google TTS untuk semua 9 bagian agar suara tetap 100% seragam!
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        if (rekamDenganEdgeTts(partTxt, partMp3, partVtt, ttsInfo.edgeVoice)) {
+          generated = true;
+          lockedEngine = 'edge';
+          console.log(`[VO] Mesin suara dikunci ke Edge-TTS (${ttsInfo.edgeVoice}) untuk seluruh video.`);
+          break;
         }
+        await tunggu(1000);
       }
+      if (!generated) {
+        console.warn(`[VO] Edge-TTS dibatasi di server ini. Mengunci seluruh video ke 1 suara Google TTS (${ttsInfo.gttsLang})...`);
+        generated = await rekamDenganGoogleTtsKonsisten(cleanText, ttsInfo.gttsLang, partMp3, `p_${i}`);
+        if (generated) lockedEngine = 'google';
+      }
+    } else if (lockedEngine === 'edge') {
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        if (rekamDenganEdgeTts(partTxt, partMp3, partVtt, ttsInfo.edgeVoice)) {
+          generated = true;
+          break;
+        }
+        await tunggu(1200 * attempt);
+      }
+    } else if (lockedEngine === 'google') {
+      generated = await rekamDenganGoogleTtsKonsisten(cleanText, ttsInfo.gttsLang, partMp3, `p_${i}`);
     }
 
     if (!generated) {
-      throw new Error(`Gagal merekam suara tunggal ${ttsInfo.edgeVoice} pada bagian ${i + 1} setelah 6 percobaan.`);
+      throw new Error(`Gagal merekam suara tunggal (${lockedEngine}) pada bagian ${i + 1}.`);
     }
 
     execSync(`ffmpeg -y -i "${partMp3}" -af "silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB,areverse" -ar 44100 -ac 2 "${partWav}"`, { stdio: 'pipe' });
@@ -438,8 +512,7 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
       cursorSec += PAUSE_BETWEEN_PARTS;
     }
 
-    // Jeda kecil antar-request agar server TTS tidak kena rate-limit
-    await tunggu(350);
+    await tunggu(300);
   }
 
   fs.writeFileSync('vo_concat.txt', concatList.join('\n'), 'utf8');
