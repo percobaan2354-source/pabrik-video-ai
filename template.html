@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none}
 html,body{width:100%;height:100%;background:#04060b;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;color:#f8fafc}
-.app,.frame{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#070c1b;overflow:hidden}
+.app,.frame{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#0ea5e9;overflow:hidden}
 canvas#cv{width:100%;height:100%;display:block}
 </style>
 </head>
@@ -61,7 +61,7 @@ function svgToDataUrl(svgStr) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(clean);
 }
 
-/* ===== 2. AUDIO ENVELOPE & TIMELINE SINKRON INTONASI VO ===== */
+/* ===== 2. AUDIO ENVELOPE & TIMELINE SINKRON WORD-BOUNDARY VO ===== */
 let ENV = null, ampS = 0;
 
 async function decodeAudioEnvelope(url) {
@@ -93,13 +93,12 @@ async function decodeAudioEnvelope(url) {
   }
 }
 
-// Bobot kata memperhitungkan suku kata + jeda napas pada koma, titik, tanda tanya/seru
 function wordWeight(w) {
   const clean = w.replace(/\*/g, '');
   const syl = Math.max(1, (clean.toLowerCase().replace(/ai|au|oi|ei/g, 'a').match(/[aiueo]/g) || []).length);
   let pauseBonus = 0;
-  if (/,/.test(clean)) pauseBonus += 1.6;
-  if (/[.!?]/.test(clean)) pauseBonus += 2.4;
+  if (/,/.test(clean)) pauseBonus += 1.5;
+  if (/[.!?]/.test(clean)) pauseBonus += 2.2;
   return syl + 0.8 + pauseBonus;
 }
 
@@ -133,8 +132,7 @@ function setupLinesTimeline(audioDur) {
     LEN = Math.max(lastEnd + 1.2, (audioDur ? COVER_HOLD + audioDur + 0.6 : lastEnd + 1.2));
     L[L.length - 1].t1 = LEN;
   } else {
-    // Sisakan sedikit waktu akhir untuk jeda antar kalimat agar subtitle tidak lari duluan
-    const speakDur = Math.max(12, (audioDur ? audioDur - 0.15 : L.length * 4.0));
+    const speakDur = Math.max(12, (audioDur ? audioDur - 0.1 : L.length * 4.0));
     const weights = L.map(r => Math.max(4, r[2].split(/\s+/).filter(Boolean).reduce((a, w) => a + wordWeight(w), 0)));
     const totW = weights.reduce((a, b) => a + b, 0);
     let cur = COVER_HOLD;
@@ -170,7 +168,7 @@ function lineAt(t) {
   return Math.max(0, L.length - 1);
 }
 
-/* ===== 3. HELPER & RENDER BACKGROUND PER ADEGAN ===== */
+/* ===== 3. HELPER & RENDER BACKGROUND CERAH SESUAI KEYWORD JUDUL ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   X.fillStyle = f;
   if (s) { X.strokeStyle = s; X.lineWidth = lw; }
@@ -181,11 +179,16 @@ const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
 };
 
 function drawSceneBackground(bgImg) {
-  X.fillStyle = '#091229';
+  // Langit cerah default jika SVG sedang dimuat
+  const sky = X.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#0284c7');
+  sky.addColorStop(0.55, '#38bdf8');
+  sky.addColorStop(1, '#bae6fd');
+  X.fillStyle = sky;
   X.fillRect(0, 0, W, H);
 
   if (bgImg && bgImg.naturalWidth > 0) {
-    const zoom = 1.03 + Math.sin(tm * 0.55) * 0.015;
+    const zoom = 1.03 + Math.sin(tm * 0.5) * 0.015;
     const dx = Math.sin(tm * 0.4) * 8;
     const dy = Math.cos(tm * 0.3) * 5;
     X.save();
@@ -195,20 +198,22 @@ function drawSceneBackground(bgImg) {
     X.restore();
   }
 
+  // Pencahayaan tipis hanya di bagian paling atas & bawah agar teks tetap kontras tapi background tetap CERAH!
   const vg = X.createLinearGradient(0, 0, 0, H);
-  vg.addColorStop(0, 'rgba(6,12,28,0.28)');
-  vg.addColorStop(0.5, 'rgba(6,12,28,0.08)');
-  vg.addColorStop(1, 'rgba(6,12,28,0.45)');
+  vg.addColorStop(0, 'rgba(7, 18, 42, 0.28)');
+  vg.addColorStop(0.3, 'rgba(255, 255, 255, 0.04)');
+  vg.addColorStop(0.75, 'rgba(7, 18, 42, 0.12)');
+  vg.addColorStop(1, 'rgba(7, 18, 42, 0.36)');
   X.fillStyle = vg;
   X.fillRect(0, 0, W, H);
 
-  // Partikel cahaya melayang lembut
-  for (let i = 0; i < 18; i++) {
+  // Kilau partikel udara cerah melayang
+  for (let i = 0; i < 16; i++) {
     const px = ((i * 137 + tm * (14 + (i % 3) * 6)) % (W + 40)) - 20;
     const py = H - ((i * 173 + tm * (20 + (i % 4) * 7)) % H);
-    const rad = 1.8 + (i % 3) * 1.1;
-    X.fillStyle = i % 2 === 0 ? PAL.accent : PAL.accent2;
-    X.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(tm * 2.1 + i));
+    const rad = 2.0 + (i % 3) * 1.2;
+    X.fillStyle = '#ffffff';
+    X.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(tm * 2.0 + i));
     X.beginPath();
     X.arc(px, py, rad, 0, Math.PI * 2);
     X.fill();
@@ -216,25 +221,15 @@ function drawSceneBackground(bgImg) {
   X.globalAlpha = 1;
 }
 
-/* ===== 4. KARAKTER SETENGAH BADAN PERSIS SEPERTI VIDEO CONTOH (video_2.mp4) ===== */
+/* ===== 4. KARAKTER SETENGAH BADAN BESAR PERSIS 1:1 SEPERTI VIDEO CONTOH (video_2.mp4) ===== */
 function drawCharacterHalfBody(x, bottomY, targetH) {
   const bob = Math.sin(tm * 3.1) * 4.0 - ampS * 6.5;
-  const tilt = Math.sin(tm * 2.0) * 0.016;
+  const tilt = Math.sin(tm * 2.0) * 0.015;
   const sy = 1 + ampS * 0.025 + Math.sin(tm * 3.1) * 0.007;
   const sx = 1 / sy;
 
   X.save();
-  // Soft backlight di belakang karakter
-  const glowY = bottomY - targetH * 0.55;
-  const cg = X.createRadialGradient(x, glowY, 20, x, glowY, targetH * 0.65);
-  cg.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-  cg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  X.fillStyle = cg;
-  X.beginPath();
-  X.arc(x, glowY, targetH * 0.65, 0, Math.PI * 2);
-  X.fill();
-
-  // Clip area agar rapi dari bawah ke atas (setengah badan menapak tepat di bottomY)
+  // Clip rapat di bottomY sehingga potongannya presisi setengah badan di batas bawah
   X.beginPath();
   X.rect(0, 0, W, bottomY);
   X.clip();
@@ -244,87 +239,79 @@ function drawCharacterHalfBody(x, bottomY, targetH) {
   X.scale(sx, sy);
 
   if (CHAR_IMG && CHAR_IMG.naturalWidth > 0) {
-    // Crop 56% bagian atas gambar (kepala sampai hoodie dada atas) -> SETENGAH BADAN PERSIS CONTOH!
+    // Potong 49% bagian atas gambar karakter (kepala keriting, kacamata, bahu & hoodie dada atas)
+    // Persis proporsi setengah badan besar di video_2.mp4!
     const srcW = CHAR_IMG.naturalWidth;
-    const srcH = CHAR_IMG.naturalHeight * 0.56;
+    const srcH = CHAR_IMG.naturalHeight * 0.49;
     const ratio = srcW / srcH;
     const dh = targetH;
     const dw = dh * ratio;
     X.imageSmoothingEnabled = false;
-    X.drawImage(CHAR_IMG, 0, 0, srcW, srcH, -dw / 2, -dh + 14, dw, dh);
+    X.drawImage(CHAR_IMG, 0, 0, srcW, srcH, -dw / 2, -dh + 18, dw, dh);
     X.imageSmoothingEnabled = true;
   } else {
-    BOX(-180, -targetH, 360, targetH, 40, '#18181b', PAL.accent2, 3);
+    BOX(-220, -targetH, 440, targetH, 48, '#18181b', PAL.accent2, 3);
   }
   X.restore();
 }
 
-/* ===== 5. RENDER OBJEK 3D BERBENTUK SEMPURNA (STIKER 3D & B-ROLL 3D) ===== */
-function draw3DObject(img, cx, cy, size, animType = 'pulse', dt = 0, accentCol = PAL.accent) {
-  const tPop = Math.min(1, dt / 0.35);
+/* ===== 5. RENDER B-ROLL TAJAM, BERBINGKAI & HIDUP (ANTI-BURIK) ===== */
+function drawCrispBrollCard(img, cx, cy, size, animType = 'pulse', dt = 0, borderCol = PAL.accent2) {
+  const tPop = Math.min(1, dt / 0.34);
   const elastic = tPop < 1 ? (1 - Math.pow(1 - tPop, 3) * Math.cos(tPop * Math.PI * 1.4)) : 1;
 
-  let scale = 0.80 + 0.20 * elastic;
+  let scale = 0.82 + 0.18 * elastic;
   let ox = 0, oy = 0, rot = 0;
 
   if (animType === 'pulse') {
-    scale *= 1 + Math.sin(tm * 4.0) * 0.045;
+    scale *= 1 + Math.sin(tm * 4.0) * 0.04;
     oy = Math.sin(tm * 2.6) * 6;
   } else if (animType === 'bounce') {
-    oy = -Math.abs(Math.sin(tm * 4.2)) * 13;
+    oy = -Math.abs(Math.sin(tm * 4.2)) * 12;
   } else if (animType === 'orbit') {
-    ox = Math.cos(tm * 2.8) * 10;
-    oy = Math.sin(tm * 2.8) * 8;
-    rot = Math.sin(tm * 2.2) * 0.05;
+    ox = Math.cos(tm * 2.8) * 9;
+    oy = Math.sin(tm * 2.8) * 7;
+    rot = Math.sin(tm * 2.2) * 0.04;
   } else if (animType === 'flow') {
-    ox = Math.sin(tm * 3.4) * 10;
+    ox = Math.sin(tm * 3.4) * 9;
     oy = Math.cos(tm * 2.4) * 5;
   } else {
-    oy = Math.sin(tm * 3.0) * 8;
+    oy = Math.sin(tm * 3.0) * 7;
   }
-
-  // Pedestal bayangan kontak 3D di bawah objek
-  X.fillStyle = 'rgba(2, 5, 14, 0.62)';
-  X.beginPath();
-  X.ellipse(cx + ox * 0.4, cy + size * 0.54, size * 0.44 * scale, size * 0.09 * scale, 0, 0, Math.PI * 2);
-  X.fill();
-
-  // Pendar rim cahaya 3D di belakang objek
-  const ag = X.createRadialGradient(cx + ox, cy + oy, size * 0.05, cx + ox, cy + oy, size * 0.64);
-  ag.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-  ag.addColorStop(0.7, 'rgba(250, 204, 21, 0.08)');
-  ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  X.fillStyle = ag;
-  X.beginPath();
-  X.arc(cx + ox, cy + oy, size * 0.64, 0, Math.PI * 2);
-  X.fill();
 
   X.save();
   X.translate(cx + ox, cy + oy);
   X.rotate(rot);
   X.scale(scale, scale);
 
-  // Drop shadow 3D agar objek tampak terangkat dari layar
-  X.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  X.shadowBlur = 18;
-  X.shadowOffsetX = 6;
+  // Kartu Showcase 3D Cerah & Tajam di belakang ilustrasi agar visual bersih, kontras, dan tidak burik
+  const cardR = size * 0.56;
+  X.shadowColor = 'rgba(7, 18, 42, 0.38)';
+  X.shadowBlur = 22;
   X.shadowOffsetY = 12;
 
+  const cardGrad = X.createLinearGradient(-cardR, -cardR, cardR, cardR);
+  cardGrad.addColorStop(0, 'rgba(15, 23, 42, 0.86)');
+  cardGrad.addColorStop(1, 'rgba(30, 41, 59, 0.92)');
+  BOX(-cardR, -cardR, cardR * 2, cardR * 2, 32, cardGrad, borderCol, 3.5);
+  X.shadowColor = 'transparent';
+
+  // Sorotan cahaya lembut di dalam kartu
+  const innerGlow = X.createRadialGradient(0, -size * 0.12, 8, 0, 0, cardR * 0.9);
+  innerGlow.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
+  innerGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  X.fillStyle = innerGlow;
+  X.beginPath();
+  X.roundRect(-cardR, -cardR, cardR * 2, cardR * 2, 32);
+  X.fill();
+
   if (img && img.naturalWidth > 0) {
-    X.drawImage(img, -size / 2, -size / 2, size, size);
-  } else {
-    // Fallback bola 3D glossy jika gambar gagal dimuat
-    const g3d = X.createRadialGradient(-size * 0.14, -size * 0.16, size * 0.04, 0, 0, size * 0.42);
-    g3d.addColorStop(0, '#ffffff');
-    g3d.addColorStop(0.3, accentCol);
-    g3d.addColorStop(1, '#0f172a');
-    X.fillStyle = g3d;
-    X.beginPath();
-    X.arc(0, 0, size * 0.40, 0, Math.PI * 2);
-    X.fill();
+    X.imageSmoothingEnabled = true;
+    X.imageSmoothingQuality = 'high';
+    const drawSz = size * 0.88;
+    X.drawImage(img, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
   }
 
-  X.shadowColor = 'transparent';
   X.restore();
 }
 
@@ -335,11 +322,11 @@ function renderBrollScene(meta, dt) {
   const img1 = SVG_CACHE.get(meta.svg1) || null;
   const img2 = SVG_CACHE.get(meta.svg2) || img1;
 
-  const topY = PORT ? 82 : 50;
+  const topY = PORT ? 78 : 48;
   const kicker = (meta.kicker || '').toUpperCase();
   if (kicker) {
-    const kw = Math.min(340, Math.max(175, kicker.length * 13 + 48));
-    BOX(W / 2 - kw / 2, topY, kw, 32, 16, PAL.accent2, null, 0);
+    const kw = Math.min(340, Math.max(180, kicker.length * 13 + 48));
+    BOX(W / 2 - kw / 2, topY, kw, 32, 16, PAL.accent2, '#0f172a', 2);
     X.fillStyle = '#070c1b';
     X.font = '900 13px "Segoe UI",sans-serif';
     X.textAlign = 'center';
@@ -359,71 +346,60 @@ function renderBrollScene(meta, dt) {
     X.fillText(title, W / 2, topY + 72);
   }
 
-  // B-Roll 3D Kecil di atas (memberi ruang karakter setengah badan di bawah) vs B-Roll 3D Gede di tengah
-  const stageY = isSmall ? (PORT ? 345 : 240) : (PORT ? 445 : 315);
-  const iconSize = isSmall ? (PORT ? 175 : 140) : (PORT ? 235 : 195);
-  const offset = isSmall ? (PORT ? 150 : 205) : (PORT ? 174 : 245);
+  // Posisi B-Roll Kecil di atas (memberi ruang penuh karakter setengah badan besar di bawah)
+  // vs B-Roll Gede di tengah layar
+  const stageY = isSmall ? (PORT ? 335 : 235) : (PORT ? 445 : 315);
+  const iconSize = isSmall ? (PORT ? 185 : 145) : (PORT ? 245 : 200);
+  const offset = isSmall ? (PORT ? 156 : 210) : (PORT ? 178 : 250);
 
-  if (layout === 'split_compare') {
-    const boxW = isSmall ? (PORT ? 268 : 310) : (PORT ? 310 : 370);
-    const boxH = isSmall ? (PORT ? 248 : 200) : (PORT ? 315 : 260);
-    BOX(W / 2 - offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 24, 'rgba(14,24,52,0.82)', PAL.accent, 2.5);
-    BOX(W / 2 + offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 24, 'rgba(14,24,52,0.82)', PAL.accent2, 2.5);
-    draw3DObject(img1, W / 2 - offset, stageY - 16, iconSize * 0.86, anim, dt, PAL.accent);
-    draw3DObject(img2, W / 2 + offset, stageY - 16, iconSize * 0.86, anim, dt, PAL.accent2);
-    X.font = '800 16px "Segoe UI",sans-serif';
-    X.textAlign = 'center';
-    X.fillStyle = PAL.accent;
-    X.fillText((meta.badge1 || '').slice(0, 18), W / 2 - offset, stageY + boxH / 2 - 24);
+  if (layout === 'process_flow') {
+    drawCrispBrollCard(img1, W / 2 - offset, stageY, iconSize * 0.94, anim, dt, PAL.accent);
+    drawCrispBrollCard(img2, W / 2 + offset, stageY, iconSize * 0.94, anim, dt, PAL.accent2);
+
+    const pulseX = Math.sin(tm * 5.5) * 6;
     X.fillStyle = PAL.accent2;
-    X.fillText((meta.badge2 || '').slice(0, 18), W / 2 + offset, stageY + boxH / 2 - 24);
-  } else if (layout === 'process_flow') {
-    draw3DObject(img1, W / 2 - offset, stageY, iconSize * 0.92, anim, dt, PAL.accent);
-    draw3DObject(img2, W / 2 + offset, stageY, iconSize * 0.92, anim, dt, PAL.accent2);
-    const pulseX = Math.sin(tm * 5.5) * 7;
-    X.fillStyle = PAL.accent2;
+    X.strokeStyle = '#0f172a';
+    X.lineWidth = 2.5;
     X.beginPath();
-    X.moveTo(W / 2 - 22 + pulseX, stageY - 10);
-    X.lineTo(W / 2 + 10 + pulseX, stageY - 10);
-    X.lineTo(W / 2 + 10 + pulseX, stageY - 20);
-    X.lineTo(W / 2 + 30 + pulseX, stageY);
-    X.lineTo(W / 2 + 10 + pulseX, stageY + 20);
-    X.lineTo(W / 2 + 10 + pulseX, stageY + 10);
-    X.lineTo(W / 2 - 22 + pulseX, stageY + 10);
+    X.moveTo(W / 2 - 20 + pulseX, stageY - 10);
+    X.lineTo(W / 2 + 8 + pulseX, stageY - 10);
+    X.lineTo(W / 2 + 8 + pulseX, stageY - 20);
+    X.lineTo(W / 2 + 28 + pulseX, stageY);
+    X.lineTo(W / 2 + 8 + pulseX, stageY + 20);
+    X.lineTo(W / 2 + 8 + pulseX, stageY + 10);
+    X.lineTo(W / 2 - 20 + pulseX, stageY + 10);
     X.closePath();
     X.fill();
-
-    if (meta.badge1) {
-      BOX(W / 2 - offset - 90, stageY + iconSize * 0.56, 180, 32, 16, 'rgba(15,23,42,0.9)', PAL.accent, 2);
-      X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center';
-      X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, stageY + iconSize * 0.56 + 16);
-    }
-    if (meta.badge2) {
-      BOX(W / 2 + offset - 90, stageY + iconSize * 0.56, 180, 32, 16, 'rgba(15,23,42,0.9)', PAL.accent2, 2);
-      X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center';
-      X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, stageY + iconSize * 0.56 + 16);
-    }
+    X.stroke();
   } else {
-    draw3DObject(img1, W / 2 - offset, stageY, iconSize, anim, dt, PAL.accent);
-    draw3DObject(img2, W / 2 + offset, stageY, iconSize, anim, dt, PAL.accent2);
-    if (meta.badge1) {
-      X.fillStyle = PAL.accent; X.font = '800 17px "Segoe UI",sans-serif'; X.textAlign = 'center';
-      X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, stageY + iconSize * 0.62);
-    }
-    if (meta.badge2) {
-      X.fillStyle = PAL.accent2; X.font = '800 17px "Segoe UI",sans-serif'; X.textAlign = 'center';
-      X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, stageY + iconSize * 0.62);
-    }
+    drawCrispBrollCard(img1, W / 2 - offset, stageY, iconSize, anim, dt, PAL.accent);
+    drawCrispBrollCard(img2, W / 2 + offset, stageY, iconSize, anim, dt, PAL.accent2);
+  }
+
+  // Badge label di bawah masing-masing kartu B-Roll
+  if (meta.badge1) {
+    const bw = 190;
+    const by = stageY + iconSize * 0.62;
+    BOX(W / 2 - offset - bw / 2, by, bw, 32, 16, 'rgba(15, 23, 42, 0.92)', PAL.accent, 2);
+    X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, by + 16);
+  }
+  if (meta.badge2) {
+    const bw = 190;
+    const by = stageY + iconSize * 0.62;
+    BOX(W / 2 + offset - bw / 2, by, bw, 32, 16, 'rgba(15, 23, 42, 0.92)', PAL.accent2, 2);
+    X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, by + 16);
   }
 
   if (isSmall) {
-    // Karakter setengah badan besar & jelas persis seperti contoh video_2.mp4!
-    drawCharacterHalfBody(W / 2, H, PORT ? 465 : 320);
+    // Karakter setengah badan BESAR persis 1:1 seperti video contoh (video_2.mp4)!
+    drawCharacterHalfBody(W / 2, H, PORT ? 555 : 370);
   } else if (meta.sub) {
     const subTxt = meta.sub.trim();
     const pw = Math.min(W - 80, Math.max(360, subTxt.length * 12 + 60));
-    const py = PORT ? 755 : 500;
-    BOX(W / 2 - pw / 2, py, pw, 44, 14, PAL.accent2, '#78350f', 2);
+    const py = PORT ? 760 : 505;
+    BOX(W / 2 - pw / 2, py, pw, 44, 14, PAL.accent2, '#0f172a', 2.5);
     X.fillStyle = '#070c1b';
     X.font = '900 17px "Segoe UI",sans-serif';
     X.textAlign = 'center';
@@ -432,7 +408,7 @@ function renderBrollScene(meta, dt) {
   }
 }
 
-/* ===== 6. SCENE DEFINITIONS (SAMPUL STIKER 3D, ADEGAN B-ROLL 3D, CTA, OUTRO) ===== */
+/* ===== 6. SCENE DEFINITIONS (SAMPUL, ADEGAN B-ROLL, OUTRO YOUTUBE — TANPA CTA) ===== */
 const SCN = {
   cover: function() {
     if (TX.kicker) {
@@ -467,7 +443,7 @@ const SCN = {
       X.fillText(TX.watch.toUpperCase(), W / 2, wy + 18);
     }
 
-    // 2 Stiker Sampul 3D berbentuk sempurna
+    // 2 Stiker Sampul 3D Detail Tinggi
     const iconY = PORT ? 465 : 340;
     const iconOff = PORT ? 232 : 340;
     const bobL = Math.sin(tm * 3) * 6;
@@ -480,11 +456,10 @@ const SCN = {
       X.save();
       X.translate(item.x, item.y);
 
-      // Badge 3D bervolume dengan rim tebal & kilau atas
       const bg3d = X.createLinearGradient(-56, -56, 56, 56);
       bg3d.addColorStop(0, '#1e293b');
       bg3d.addColorStop(1, '#090d1a');
-      X.shadowColor = 'rgba(0,0,0,0.65)';
+      X.shadowColor = 'rgba(0,0,0,0.55)';
       X.shadowBlur = 16;
       X.shadowOffsetY = 8;
       X.fillStyle = bg3d;
@@ -493,63 +468,31 @@ const SCN = {
       X.beginPath(); X.arc(0, 0, 58, 0, Math.PI * 2); X.fill(); X.stroke();
       X.shadowColor = 'transparent';
 
-      // Kilau lengkung 3D di atas stiker
-      X.strokeStyle = 'rgba(255,255,255,0.28)';
-      X.lineWidth = 3;
-      X.beginPath(); X.arc(0, 0, 50, Math.PI * 1.15, Math.PI * 1.85); X.stroke();
-
       if (item.img && item.img.naturalWidth > 0) {
-        X.drawImage(item.img, -40, -40, 80, 80);
+        X.imageSmoothingEnabled = true;
+        X.imageSmoothingQuality = 'high';
+        X.drawImage(item.img, -42, -42, 84, 84);
       }
       X.restore();
     });
 
-    // Karakter setengah badan persis seperti contoh video_2.mp4 00:00!
-    drawCharacterHalfBody(W / 2, H, PORT ? 500 : 340);
+    // Karakter setengah badan BESAR persis 1:1 seperti video_2.mp4 00:00!
+    drawCharacterHalfBody(W / 2, H, PORT ? 605 : 400);
   },
 
   b1: function(dt) {
     const row = L[li];
     const meta = row && row[4];
     if (meta && typeof meta === 'object') renderBrollScene(meta, dt);
-    else drawCharacterHalfBody(W / 2, H, PORT ? 485 : 330);
-  },
-
-  cta: function() {
-    const cw = W - (PORT ? 112 : 420);
-    const ch = PORT ? 275 : 225;
-    const cy = PORT ? 175 : 65;
-    BOX(W / 2 - cw / 2, cy, cw, ch, 24, 'rgba(13,22,45,0.94)', PAL.accent2, 3);
-
-    BOX(W / 2 - 95, cy + 26, 190, 28, 14, PAL.accent2, null, 0);
-    X.fillStyle = '#070c1b';
-    X.font = '900 12px "Segoe UI",sans-serif';
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
-    X.fillText('INFO KREATOR', W / 2, cy + 40);
-
-    X.fillStyle = PAL.text;
-    X.font = `900 ${PORT ? 32 : 28}px "Segoe UI",sans-serif`;
-    X.fillText(`${TX.ctaA || ''} ${TX.ctaB || ''}`.trim().toUpperCase(), W / 2, cy + 96);
-
-    X.fillStyle = '#cbd5e1';
-    X.font = '600 17px "Segoe UI",sans-serif';
-    X.fillText((TX.ctaSub || '').slice(0, 52), W / 2, cy + 136);
-
-    BOX(W / 2 - 185, cy + 174, 370, 54, 27, PAL.accent2, null, 0);
-    X.fillStyle = '#070c1b';
-    X.font = '900 20px "Segoe UI",sans-serif';
-    X.fillText((TX.ctaBio || '').toUpperCase(), W / 2, cy + 201);
-
-    drawCharacterHalfBody(W / 2, H, PORT ? 465 : 320);
+    else drawCharacterHalfBody(W / 2, H, PORT ? 580 : 385);
   },
 
   end: function() {
-    // Karakter setengah badan berdiri tepat di atas kotak sumber outro (persis video_2.mp4 00:41!)
+    // Karakter setengah badan besar di atas kotak sumber outro (persis video_2.mp4 00:41!)
     const cw = W - (PORT ? 92 : 380);
     const ch = 128;
     const cy = H - 156;
-    drawCharacterHalfBody(W / 2, cy + 6, PORT ? 430 : 295);
+    drawCharacterHalfBody(W / 2, cy + 8, PORT ? 520 : 340);
 
     BOX(W / 2 - cw / 2, cy, cw, ch, 18, 'rgba(11,19,43,0.95)', PAL.accent2, 2.5);
     X.textAlign = 'center';
@@ -576,7 +519,7 @@ const SCN = {
 
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
-/* ===== 7. SUBTITLE KARAOKE AKURAT MENGIKUTI INTONASI SUARA VO (TIDAK NGEBUT) ===== */
+/* ===== 7. SUBTITLE KARAOKE SINKRON WORD-BOUNDARY VO (ANTI-KECEPATAN & ANTI-KELAMBATAN) ===== */
 function drawSubs() {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
@@ -599,7 +542,6 @@ function drawSubs() {
     activeIdx = Math.floor(prog * tokens.length);
   }
 
-  // Tampilkan 6 kata per halaman (2 baris x 3 kata) mengikuti kata yang sedang diucapkan VO
   const wordsPerPage = PORT ? 6 : 10;
   const pageIdx = Math.floor(activeIdx / wordsPerPage);
   const pageStart = pageIdx * wordsPerPage;
