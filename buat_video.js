@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap Utuh: Judul -> Naskah -> Keyword BG -> B-Roll & Stiker 3D -> VO Manusia Asli & Render) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (Pipeline 6 Tahap Utuh: Judul -> Naskah Tanpa CTA -> Keyword BG Cerah -> B-Roll Detail -> VO & Word-Sync VTT -> Render) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -145,81 +145,78 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`Gagal menjalankan ${namaTahap} dari Gemini API.`);
 }
 
-/* ===== TAHAP 2: NULIS NASKAH DULU (DENGAN INTONASI & JEDA MANUSIA ASLI) ===== */
+/* ===== TAHAP 2: NULIS NASKAH DULU (MURNI STORYTELLING YOUTUBE, TANPA CTA) ===== */
 async function tahap2NulisNaskah(ttsInfo) {
-  const prompt = `Kamu adalah penulis naskah storytelling viral yang gaya bicaranya SANGAT NATURAL seperti manusia asli mengobrol (bukan gaya baca berita kaku).
+  const prompt = `Kamu adalah penulis naskah YouTube Shorts / video storytelling viral yang gaya bicaranya SANGAT NATURAL seperti manusia asli mengobrol.
 Judul yang diterima: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tulis naskah VO lengkap terbagi menjadi 10 bagian berurutan dari awal sampai akhir khusus membahas "${JUDUL}".
-ATURAN INTONASI & GAYA BICARA MANUSIA ASLI:
-- Gunakan bahasa lisan yang mengalir, hidup, dan ekspresif.
-- Sisipkan tanda baca jeda alami (koma ',', elipsis '...', tanda tanya '?', tanda seru '!') di tempat narator mengambil napas atau memberi penekanan emosi.
-- Panjang tiap bagian ideal 8-12 kata.
-- Tandai 1-2 kata kunci di setiap bagian dengan *kata* untuk highlight karaoke.
-- Tentukan "brollType": "small_broll" (B-Roll 3D kecil di atas + karakter setengah badan di bawah) atau "full_broll" (B-Roll 3D gede memenuhi panggung).
+Tulis naskah VO lengkap terbagi menjadi 9 bagian berurutan khusus membahas "${JUDUL}".
+ATURAN WAJIB:
+- DILARANG KERAS memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun! Fokus 100% membangun cerita berkualitas untuk channel YouTube.
+- Gunakan bahasa lisan alami seperti manusia asli bercerita, sisipkan tanda baca jeda napas (koma ',', tanda tanya '?', tanda seru '!').
+- Panjang tiap bagian 8-12 kata.
+- Tandai 1-2 kata penting di setiap bagian dengan *kata* untuk highlight kuning.
+- Tentukan "brollType": "small_broll" (B-Roll di atas + karakter setengah badan besar di bawah) atau "full_broll" (B-Roll gede di tengah layar).
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
-  "videoTitle": "Judul video menarik",
-  "videoDesc": "Deskripsi singkat 2 kalimat",
-  "videoTags": "#edukasi #faktaunik #storytelling",
+  "videoTitle": "Judul video YouTube menarik",
+  "videoDesc": "Deskripsi video 2 kalimat",
+  "videoTags": "#edukasi #faktaunik #storytelling #youtube",
   "sources": ["Referensi Utama Topik", "Sumber Pendukung"],
   "parts": [
-    {"part": 0, "role": "hook", "brollType": "small_broll", "vo": "Pernah dengar nggak, kenapa tempat ini disebut *paling misterius?*"},
-    {"part": 1, "role": "story", "brollType": "full_broll", "vo": "Kalimat fakta awal dengan jeda alami... 8-12 kata."},
-    {"part": 2, "role": "story", "brollType": "full_broll", "vo": "Kalimat penjelasan proses dengan intonasi hidup 8-12 kata."},
-    {"part": 3, "role": "story", "brollType": "small_broll", "vo": "Nah, fakta mengejutkannya ternyata *bukan cuma itu!*"},
-    {"part": 4, "role": "story", "brollType": "full_broll", "vo": "Kalimat bukti nyata 8-12 kata."},
-    {"part": 5, "role": "story", "brollType": "full_broll", "vo": "Kalimat dampak atau perbandingan 8-12 kata."},
-    {"part": 6, "role": "cta",   "brollType": "none",       "vo": "Mau bikin video bercerita keren *kayak gini?*"},
-    {"part": 7, "role": "cta",   "brollType": "none",       "vo": "Cek *link di bio* buat tools pembuatnya!"},
-    {"part": 8, "role": "moral", "brollType": "full_broll", "vo": "Kalimat pesan utama yang menyentuh 8-12 kata."},
-    {"part": 9, "role": "outro", "brollType": "none",       "vo": "Kalau kamu sendiri, berani nggak datang *ke sana?*"}
+    {"part": 0, "role": "hook",  "brollType": "small_broll", "vo": "Kalimat hook pembuka 8-12 kata yang bikin penasaran!"},
+    {"part": 1, "role": "story", "brollType": "full_broll",  "vo": "Kalimat fakta awal mula kejadian 8-12 kata."},
+    {"part": 2, "role": "story", "brollType": "full_broll",  "vo": "Kalimat detail proses atau peristiwa 8-12 kata."},
+    {"part": 3, "role": "story", "brollType": "small_broll", "vo": "Kalimat fakta mengejutkan di baliknya 8-12 kata!"},
+    {"part": 4, "role": "story", "brollType": "full_broll",  "vo": "Kalimat bukti nyata atau fenomena unik 8-12 kata."},
+    {"part": 5, "role": "story", "brollType": "full_broll",  "vo": "Kalimat dampak besar atau perkembangan terkini 8-12 kata."},
+    {"part": 6, "role": "story", "brollType": "small_broll", "vo": "Kalimat sisi menarik yang jarang diketahui orang 8-12 kata."},
+    {"part": 7, "role": "moral", "brollType": "full_broll",  "vo": "Kalimat kesimpulan utama yang berkesan 8-12 kata."},
+    {"part": 8, "role": "outro", "brollType": "none",        "vo": "Pertanyaan penutup singkat untuk memancing komentar penonton?"}
   ]
 }`;
 
   const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Nulis Naskah');
-  if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 8) {
+  if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah dari Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3: DETEKSI KEYWORD JUDUL & GAMBAR BACKGROUND PER ADEGAN ===== */
+/* ===== TAHAP 3: DETEKSI KEYWORD JUDUL & GAMBAR BACKGROUND CERAH PER ADEGAN ===== */
 async function tahap3GambarBackgroundPerAdegan(naskah, dim) {
   const kataJudul = JUDUL.split(/\s+/).filter(Boolean).join(', ');
   const daftarBagian = naskah.parts.map(p => `Bagian ${p.part} (${p.role}): "${p.vo}"`).join('\n');
 
-  const prompt = `Kamu adalah Background Artist animasi 2D/3D berkelas.
+  const prompt = `Kamu adalah Background Artist animasi 2D/3D modern dengan gaya visual CERAH, SEGAR, dan ENAK DILIHAT.
 Judul Video: "${JUDUL}"
 Daftar Kata dalam Judul: [${kataJudul}]
 Ukuran Kanvas: ${dim.width}x${dim.height} (viewBox wajib: '0 0 ${dim.width} ${dim.height}')
 
-PROSEDUR WAJIB PENENTUAN BACKGROUND DARI JUDUL:
-1. Baca judul "${JUDUL}" dan periksa setiap kata di dalamnya ([${kataJudul}]).
-2. Cari kata yang paling konkret/pasaran sebagai latar tempat utama (contoh: jika ada kata "Gunung" -> latar pegunungan megah & kabut/pohon pinus; jika "Laut/Hiu/Kapal" -> latar samudra/bawah laut; jika "Istana/Kerajaan" -> latar siluet istana & taman malam; jika "Otak/AI/Teknologi" -> latar ruang futuristik/jaringan cahaya; jika "Hutan/Desa" -> latar pepohonan & rumah desa malam).
-3. Jika tidak ada kata tempat langsung di judul, pilih opsi kedua: lingkungan yang paling identik/mirip dengan makna keseluruhan judul "${JUDUL}".
-4. Terapkan lingkungan utama dari keyword judul tersebut secara KONSISTEN pada semua bagian (Bagian 0 sampai Bagian ${naskah.parts.length - 1}), sambil menyesuaikan pencahayaan/suasana dengan kalimat VO di tiap bagian!
+PROSEDUR WAJIB PENENTUAN BACKGROUND CERAH DARI JUDUL:
+1. Baca judul "${JUDUL}" dan periksa kata-katanya ([${kataJudul}]) untuk menentukan latar tempat utama (contoh: Gunung/Krakatau -> panorama pegunungan megah & langit biru cerah berawan putih; Laut -> lautan biru toska jernih & sinar matahari; Kota/Istana -> arsitektur megah di bawah langit biru/sore cerah; Sains/Otak -> ruang laboratorium/langit biru cerah bercahaya).
+2. WAJIB CUACA CERAH / TERANG / SEGAR: DILARANG membuat background hitam pekat atau malam gelap gulita! Gunakan langit biru cerah (#1d4ed8 -> #38bdf8 -> #bae6fd), atau biru toska cerah, atau langit golden hour hangat yang terang sehingga seluruh layar tampak hidup, bersih, dan nyaman ditonton!
+3. Terapkan latar tempat dari keyword judul tersebut pada semua bagian (Bagian 0 sampai Bagian ${naskah.parts.length - 1}) dengan variasi sudut pandang/detail sesuai kalimat VO tiap bagian.
 
 Naskah per bagian:
 ${daftarBagian}
 
-ATURAN TEKNIS SVG BACKGROUND:
-- Gunakan palet malam/atmosferik yang kaya & hidup (seperti biru malam berbintang dengan bulan purnama, siluet bukit/gunung berlapis, pepohonan/bangunan siluet di bagian bawah, dan cahaya ambient — BUKAN layar kosong atau garis abstrak aneh!).
-- Pastikan tiap "bgSvg" memiliki minimal 12 elemen vektor (linearGradient langit, bulan/cahaya utama, bintang/partikel, 3 lapisan siluet landscape sesuai keyword judul).
+ATURAN TEKNIS SVG:
+- Tiap "bgSvg" wajib memiliki minimal 12 elemen vektor berlapis (linearGradient langit cerah, matahari/cahaya lembut, awan putih berlapis, siluet gunung/laut/bangunan sesuai keyword judul dengan warna-warna harmonis).
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
-  "detectedKeyword": "Keyword tempat yang dipilih dari judul",
+  "detectedKeyword": "Keyword tempat cerah dari judul",
   "backgrounds": [
     {"part": 0, "bgSvg": "<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>"}
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 3 - Keyword Judul & Background');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 3 - Keyword Judul & Background Cerah');
   if (hasil && hasil.detectedKeyword) {
-    console.log('Keyword Background dari Judul:', hasil.detectedKeyword);
+    console.log('Keyword Background Cerah dari Judul:', hasil.detectedKeyword);
   }
   const mapBg = new Map();
   if (hasil && Array.isArray(hasil.backgrounds)) {
@@ -230,39 +227,39 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
   return mapBg;
 }
 
-/* ===== TAHAP 4: BUAT STIKER SAMPUL 3D & B-ROLL 3D KECIL/GEDE PER BAGIAN ===== */
+/* ===== TAHAP 4: BUAT STIKER SAMPUL & B-ROLL DETAIL TINGGI (TAJAM, TIDAK BURIK) ===== */
 async function tahap4BuatBrollDanSampul(naskah, dim) {
   const daftarBagian = naskah.parts.map(p =>
     `Bagian ${p.part} [mode: ${p.brollType}, role: ${p.role}]: "${p.vo}"`
   ).join('\n');
 
-  const prompt = `Kamu adalah 3D Vector Illustrator & Motion Graphic Director.
+  const prompt = `Kamu adalah Senior Vector & 3D Motion Graphic Illustrator.
 Judul Video: "${JUDUL}"
 Ukuran Sampul: ${dim.width}x${dim.height}
 
 Naskah per bagian:
 ${daftarBagian}
 
-TUGAS TAHAP 4 (SEMUA STIKER SAMPUL & SEMUA B-ROLL WAJIB BERGAYA 3D BERBENTUK SEMPURNA!):
-ATURAN WAJIB DESAIN OBJEK 3D DALAM SVG (viewBox='0 0 200 200'):
-- DILARANG KERAS membuat ikon garis tipis atau bentuk gepeng 2D!
-- Setiap objek (baik "sticker1", "sticker2", maupun semua "svg1" dan "svg2" di B-Roll) WAJIB tampak seperti **render objek 3D yang padat, bervolume, dan berbentuk sempurna** dengan cara:
-  1. Menggunakan <defs> berisi <radialGradient> (titik cahaya 3D dari kiri atas ke bayangan gelap di kanan bawah) dan <linearGradient> untuk efek metalik/kaca/plastik 3D.
-  2. Menggambar sisi depan, sisi samping/ketebalan (extrusion 3D), dasar pedestal/bayangan kontak di bawah objek, dan kilau cahaya putih (*glossy specular highlight*) di bagian atas objek.
-  3. Menggambarkan objek nyata yang PERSIS diucapkan oleh VO pada bagian tersebut!
+TUGAS TAHAP 4 (UPGRADE TOTAL KUALITAS VISUAL B-ROLL & STIKER SAMPUL):
+ATURAN WAJIB KUALITAS ILUSTRASI SVG (viewBox='0 0 240 240'):
+- DILARANG KERAS menggambar 1 lingkaran polos, segitiga polos, atau ikon burik seadanya!
+- Setiap ilustrasi ("sticker1", "sticker2", serta semua "svg1" dan "svg2") WAJIB menjadi **ilustrasi vektor kaya detail (minimal 14-20 elemen SVG)** dengan:
+  1. <defs> berisi <linearGradient> & <radialGradient> cerah, kontras, dan mengilap.
+  2. Bentuk objek utama yang jelas & mudah dikenali langsung oleh penonton (misalnya: gunung berapi lengkap dengan kawah, aliran lava oranye menyala, kepulan awan putih & bebatuan; pulau hijau lengkap dengan pohon kelapa, pasir pantai & ombak biru; jam pasir emas detail; roket/kapal/otak/bangunan berarsitektur lengkap).
+  3. Outline gelap tegas (#0f172a, stroke-width="3") + kilau cahaya putih (*specular highlight*) + bayangan 3D agar tampak tajam, bersih, berbentuk, dan sangat enak dilihat!
 
-1. SAMPUL VIDEO ("cover") menyesuaikan judul "${JUDUL}":
+1. SAMPUL VIDEO ("cover") sesuai judul "${JUDUL}":
    - "kicker": kategori 2 kata huruf kapital
    - "t1": baris 1 judul sampul maksimal 3 kata huruf kapital
    - "t2": baris 2 judul sampul maksimal 3 kata huruf kapital
    - "watch": ajakan pill 2-3 kata
-   - "coverBgSvg": SVG latar sampul penuh (<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>) sesuai keyword judul "${JUDUL}".
-   - "sticker1" & "sticker2": 2 stiker 3D (<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>) bervolume 3D sempurna mewakili 2 benda utama judul "${JUDUL}".
-2. B-ROLL 3D KECIL & GEDE PER BAGIAN ("brolls"):
+   - "coverBgSvg": SVG latar sampul cerah & megah (<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>) sesuai keyword judul "${JUDUL}".
+   - "sticker1" & "sticker2": 2 stiker 3D detail tinggi (<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>) mewakili 2 objek utama judul "${JUDUL}".
+2. B-ROLL KECIL & GEDE PER BAGIAN ("brolls"):
    Untuk setiap bagian dengan mode "small_broll" atau "full_broll":
-   - Jika "small_broll": B-Roll 3D di atas + karakter setengah badan di bawah ("sub" = "").
-   - Jika "full_broll": B-Roll 3D gede memenuhi panggung + "sub" (ringkasan 4-6 kata untuk kotak pill kuning).
-   - "svg1" & "svg2": 2 objek 3D bervolume sempurna (<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>) yang sesuai dengan isi VO bagian tersebut.
+   - Jika "small_broll": B-Roll di atas + karakter setengah badan besar di bawah ("sub" = "").
+   - Jika "full_broll": B-Roll gede di tengah + "sub" (ringkasan 4-6 kata untuk kotak pill kuning).
+   - "svg1" & "svg2": 2 ilustrasi detail tinggi (<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>) yang menggambarkan PERSIS apa yang sedang dibicarakan VO pada bagian tersebut.
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
@@ -273,16 +270,10 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
     "t2": "BARIS DUA",
     "watch": "TONTON SAMPAI HABIS",
     "coverBgSvg": "<svg viewBox='0 0 ${dim.width} ${dim.height}' xmlns='http://www.w3.org/2000/svg'>...</svg>",
-    "sticker1": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>",
-    "sticker2": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>"
+    "sticker1": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>",
+    "sticker2": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>"
   },
-  "cta": {
-    "ctaA": "BIKIN VIDEO",
-    "ctaB": "SEPERTI INI",
-    "ctaSub": "Template otomatis siap pakai untuk konten viral",
-    "ctaBio": "CEK LINK DI BIO",
-    "srcLabel": "Sumber"
-  },
+  "srcLabel": "Sumber",
   "brolls": [
     {
       "part": 0,
@@ -292,22 +283,21 @@ KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
       "kicker": "BADGE 1-2 KATA",
       "title": "JUDUL ADEGAN",
       "sub": "",
-      "badge1": "Objek 3D 1",
-      "badge2": "Objek 3D 2",
-      "svg1": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>",
-      "svg2": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...</svg>"
+      "badge1": "Objek 1",
+      "badge2": "Objek 2",
+      "svg1": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>",
+      "svg2": "<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'>...</svg>"
     }
   ]
 }`;
 
-  return await panggilGeminiJSON(prompt, 'Tahap 4 - Stiker 3D & B-Roll 3D');
+  return await panggilGeminiJSON(prompt, 'Tahap 4 - B-Roll Detail & Stiker 3D');
 }
 
 /* ===== RAKIT SEMUA HASIL TAHAP 1-4 UNTUK TAHAP 5 RENDER ===== */
 function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
   const palette = Object.assign({ accent: '#38bdf8', accent2: '#facc15', text: '#ffffff' }, visualPaket.palette || {});
   const cover = visualPaket.cover || {};
-  const cta = visualPaket.cta || {};
   const mapBroll = new Map();
 
   if (Array.isArray(visualPaket.brolls)) {
@@ -316,10 +306,13 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
     });
   }
 
-  const lines = naskah.parts.map((p, idx) => {
+  // Filter otomatis memastikan tidak ada adegan CTA masuk
+  const cleanParts = naskah.parts.filter(p => (p.role || '').toLowerCase() !== 'cta');
+
+  const lines = cleanParts.map((p, idx) => {
     const role = p.role || 'story';
-    const sc = role === 'cta' ? 'cta' : (role === 'outro' ? 'end' : (p.brollType === 'small_broll' ? 'a' : `b${idx}`));
-    const fx = role === 'cta' && idx === 7 ? 'c' : (role === 'outro' ? '' : 'p');
+    const sc = role === 'outro' ? 'end' : (p.brollType === 'small_broll' ? 'a' : `b${idx}`);
+    const fx = role === 'outro' ? '' : 'p';
     const bgSvg = mapBg.get(p.part) || cover.coverBgSvg || '';
     const br = mapBroll.get(p.part) || null;
 
@@ -343,7 +336,7 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
   });
 
   let title = String(naskah.videoTitle || JUDUL).trim();
-  let tags = String(naskah.videoTags || '#edukasi #faktaunik #storytelling').trim();
+  let tags = String(naskah.videoTags || '#edukasi #faktaunik #storytelling #youtube').trim();
   if (dim.aspect === '9/16') {
     if (!title.toLowerCase().includes('#shorts')) title += ' #Shorts';
     if (!tags.toLowerCase().includes('#shorts')) tags += ' #Shorts';
@@ -360,11 +353,7 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
       t1: cover.t1 || '',
       t2: cover.t2 || '',
       watch: cover.watch || '',
-      ctaA: cta.ctaA || 'BIKIN VIDEO',
-      ctaB: cta.ctaB || 'SEPERTI INI',
-      ctaSub: cta.ctaSub || 'Template otomatis siap pakai untuk konten viral',
-      ctaBio: cta.ctaBio || 'CEK LINK DI BIO',
-      src: cta.srcLabel || 'Sumber'
+      src: visualPaket.srcLabel || 'Sumber'
     },
     coverBgSvg: cover.coverBgSvg || '',
     sticker1: cover.sticker1 || '',
@@ -378,7 +367,7 @@ function rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo) {
   };
 }
 
-/* ===== VOICE OVER INTONASI MANUSIA ASLI (ELEVENLABS -> EDGE-TTS -> GTTS) ===== */
+/* ===== VOICE OVER + WORD-LEVEL TIMESTAMPS PRESISI (ELEVENLABS -> EDGE-TTS VTT -> GTTS) ===== */
 function parseElevenLabsAlignment(lineRanges, alignment) {
   if (!alignment || !Array.isArray(alignment.characters) || !Array.isArray(alignment.character_start_times_seconds)) return null;
   const chars = alignment.characters;
@@ -410,7 +399,7 @@ function parseElevenLabsAlignment(lineRanges, alignment) {
       const wEndPos = Math.min(endCharIdx, wPos + Math.max(0, wClean.length - 1));
       const ws = starts[wPos] ?? ss;
       const we = ends[wEndPos] ?? se;
-      wordTimes.push([Number(ws.toFixed(3)), Number(Math.max(ws + 0.06, we).toFixed(3))]);
+      wordTimes.push([Number(ws.toFixed(3)), Number(Math.max(ws + 0.05, we).toFixed(3))]);
       wCursor = Math.min(chars.length, wPos + wClean.length);
     }
 
@@ -419,6 +408,65 @@ function parseElevenLabsAlignment(lineRanges, alignment) {
       se: Number(Math.max(ss + 0.25, se).toFixed(3)),
       wordTimes
     });
+  }
+  return lineTimings;
+}
+
+// Parse file VTT dari edge-tts untuk mendapatkan waktu mulai & selesai SETIAP KATA secara nyata!
+function parseVttTime(ts) {
+  const m = ts.trim().match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/);
+  if (!m) return 0;
+  const h = Number(m[1] || 0);
+  const min = Number(m[2] || 0);
+  const sec = Number(m[3] || 0);
+  const ms = Number((m[4] || '0').padEnd(3, '0').slice(0, 3));
+  return h * 3600 + min * 60 + sec + ms / 1000;
+}
+
+function parseEdgeTtsVtt(lines, vttPath) {
+  if (!fs.existsSync(vttPath)) return null;
+  const rawVtt = fs.readFileSync(vttPath, 'utf8');
+  const cues = [];
+  const blocks = rawVtt.split(/\r?\n\r?\n/);
+
+  for (const blk of blocks) {
+    const lns = blk.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const timeLn = lns.find(s => s.includes('-->'));
+    if (!timeLn) continue;
+    const [tStartStr, tEndStr] = timeLn.split('-->');
+    const startSec = parseVttTime(tStartStr);
+    const endSec = parseVttTime(tEndStr);
+    const textPart = lns.slice(lns.indexOf(timeLn) + 1).join(' ').replace(/<[^>]+>/g, '').trim();
+    if (!textPart) continue;
+
+    // Jika edge-tts mengelompokkan beberapa kata dalam 1 cue, pecah proporsional per kata
+    const subWords = textPart.split(/\s+/).filter(Boolean);
+    const totalChars = subWords.reduce((a, w) => a + w.length, 0) || 1;
+    let curT = startSec;
+    const dur = Math.max(0.05, endSec - startSec);
+    subWords.forEach(sw => {
+      const wd = dur * (sw.length / totalChars);
+      cues.push({ word: sw, ss: curT, se: curT + wd });
+      curT += wd;
+    });
+  }
+
+  if (cues.length === 0) return null;
+
+  const lineTimings = [];
+  let cueIdx = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const tokens = lines[i][2].split(/\s+/).filter(Boolean);
+    const wordTimes = [];
+    for (let w = 0; w < tokens.length; w++) {
+      const cue = cues[Math.min(cues.length - 1, cueIdx)];
+      wordTimes.push([Number(cue.ss.toFixed(3)), Number(Math.max(cue.ss + 0.05, cue.se).toFixed(3))]);
+      if (cueIdx < cues.length - 1) cueIdx++;
+    }
+    const ss = wordTimes.length > 0 ? wordTimes[0][0] : (i > 0 ? lineTimings[i - 1].se : 0);
+    const se = wordTimes.length > 0 ? wordTimes[wordTimes.length - 1][1] : ss + 1.5;
+    lineTimings.push({ ss, se, wordTimes });
   }
   return lineTimings;
 }
@@ -448,7 +496,6 @@ async function buatAudioElevenLabs(lines, outPath) {
         body: JSON.stringify({
           text: fullText,
           model_id: modelId,
-          // Intonasi ekspresif seperti manusia asli bercerita
           voice_settings: { stability: 0.40, similarity_boost: 0.80, style: 0.58, use_speaker_boost: true }
         })
       });
@@ -468,7 +515,6 @@ async function buatAudioTTS(lines, outPath, ttsInfo) {
   const elTimings = await buatAudioElevenLabs(lines, outPath);
   if (elTimings && fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) return elTimings;
 
-  // Format naskah berjeda alami agar edge-tts membacanya dengan intonasi manusia bercerita (tidak terburu-buru)
   const teksBersih = lines.map(l => {
     let s = l[2].replace(/\*/g, '').trim();
     if (!/[.!?]$/.test(s)) s += '.';
@@ -477,8 +523,16 @@ async function buatAudioTTS(lines, outPath, ttsInfo) {
   fs.writeFileSync('naskah_vo.txt', teksBersih, 'utf8');
 
   try {
-    execSync(`edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-3%" --pitch="+1Hz" --file naskah_vo.txt --write-media "${outPath}"`, { stdio: 'inherit' });
-    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) return null;
+    execSync(
+      `edge-tts --voice "${ttsInfo.edgeVoice}" --rate="-2%" --pitch="+1Hz" ` +
+      `--file naskah_vo.txt --write-media "${outPath}" --write-subtitles vo_subs.vtt`,
+      { stdio: 'inherit' }
+    );
+    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 1000) {
+      const vttTimings = parseEdgeTtsVtt(lines, 'vo_subs.vtt');
+      if (vttTimings) console.log('WordBoundary VTT edge-tts berhasil diparsing untuk sinkronisasi kata 100%!');
+      return vttTimings;
+    }
   } catch (e) {}
 
   execSync(`python3 -c "from gtts import gTTS; text=open('naskah_vo.txt').read(); gTTS(text=text, lang='${ttsInfo.gttsLang}').save('${outPath}')"`, { stdio: 'inherit' });
@@ -555,12 +609,12 @@ function mulaiServerLokal(dir) {
 
 async function kirimVideoTelegram(videoPath, data) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
-  const caption = `🎬 VIDEO SELESAI DIRENDER!\n\n📍 Judul: ${bersihkanMarkdown(data.title)}\n📝 ${bersihkanMarkdown(data.desc)}\n🏷️ ${bersihkanMarkdown(data.tags)}`;
+  const caption = `🎬 VIDEO YOUTUBE SELESAI DIRENDER!\n\n📍 Judul: ${bersihkanMarkdown(data.title)}\n📝 ${bersihkanMarkdown(data.desc)}\n🏷️ ${bersihkanMarkdown(data.tags)}`;
 
   const form = new FormData();
   form.append('chat_id', TELEGRAM_CHAT_ID);
   form.append('caption', caption.slice(0, 1024));
-  form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'video_cerita.mp4');
+  form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'video_youtube.mp4');
 
   const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
   const json = await res.json();
@@ -630,21 +684,21 @@ async function uploadKeYouTube(videoPath, data) {
 
     await kirimPesanTelegram(
       `🔔 TAHAP 1 — Judul diterima: ${JUDUL}\n` +
-      `✍️ Tahap 2 — Menulis naskah intonasi alami...`
+      `✍️ Tahap 2 — Menulis naskah YouTube...`
     );
 
-    console.log('=== TAHAP 2: Nulis naskah dulu ===');
+    console.log('=== TAHAP 2: Nulis naskah dulu (tanpa CTA) ===');
     const naskah = await tahap2NulisNaskah(ttsInfo);
 
-    console.log('=== TAHAP 3: Deteksi keyword judul & gambar background per adegan ===');
+    console.log('=== TAHAP 3: Deteksi keyword judul & gambar background cerah per adegan ===');
     const mapBg = await tahap3GambarBackgroundPerAdegan(naskah, dim);
 
-    console.log('=== TAHAP 4: Buat stiker sampul 3D & B-Roll 3D kecil/gede per bagian ===');
+    console.log('=== TAHAP 4: Buat stiker sampul 3D & B-Roll detail tinggi per bagian ===');
     const visualPaket = await tahap4BuatBrollDanSampul(naskah, dim);
 
     const videoData = rakitDataProduksi(naskah, mapBg, visualPaket, dim, ttsInfo);
 
-    console.log('=== TAHAP 5: Merekam suara VO manusia asli & merender video ===');
+    console.log('=== TAHAP 5: Merekam suara VO & word-boundary subtitle presisi ===');
     const exactTimings = await buatAudioTTS(videoData.lines, 'vo.mp3', ttsInfo);
     if (exactTimings) videoData.lineTimings = exactTimings;
 
