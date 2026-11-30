@@ -37,8 +37,8 @@ const COVER_HOLD = Number(DATA.coverHold) || 1.65;
 
 var tm = 0, li = 0, pScene = '', trT = -10, LEN = 42.0, L = [];
 
-/* ===== 1. PRELOAD karakter.png, SAMPUL & SEMUA SVG PER ADEGAN ===== */
-let CHAR_IMG = null, COVER_BG_IMG = null, STICKER_1_IMG = null, STICKER_2_IMG = null;
+/* ===== 1. PRELOAD karakter.png (+ WHITE OUTLINE SILHOUETTE), SAMPUL & ASET VEKTOR HD ===== */
+let CHAR_IMG = null, CHAR_WHITE_SIL = null, COVER_BG_IMG = null, STICKER_1_IMG = null, STICKER_2_IMG = null;
 const SVG_CACHE = new Map();
 
 function loadImg(url) {
@@ -61,7 +61,22 @@ function svgToDataUrl(svgStr) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(clean);
 }
 
-/* ===== 2. AUDIO ENVELOPE & TIMELINE SINKRON WORD-BOUNDARY VO ===== */
+// Buat siluet putih solid dari karakter.png untuk menghasilkan sticker outline putih persis seperti video_2.mp4
+function buildWhiteSilhouette(img) {
+  if (!img || !img.naturalWidth) return null;
+  const off = document.createElement('canvas');
+  off.width = img.naturalWidth;
+  off.height = img.naturalHeight;
+  const ox = off.getContext('2d');
+  ox.imageSmoothingEnabled = false;
+  ox.drawImage(img, 0, 0);
+  ox.globalCompositeOperation = 'source-in';
+  ox.fillStyle = '#ffffff';
+  ox.fillRect(0, 0, off.width, off.height);
+  return off;
+}
+
+/* ===== 2. AUDIO ENVELOPE & TIMELINE SINKRON PER-BAGIAN ===== */
 let ENV = null, ampS = 0;
 
 async function decodeAudioEnvelope(url) {
@@ -93,15 +108,6 @@ async function decodeAudioEnvelope(url) {
   }
 }
 
-function wordWeight(w) {
-  const clean = w.replace(/\*/g, '');
-  const syl = Math.max(1, (clean.toLowerCase().replace(/ai|au|oi|ei/g, 'a').match(/[aiueo]/g) || []).length);
-  let pauseBonus = 0;
-  if (/,/.test(clean)) pauseBonus += 1.5;
-  if (/[.!?]/.test(clean)) pauseBonus += 2.2;
-  return syl + 0.8 + pauseBonus;
-}
-
 function setupLinesTimeline(audioDur) {
   const rawLines = Array.isArray(DATA.lines) ? DATA.lines : [];
   const exact = Array.isArray(DATA.lineTimings) ? DATA.lineTimings : null;
@@ -129,11 +135,11 @@ function setupLinesTimeline(audioDur) {
       if (L[i + 1].t0 > L[i].t1) L[i].t1 = L[i + 1].t0;
     }
     const lastEnd = L[L.length - 1].t1;
-    LEN = Math.max(lastEnd + 1.2, (audioDur ? COVER_HOLD + audioDur + 0.6 : lastEnd + 1.2));
+    LEN = Math.max(lastEnd + 1.2, (audioDur ? COVER_HOLD + audioDur + 0.5 : lastEnd + 1.2));
     L[L.length - 1].t1 = LEN;
   } else {
-    const speakDur = Math.max(12, (audioDur ? audioDur - 0.1 : L.length * 4.0));
-    const weights = L.map(r => Math.max(4, r[2].split(/\s+/).filter(Boolean).reduce((a, w) => a + wordWeight(w), 0)));
+    const speakDur = Math.max(12, audioDur || (L.length * 4.0));
+    const weights = L.map(r => Math.max(4, r[2].length));
     const totW = weights.reduce((a, b) => a + b, 0);
     let cur = COVER_HOLD;
 
@@ -141,13 +147,10 @@ function setupLinesTimeline(audioDur) {
       const dur = speakDur * (weights[i] / totW);
       row.t0 = cur;
       row.t1 = cur + dur;
-
       const tokens = row[2].split(/\s+/).filter(Boolean);
-      const wWeights = tokens.map(w => wordWeight(w));
-      const totWW = wWeights.reduce((a, b) => a + b, 0) || 1;
       let wc = row.t0;
-      row.wordTimes = tokens.map((w, wi) => {
-        const wd = dur * (wWeights[wi] / totWW);
+      row.wordTimes = tokens.map(tk => {
+        const wd = dur / Math.max(1, tokens.length);
         const pair = [wc, wc + wd];
         wc += wd;
         return pair;
@@ -155,7 +158,7 @@ function setupLinesTimeline(audioDur) {
       cur += dur;
     });
 
-    LEN = Math.max(cur + 1.1, (audioDur ? COVER_HOLD + audioDur + 0.5 : cur + 1.1));
+    LEN = cur + 1.2;
     L[L.length - 1].t1 = LEN;
   }
 }
@@ -168,7 +171,7 @@ function lineAt(t) {
   return Math.max(0, L.length - 1);
 }
 
-/* ===== 3. HELPER & RENDER BACKGROUND CERAH SESUAI KEYWORD JUDUL ===== */
+/* ===== 3. HELPER & RENDER BACKGROUND CERAH ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   X.fillStyle = f;
   if (s) { X.strokeStyle = s; X.lineWidth = lw; }
@@ -179,7 +182,6 @@ const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
 };
 
 function drawSceneBackground(bgImg) {
-  // Langit cerah default jika SVG sedang dimuat
   const sky = X.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#0284c7');
   sky.addColorStop(0.55, '#38bdf8');
@@ -198,16 +200,14 @@ function drawSceneBackground(bgImg) {
     X.restore();
   }
 
-  // Pencahayaan tipis hanya di bagian paling atas & bawah agar teks tetap kontras tapi background tetap CERAH!
   const vg = X.createLinearGradient(0, 0, 0, H);
-  vg.addColorStop(0, 'rgba(7, 18, 42, 0.28)');
-  vg.addColorStop(0.3, 'rgba(255, 255, 255, 0.04)');
+  vg.addColorStop(0, 'rgba(7, 18, 42, 0.25)');
+  vg.addColorStop(0.35, 'rgba(255, 255, 255, 0.04)');
   vg.addColorStop(0.75, 'rgba(7, 18, 42, 0.12)');
-  vg.addColorStop(1, 'rgba(7, 18, 42, 0.36)');
+  vg.addColorStop(1, 'rgba(7, 18, 42, 0.34)');
   X.fillStyle = vg;
   X.fillRect(0, 0, W, H);
 
-  // Kilau partikel udara cerah melayang
   for (let i = 0; i < 16; i++) {
     const px = ((i * 137 + tm * (14 + (i % 3) * 6)) % (W + 40)) - 20;
     const py = H - ((i * 173 + tm * (20 + (i % 4) * 7)) % H);
@@ -221,15 +221,14 @@ function drawSceneBackground(bgImg) {
   X.globalAlpha = 1;
 }
 
-/* ===== 4. KARAKTER SETENGAH BADAN BESAR PERSIS 1:1 SEPERTI VIDEO CONTOH (video_2.mp4) ===== */
+/* ===== 4. KARAKTER SETENGAH BADAN + OUTLINE PUTIH PERSIS SEPERTI VIDEO CONTOH (video_2.mp4) ===== */
 function drawCharacterHalfBody(x, bottomY, targetH) {
   const bob = Math.sin(tm * 3.1) * 4.0 - ampS * 6.5;
-  const tilt = Math.sin(tm * 2.0) * 0.015;
+  const tilt = Math.sin(tm * 2.0) * 0.014;
   const sy = 1 + ampS * 0.025 + Math.sin(tm * 3.1) * 0.007;
   const sx = 1 / sy;
 
   X.save();
-  // Clip rapat di bottomY sehingga potongannya presisi setengah badan di batas bawah
   X.beginPath();
   X.rect(0, 0, W, bottomY);
   X.clip();
@@ -239,44 +238,61 @@ function drawCharacterHalfBody(x, bottomY, targetH) {
   X.scale(sx, sy);
 
   if (CHAR_IMG && CHAR_IMG.naturalWidth > 0) {
-    // Potong 49% bagian atas gambar karakter (kepala keriting, kacamata, bahu & hoodie dada atas)
-    // Persis proporsi setengah badan besar di video_2.mp4!
+    // Potong setengah badan atas (kepala keriting, kacamata & hoodie dada atas)
+    // Diperlebar sedikit (1.08x) agar proporsi bahu & kepala persis 1:1 dengan video_2.mp4!
     const srcW = CHAR_IMG.naturalWidth;
-    const srcH = CHAR_IMG.naturalHeight * 0.49;
+    const srcH = CHAR_IMG.naturalHeight * 0.48;
     const ratio = srcW / srcH;
     const dh = targetH;
-    const dw = dh * ratio;
+    const dw = dh * ratio * 1.08;
+    const dx = -dw / 2;
+    const dy = -dh + 22;
+
     X.imageSmoothingEnabled = false;
-    X.drawImage(CHAR_IMG, 0, 0, srcW, srcH, -dw / 2, -dh + 18, dw, dh);
+
+    // Gambar Outline Putih Tebal di sekeliling karakter persis seperti stiker karakter di video_2.mp4
+    if (CHAR_WHITE_SIL) {
+      const outPx = 4;
+      const dirs = [
+        [-outPx, 0], [outPx, 0], [0, -outPx], [0, outPx],
+        [-outPx, -outPx], [outPx, -outPx], [-outPx, outPx], [outPx, outPx]
+      ];
+      for (const [ox, oy] of dirs) {
+        X.drawImage(CHAR_WHITE_SIL, 0, 0, srcW, srcH, dx + ox, dy + oy, dw, dh);
+      }
+    }
+
+    // Gambar karakter utama di atas outline putih
+    X.drawImage(CHAR_IMG, 0, 0, srcW, srcH, dx, dy, dw, dh);
     X.imageSmoothingEnabled = true;
   } else {
-    BOX(-220, -targetH, 440, targetH, 48, '#18181b', PAL.accent2, 3);
+    BOX(-230, -targetH, 460, targetH, 48, '#18181b', '#ffffff', 5);
   }
   X.restore();
 }
 
-/* ===== 5. RENDER B-ROLL TAJAM, BERBINGKAI & HIDUP (ANTI-BURIK) ===== */
-function drawCrispBrollCard(img, cx, cy, size, animType = 'pulse', dt = 0, borderCol = PAL.accent2) {
-  const tPop = Math.min(1, dt / 0.34);
-  const elastic = tPop < 1 ? (1 - Math.pow(1 - tPop, 3) * Math.cos(tPop * Math.PI * 1.4)) : 1;
+/* ===== 5. RENDER B-ROLL HD FULL LAYAR (TAJAM, HALUS, TIDAK KAKU, TANPA BURIK) ===== */
+function drawCrispHdAsset(img, cx, cy, size, animType = 'pulse', dt = 0, borderCol = PAL.accent2) {
+  const tPop = Math.min(1, dt / 0.36);
+  const elastic = tPop < 1 ? (1 - Math.pow(1 - tPop, 3) * Math.cos(tPop * Math.PI * 1.3)) : 1;
 
-  let scale = 0.82 + 0.18 * elastic;
+  let scale = 0.84 + 0.16 * elastic;
   let ox = 0, oy = 0, rot = 0;
 
   if (animType === 'pulse') {
-    scale *= 1 + Math.sin(tm * 4.0) * 0.04;
-    oy = Math.sin(tm * 2.6) * 6;
+    scale *= 1 + Math.sin(tm * 3.8) * 0.04;
+    oy = Math.sin(tm * 2.5) * 7;
   } else if (animType === 'bounce') {
-    oy = -Math.abs(Math.sin(tm * 4.2)) * 12;
+    oy = -Math.abs(Math.sin(tm * 4.0)) * 13;
   } else if (animType === 'orbit') {
-    ox = Math.cos(tm * 2.8) * 9;
-    oy = Math.sin(tm * 2.8) * 7;
-    rot = Math.sin(tm * 2.2) * 0.04;
+    ox = Math.cos(tm * 2.6) * 9;
+    oy = Math.sin(tm * 2.6) * 7;
+    rot = Math.sin(tm * 2.0) * 0.04;
   } else if (animType === 'flow') {
-    ox = Math.sin(tm * 3.4) * 9;
-    oy = Math.cos(tm * 2.4) * 5;
+    ox = Math.sin(tm * 3.2) * 9;
+    oy = Math.cos(tm * 2.2) * 5;
   } else {
-    oy = Math.sin(tm * 3.0) * 7;
+    oy = Math.sin(tm * 2.8) * 8;
   }
 
   X.save();
@@ -284,49 +300,50 @@ function drawCrispBrollCard(img, cx, cy, size, animType = 'pulse', dt = 0, borde
   X.rotate(rot);
   X.scale(scale, scale);
 
-  // Kartu Showcase 3D Cerah & Tajam di belakang ilustrasi agar visual bersih, kontras, dan tidak burik
-  const cardR = size * 0.56;
-  X.shadowColor = 'rgba(7, 18, 42, 0.38)';
-  X.shadowBlur = 22;
-  X.shadowOffsetY = 12;
+  // Panggung Kaca HD Terang & Halus (Glassmorphism Showcase) agar ilustrasi vektor HD terlihat super tajam & hidup
+  const cardR = size * 0.58;
+  X.shadowColor = 'rgba(7, 18, 42, 0.30)';
+  X.shadowBlur = 26;
+  X.shadowOffsetY = 14;
 
-  const cardGrad = X.createLinearGradient(-cardR, -cardR, cardR, cardR);
-  cardGrad.addColorStop(0, 'rgba(15, 23, 42, 0.86)');
-  cardGrad.addColorStop(1, 'rgba(30, 41, 59, 0.92)');
-  BOX(-cardR, -cardR, cardR * 2, cardR * 2, 32, cardGrad, borderCol, 3.5);
+  const glassGrad = X.createLinearGradient(-cardR, -cardR, cardR, cardR);
+  glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+  glassGrad.addColorStop(1, 'rgba(224, 242, 254, 0.88)');
+  BOX(-cardR, -cardR, cardR * 2, cardR * 2, 36, glassGrad, borderCol, 4);
   X.shadowColor = 'transparent';
 
-  // Sorotan cahaya lembut di dalam kartu
-  const innerGlow = X.createRadialGradient(0, -size * 0.12, 8, 0, 0, cardR * 0.9);
-  innerGlow.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
-  innerGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  X.fillStyle = innerGlow;
+  // Efek kilau cahaya diagonal lembut bergerak di atas kaca
+  const sheenX = Math.sin(tm * 1.8) * cardR * 0.5;
+  const sheen = X.createLinearGradient(sheenX - 60, -cardR, sheenX + 60, cardR);
+  sheen.addColorStop(0, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  X.fillStyle = sheen;
   X.beginPath();
-  X.roundRect(-cardR, -cardR, cardR * 2, cardR * 2, 32);
+  X.roundRect(-cardR, -cardR, cardR * 2, cardR * 2, 36);
   X.fill();
 
   if (img && img.naturalWidth > 0) {
     X.imageSmoothingEnabled = true;
     X.imageSmoothingQuality = 'high';
-    const drawSz = size * 0.88;
+    const drawSz = size * 0.86;
     X.drawImage(img, -drawSz / 2, -drawSz / 2, drawSz, drawSz);
   }
 
   X.restore();
 }
 
-function renderBrollScene(meta, dt) {
-  const isSmall = meta.brollType === 'small_broll';
+function renderFullBrollScene(meta, dt) {
   const layout = meta.layout || 'dual_broll';
   const anim = meta.anim || 'pulse';
   const img1 = SVG_CACHE.get(meta.svg1) || null;
   const img2 = SVG_CACHE.get(meta.svg2) || img1;
 
-  const topY = PORT ? 78 : 48;
+  const topY = PORT ? 82 : 48;
   const kicker = (meta.kicker || '').toUpperCase();
   if (kicker) {
     const kw = Math.min(340, Math.max(180, kicker.length * 13 + 48));
-    BOX(W / 2 - kw / 2, topY, kw, 32, 16, PAL.accent2, '#0f172a', 2);
+    BOX(W / 2 - kw / 2, topY, kw, 32, 16, PAL.accent2, '#0f172a', 2.5);
     X.fillStyle = '#070c1b';
     X.font = '900 13px "Segoe UI",sans-serif';
     X.textAlign = 'center';
@@ -346,17 +363,16 @@ function renderBrollScene(meta, dt) {
     X.fillText(title, W / 2, topY + 72);
   }
 
-  // Posisi B-Roll Kecil di atas (memberi ruang penuh karakter setengah badan besar di bawah)
-  // vs B-Roll Gede di tengah layar
-  const stageY = isSmall ? (PORT ? 335 : 235) : (PORT ? 445 : 315);
-  const iconSize = isSmall ? (PORT ? 185 : 145) : (PORT ? 245 : 200);
-  const offset = isSmall ? (PORT ? 156 : 210) : (PORT ? 178 : 250);
+  // B-Roll HD Full Layar (lega, besar, tajam, tanpa bertumpuk karakter)
+  const stageY = PORT ? 450 : 315;
+  const iconSize = PORT ? 255 : 205;
+  const offset = PORT ? 182 : 255;
 
   if (layout === 'process_flow') {
-    drawCrispBrollCard(img1, W / 2 - offset, stageY, iconSize * 0.94, anim, dt, PAL.accent);
-    drawCrispBrollCard(img2, W / 2 + offset, stageY, iconSize * 0.94, anim, dt, PAL.accent2);
+    drawCrispHdAsset(img1, W / 2 - offset, stageY, iconSize * 0.94, anim, dt, PAL.accent);
+    drawCrispHdAsset(img2, W / 2 + offset, stageY, iconSize * 0.94, anim, dt, PAL.accent2);
 
-    const pulseX = Math.sin(tm * 5.5) * 6;
+    const pulseX = Math.sin(tm * 5.0) * 6;
     X.fillStyle = PAL.accent2;
     X.strokeStyle = '#0f172a';
     X.lineWidth = 2.5;
@@ -372,43 +388,39 @@ function renderBrollScene(meta, dt) {
     X.fill();
     X.stroke();
   } else {
-    drawCrispBrollCard(img1, W / 2 - offset, stageY, iconSize, anim, dt, PAL.accent);
-    drawCrispBrollCard(img2, W / 2 + offset, stageY, iconSize, anim, dt, PAL.accent2);
+    drawCrispHdAsset(img1, W / 2 - offset, stageY, iconSize, anim, dt, PAL.accent);
+    drawCrispHdAsset(img2, W / 2 + offset, stageY, iconSize, anim, dt, PAL.accent2);
   }
 
-  // Badge label di bawah masing-masing kartu B-Roll
   if (meta.badge1) {
-    const bw = 190;
-    const by = stageY + iconSize * 0.62;
-    BOX(W / 2 - offset - bw / 2, by, bw, 32, 16, 'rgba(15, 23, 42, 0.92)', PAL.accent, 2);
-    X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, by + 16);
+    const bw = 195;
+    const by = stageY + iconSize * 0.64;
+    BOX(W / 2 - offset - bw / 2, by, bw, 34, 17, 'rgba(15, 23, 42, 0.92)', PAL.accent, 2.5);
+    X.fillStyle = '#ffffff'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, by + 17);
   }
   if (meta.badge2) {
-    const bw = 190;
-    const by = stageY + iconSize * 0.62;
-    BOX(W / 2 + offset - bw / 2, by, bw, 32, 16, 'rgba(15, 23, 42, 0.92)', PAL.accent2, 2);
-    X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, by + 16);
+    const bw = 195;
+    const by = stageY + iconSize * 0.64;
+    BOX(W / 2 + offset - bw / 2, by, bw, 34, 17, 'rgba(15, 23, 42, 0.92)', PAL.accent2, 2.5);
+    X.fillStyle = '#ffffff'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, by + 17);
   }
 
-  if (isSmall) {
-    // Karakter setengah badan BESAR persis 1:1 seperti video contoh (video_2.mp4)!
-    drawCharacterHalfBody(W / 2, H, PORT ? 555 : 370);
-  } else if (meta.sub) {
+  if (meta.sub) {
     const subTxt = meta.sub.trim();
     const pw = Math.min(W - 80, Math.max(360, subTxt.length * 12 + 60));
-    const py = PORT ? 760 : 505;
-    BOX(W / 2 - pw / 2, py, pw, 44, 14, PAL.accent2, '#0f172a', 2.5);
+    const py = PORT ? 775 : 510;
+    BOX(W / 2 - pw / 2, py, pw, 46, 15, PAL.accent2, '#0f172a', 2.5);
     X.fillStyle = '#070c1b';
     X.font = '900 17px "Segoe UI",sans-serif';
     X.textAlign = 'center';
     X.textBaseline = 'middle';
-    X.fillText(subTxt.slice(0, 52), W / 2, py + 22);
+    X.fillText(subTxt.slice(0, 52), W / 2, py + 23);
   }
 }
 
-/* ===== 6. SCENE DEFINITIONS (SAMPUL, ADEGAN B-ROLL, OUTRO YOUTUBE — TANPA CTA) ===== */
+/* ===== 6. SCENE DEFINITIONS (SAMPUL, SELANG-SELING KARAKTER & B-ROLL FULL LAYAR, OUTRO) ===== */
 const SCN = {
   cover: function() {
     if (TX.kicker) {
@@ -443,7 +455,7 @@ const SCN = {
       X.fillText(TX.watch.toUpperCase(), W / 2, wy + 18);
     }
 
-    // 2 Stiker Sampul 3D Detail Tinggi
+    // 2 Stiker Sampul HD
     const iconY = PORT ? 465 : 340;
     const iconOff = PORT ? 232 : 340;
     const bobL = Math.sin(tm * 3) * 6;
@@ -456,13 +468,10 @@ const SCN = {
       X.save();
       X.translate(item.x, item.y);
 
-      const bg3d = X.createLinearGradient(-56, -56, 56, 56);
-      bg3d.addColorStop(0, '#1e293b');
-      bg3d.addColorStop(1, '#090d1a');
-      X.shadowColor = 'rgba(0,0,0,0.55)';
+      X.shadowColor = 'rgba(0,0,0,0.45)';
       X.shadowBlur = 16;
       X.shadowOffsetY = 8;
-      X.fillStyle = bg3d;
+      X.fillStyle = 'rgba(255, 255, 255, 0.94)';
       X.strokeStyle = item.stroke;
       X.lineWidth = 5.5;
       X.beginPath(); X.arc(0, 0, 58, 0, Math.PI * 2); X.fill(); X.stroke();
@@ -476,23 +485,28 @@ const SCN = {
       X.restore();
     });
 
-    // Karakter setengah badan BESAR persis 1:1 seperti video_2.mp4 00:00!
-    drawCharacterHalfBody(W / 2, H, PORT ? 605 : 400);
+    // Karakter setengah badan ber-outline putih persis seperti video_2.mp4!
+    drawCharacterHalfBody(W / 2, H, PORT ? 625 : 415);
   },
 
+  // Adegan selang-seling khusus Karakter Narator Utama (tanpa B-Roll kecil)
+  char_talk: function() {
+    drawCharacterHalfBody(W / 2, H, PORT ? 655 : 435);
+  },
+
+  // Adegan B-Roll HD Full Layar
   b1: function(dt) {
     const row = L[li];
     const meta = row && row[4];
-    if (meta && typeof meta === 'object') renderBrollScene(meta, dt);
-    else drawCharacterHalfBody(W / 2, H, PORT ? 580 : 385);
+    if (meta && typeof meta === 'object') renderFullBrollScene(meta, dt);
+    else drawCharacterHalfBody(W / 2, H, PORT ? 645 : 425);
   },
 
   end: function() {
-    // Karakter setengah badan besar di atas kotak sumber outro (persis video_2.mp4 00:41!)
     const cw = W - (PORT ? 92 : 380);
     const ch = 128;
     const cy = H - 156;
-    drawCharacterHalfBody(W / 2, cy + 8, PORT ? 520 : 340);
+    drawCharacterHalfBody(W / 2, cy + 8, PORT ? 545 : 355);
 
     BOX(W / 2 - cw / 2, cy, cw, ch, 18, 'rgba(11,19,43,0.95)', PAL.accent2, 2.5);
     X.textAlign = 'center';
@@ -519,7 +533,7 @@ const SCN = {
 
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
-/* ===== 7. SUBTITLE KARAOKE SINKRON WORD-BOUNDARY VO (ANTI-KECEPATAN & ANTI-KELAMBATAN) ===== */
+/* ===== 7. SUBTITLE KARAOKE SINKRON 100% DENGAN VO PER-BAGIAN ===== */
 function drawSubs() {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
@@ -661,6 +675,8 @@ window.__renderFrameAt = function(tSec) {
 (async function bootTemplate() {
   try {
     CHAR_IMG = await loadImg(DATA.charUrl);
+    if (CHAR_IMG) CHAR_WHITE_SIL = buildWhiteSilhouette(CHAR_IMG);
+
     COVER_BG_IMG = await loadImg(svgToDataUrl(DATA.coverBgSvg));
     STICKER_1_IMG = await loadImg(svgToDataUrl(DATA.sticker1));
     STICKER_2_IMG = await loadImg(svgToDataUrl(DATA.sticker2));
