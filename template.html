@@ -19,6 +19,7 @@ canvas#cv{width:100%;height:100%;display:block}
 </div>
 
 <script>
+/* ===== ENGINE KANVAS KOSONG: SELURUH DATA & PERABOTAN DIISI DARI buat_video.js ===== */
 var DATA = __VIDEO_DATA_JSON__;
 
 const cv = document.getElementById('cv');
@@ -30,29 +31,11 @@ const PORT = H >= W;
 cv.width = W;
 cv.height = H;
 
-const WATERMARK = DATA.watermark || '@rail.punyacerita';
-const THEME = Object.assign({
-  bg1: '#070c1b',
-  bg2: '#132247',
-  card: '#0e1834',
-  accent: '#38bdf8',
-  accent2: '#facc15',
-  text: '#ffffff'
-}, DATA.visualTheme || {});
-
-const TX = Object.assign({
-  kicker: 'DEDIKASI LUAR BIASA',
-  t1: 'FAKTA',
-  t2: 'MENGEJUTKAN?',
-  watch: 'TONTON KEAJAIBANNYA',
-  ctaA: 'BIKIN VIDEO',
-  ctaB: 'SEPERTI INI',
-  ctaSub: 'Template otomatis siap pakai untuk konten viral',
-  ctaBio: 'CEK LINK DI BIO',
-  src: 'Kisah Nyata'
-}, DATA.tx || {});
-
+const WATERMARK = DATA.watermark || '';
+const THEME = DATA.visualTheme || {};
+const TX = DATA.tx || {};
 const COVER_HOLD = Number(DATA.coverHold) || 1.65;
+
 var tm = 0, li = 0, pScene = '', trT = -10, LEN = 42.0, L = [];
 
 /* ===== 1. PRELOAD karakter.png & SVG ASSETS ===== */
@@ -179,7 +162,7 @@ function lineAt(t) {
   return Math.max(0, L.length - 1);
 }
 
-/* ===== 3. HELPER GAMBAR & LATAR MALAM ===== */
+/* ===== 3. DYNAMIC BACKDROP RENDERER (MENYESUAIKAN JUDUL & KATA VO) ===== */
 const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   X.fillStyle = f;
   if (s) { X.strokeStyle = s; X.lineWidth = lw; }
@@ -189,87 +172,158 @@ const BOX = (x, y, w, h, r, f, s, lw = 2.5) => {
   if (s) X.stroke();
 };
 
-function drawNightBackdrop() {
+function drawDynamicBackdrop(activeSceneType) {
+  const sType = activeSceneType || THEME.sceneType || 'night_village';
   const g = X.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, THEME.bg1);
-  g.addColorStop(0.58, THEME.bg2);
-  g.addColorStop(1, '#090e1d');
+  g.addColorStop(0, THEME.skyTop || '#070c1b');
+  g.addColorStop(0.58, THEME.skyBottom || '#132247');
+  g.addColorStop(1, THEME.ground || '#090e1d');
   X.fillStyle = g;
   X.fillRect(0, 0, W, H);
 
-  for (let i = 0; i < 42; i++) {
+  // Partikel langit (bintang / gelembung air / debu cahaya sesuai tema)
+  for (let i = 0; i < 40; i++) {
     const sx = (i * 179 + 23) % W;
-    const sy = (i * 109 + 37) % Math.round(H * 0.72);
+    const drift = sType === 'ocean_deep' ? -(tm * (18 + (i % 4) * 6)) : 0;
+    const sy = ((i * 109 + 37 + drift) % Math.round(H * 0.72) + Math.round(H * 0.72)) % Math.round(H * 0.72);
     const al = 0.25 + 0.55 * Math.abs(Math.sin(tm * 1.5 + i * 0.7));
-    X.fillStyle = i % 5 === 0 ? THEME.accent2 : '#ffffff';
+    X.fillStyle = i % 5 === 0 ? (THEME.accent2 || '#facc15') : '#ffffff';
     X.globalAlpha = al;
     X.beginPath();
-    X.arc(sx, sy, i % 4 === 0 ? 3.2 : 2, 0, Math.PI * 2);
-    X.fill();
+    if (sType === 'ocean_deep') {
+      X.arc(sx, sy, 2.5 + (i % 3), 0, Math.PI * 2);
+      X.strokeStyle = '#ffffff';
+      X.lineWidth = 1.2;
+      X.stroke();
+    } else {
+      X.arc(sx, sy, i % 4 === 0 ? 3.2 : 2, 0, Math.PI * 2);
+      X.fill();
+    }
   }
   X.globalAlpha = 1;
 
-  // Bulan purnama lembut
-  const mx = PORT ? 525 : 1040;
-  const my = PORT ? 275 : 165;
-  const mg = X.createRadialGradient(mx, my, 18, mx, my, 130);
-  mg.addColorStop(0, 'rgba(254,243,199,0.34)');
-  mg.addColorStop(1, 'rgba(254,243,199,0)');
-  X.fillStyle = mg;
-  X.beginPath(); X.arc(mx, my, 130, 0, Math.PI * 2); X.fill();
+  // Objek langit (Bulan / Matahari Purba / Planet Bercincin)
+  const cel = THEME.celestial || 'moon';
+  if (cel !== 'none') {
+    const mx = PORT ? 530 : 1040;
+    const my = PORT ? 270 : 165;
+    const cCol = THEME.celestialColor || '#fef3c7';
+    const mg = X.createRadialGradient(mx, my, 18, mx, my, 135);
+    mg.addColorStop(0, 'rgba(254,243,199,0.32)');
+    mg.addColorStop(1, 'rgba(254,243,199,0)');
+    X.fillStyle = mg;
+    X.beginPath(); X.arc(mx, my, 135, 0, Math.PI * 2); X.fill();
 
-  X.fillStyle = '#fef3c7';
-  X.beginPath(); X.arc(mx, my, 46, 0, Math.PI * 2); X.fill();
+    X.fillStyle = cCol;
+    X.beginPath(); X.arc(mx, my, 46, 0, Math.PI * 2); X.fill();
 
-  // Siluet pegunungan & desa malam
+    if (cel === 'planet_ring') {
+      X.strokeStyle = THEME.accent || '#38bdf8';
+      X.lineWidth = 5;
+      X.beginPath();
+      X.ellipse(mx, my, 82, 18, -0.25, 0, Math.PI * 2);
+      X.stroke();
+    }
+  }
+
   const baseH = PORT ? 945 : 565;
-  X.fillStyle = 'rgba(17, 31, 66, 0.78)';
-  X.beginPath();
-  X.moveTo(-40, baseH + 40);
-  X.lineTo(W * 0.4, baseH - (PORT ? 395 : 210));
-  X.lineTo(W * 0.92, baseH + 40);
-  X.closePath(); X.fill();
 
-  X.fillStyle = 'rgba(12, 23, 52, 0.88)';
-  X.beginPath();
-  X.moveTo(W * 0.3, baseH + 60);
-  X.lineTo(W * 0.8, baseH - (PORT ? 315 : 170));
-  X.lineTo(W + 60, baseH + 60);
-  X.closePath(); X.fill();
-
-  X.fillStyle = '#091126';
-  X.fillRect(0, baseH, W, H - baseH);
-
-  const houseXs = PORT ? [105, 225, 485, 605] : [140, 320, 920, 1110];
-  houseXs.forEach((hx, idx) => {
-    X.fillStyle = '#0c1630';
-    X.fillRect(hx, baseH - 34, 54, 42);
+  if (sType === 'cyber_grid') {
+    // Grid perspektif teknologi / sains
+    X.strokeStyle = 'rgba(56,189,248,0.16)';
+    X.lineWidth = 2;
+    for (let gx = -W; gx <= W * 2; gx += 90) {
+      X.beginPath();
+      X.moveTo(W / 2 + (gx - W / 2) * 0.2, baseH - 180);
+      X.lineTo(gx, H);
+      X.stroke();
+    }
+    for (let gy = baseH - 180; gy <= H; gy += 45) {
+      X.beginPath();
+      X.moveTo(0, gy);
+      X.lineTo(W, gy);
+      X.stroke();
+    }
+  } else if (sType === 'desert_ancient') {
+    // Siluet Piramida & Bukit Pasir
+    X.fillStyle = THEME.hillFar || '#2c1e12';
     X.beginPath();
-    X.moveTo(hx - 6, baseH - 34);
-    X.lineTo(hx + 27, baseH - 62);
-    X.lineTo(hx + 60, baseH - 34);
+    X.moveTo(40, baseH); X.lineTo(250, baseH - 250); X.lineTo(460, baseH);
     X.closePath(); X.fill();
-    X.fillStyle = idx % 2 === 0 ? 'rgba(250,204,21,0.38)' : 'rgba(56,189,248,0.24)';
-    X.fillRect(hx + 13, baseH - 22, 11, 11);
-    X.fillRect(hx + 31, baseH - 22, 11, 11);
-  });
 
-  const treeXs = PORT ? [60, 190, 360, 545, 665] : [80, 240, 640, 1020, 1200];
-  treeXs.forEach((tx, idx) => {
-    const th = idx % 2 === 0 ? 105 : 85;
-    X.fillStyle = '#060c1c';
-    X.fillRect(tx - 5, baseH - th + 38, 10, th - 38);
-    X.beginPath(); X.arc(tx, baseH - th + 28, 32, 0, Math.PI * 2); X.fill();
-    X.beginPath(); X.arc(tx - 18, baseH - th + 42, 22, 0, Math.PI * 2); X.fill();
-    X.beginPath(); X.arc(tx + 18, baseH - th + 42, 22, 0, Math.PI * 2); X.fill();
-  });
+    X.fillStyle = THEME.hillNear || '#1f150c';
+    X.beginPath();
+    X.moveTo(340, baseH); X.lineTo(540, baseH - 190); X.lineTo(740, baseH);
+    X.closePath(); X.fill();
+
+    X.fillStyle = THEME.ground || '#140d07';
+    X.fillRect(0, baseH, W, H - baseH);
+  } else if (sType === 'ocean_deep') {
+    // Siluet Terumbu Karang & Gelombang Laut Dalam
+    X.fillStyle = THEME.hillFar || '#0b2942';
+    X.beginPath();
+    X.moveTo(0, baseH);
+    X.quadraticCurveTo(W * 0.25, baseH - 95, W * 0.5, baseH - 30);
+    X.quadraticCurveTo(W * 0.75, baseH + 35, W, baseH - 70);
+    X.lineTo(W, H); X.lineTo(0, H);
+    X.closePath(); X.fill();
+  } else {
+    // Pegunungan & Siluet Alam / Desa (prehistoric, forest_nature, night_village)
+    X.fillStyle = THEME.hillFar || '#15254b';
+    X.beginPath();
+    X.moveTo(-40, baseH + 40);
+    X.lineTo(W * 0.4, baseH - (PORT ? 395 : 210));
+    X.lineTo(W * 0.92, baseH + 40);
+    X.closePath(); X.fill();
+
+    X.fillStyle = THEME.hillNear || '#0f1b38';
+    X.beginPath();
+    X.moveTo(W * 0.3, baseH + 60);
+    X.lineTo(W * 0.8, baseH - (PORT ? 315 : 170));
+    X.lineTo(W + 60, baseH + 60);
+    X.closePath(); X.fill();
+
+    X.fillStyle = THEME.ground || '#091126';
+    X.fillRect(0, baseH, W, H - baseH);
+
+    if (sType === 'night_village') {
+      const houseXs = PORT ? [105, 225, 485, 605] : [140, 320, 920, 1110];
+      houseXs.forEach((hx, idx) => {
+        X.fillStyle = '#0c1630';
+        X.fillRect(hx, baseH - 34, 54, 42);
+        X.beginPath();
+        X.moveTo(hx - 6, baseH - 34); X.lineTo(hx + 27, baseH - 62); X.lineTo(hx + 60, baseH - 34);
+        X.closePath(); X.fill();
+        X.fillStyle = idx % 2 === 0 ? 'rgba(250,204,21,0.38)' : 'rgba(56,189,248,0.24)';
+        X.fillRect(hx + 13, baseH - 22, 11, 11);
+        X.fillRect(hx + 31, baseH - 22, 11, 11);
+      });
+    }
+
+    const treeXs = PORT ? [60, 190, 360, 545, 665] : [80, 240, 640, 1020, 1200];
+    treeXs.forEach((tx, idx) => {
+      const th = idx % 2 === 0 ? 105 : 85;
+      X.fillStyle = '#060c1c';
+      X.fillRect(tx - 5, baseH - th + 38, 10, th - 38);
+      if (sType === 'prehistoric') {
+        // Pohon pakis/palem purba
+        X.beginPath(); X.ellipse(tx - 22, baseH - th + 36, 26, 10, -0.3, 0, Math.PI * 2); X.fill();
+        X.beginPath(); X.ellipse(tx + 22, baseH - th + 36, 26, 10, 0.3, 0, Math.PI * 2); X.fill();
+        X.beginPath(); X.ellipse(tx, baseH - th + 24, 24, 10, 0, 0, Math.PI * 2); X.fill();
+      } else {
+        X.beginPath(); X.arc(tx, baseH - th + 28, 32, 0, Math.PI * 2); X.fill();
+        X.beginPath(); X.arc(tx - 18, baseH - th + 42, 22, 0, Math.PI * 2); X.fill();
+        X.beginPath(); X.arc(tx + 18, baseH - th + 42, 22, 0, Math.PI * 2); X.fill();
+      }
+    });
+  }
 }
 
-/* ===== 4. KARAKTER PIXEL (karakter.png) & SVG B-ROLL ===== */
+/* ===== 4. KARAKTER UTAMA (FULL-BODY PROPORSIONAL SEPERTI video_1.mp4) ===== */
 function drawCharacter(x, bottomY, targetH) {
-  const bob = Math.sin(tm * 3.1) * 4 - ampS * 6;
-  const tilt = Math.sin(tm * 2.0) * 0.015;
-  const sy = 1 + ampS * 0.025 + Math.sin(tm * 3.1) * 0.008;
+  const bob = Math.sin(tm * 3.1) * 3.5 - ampS * 5;
+  const tilt = Math.sin(tm * 2.0) * 0.014;
+  const sy = 1 + ampS * 0.02 + Math.sin(tm * 3.1) * 0.007;
   const sx = 1 / sy;
 
   X.save();
@@ -285,25 +339,26 @@ function drawCharacter(x, bottomY, targetH) {
     X.drawImage(CHAR_IMG, -dw / 2, -dh, dw, dh);
     X.imageSmoothingEnabled = true;
   } else {
-    BOX(-125, -targetH, 250, targetH, 32, '#18181b', THEME.accent2, 3);
+    BOX(-90, -targetH, 180, targetH, 28, '#18181b', THEME.accent2 || '#facc15', 3);
   }
   X.restore();
 }
 
+/* ===== 5. RENDER 2 VISUAL B-ROLL SESUAI KATA VO ===== */
 function drawSvgAsset(img, cx, cy, size, animType = 'pulse', dt = 0) {
-  const pop = Math.min(1, dt / 0.32);
-  let scale = 0.8 + 0.2 * pop;
+  const pop = Math.min(1, dt / 0.30);
+  let scale = 0.82 + 0.18 * pop;
   let ox = 0, oy = 0;
 
   if (animType === 'pulse') scale *= 1 + Math.sin(tm * 4.2) * 0.045;
-  else if (animType === 'bounce') oy = -Math.abs(Math.sin(tm * 4.5)) * 12;
-  else if (animType === 'orbit') { ox = Math.cos(tm * 2.8) * 10; oy = Math.sin(tm * 2.8) * 8; }
-  else if (animType === 'flow') ox = Math.sin(tm * 3.5) * 10;
-  else if (animType === 'rise') oy = Math.sin(tm * 3.0) * 8;
+  else if (animType === 'bounce') oy = -Math.abs(Math.sin(tm * 4.5)) * 11;
+  else if (animType === 'orbit') { ox = Math.cos(tm * 2.8) * 9; oy = Math.sin(tm * 2.8) * 7; }
+  else if (animType === 'flow') ox = Math.sin(tm * 3.5) * 9;
+  else if (animType === 'rise') oy = Math.sin(tm * 3.0) * 7;
 
   X.fillStyle = 'rgba(4, 7, 16, 0.55)';
   X.beginPath();
-  X.ellipse(cx, cy + size * 0.56, size * 0.48 * scale, size * 0.08 * scale, 0, 0, Math.PI * 2);
+  X.ellipse(cx, cy + size * 0.56, size * 0.46 * scale, size * 0.08 * scale, 0, 0, Math.PI * 2);
   X.fill();
 
   X.save();
@@ -313,125 +368,168 @@ function drawSvgAsset(img, cx, cy, size, animType = 'pulse', dt = 0) {
   if (img && img.naturalWidth > 0) {
     X.drawImage(img, -size / 2, -size / 2, size, size);
   } else {
-    X.strokeStyle = THEME.accent;
+    X.strokeStyle = THEME.accent || '#38bdf8';
     X.lineWidth = 6;
     X.beginPath(); X.arc(0, 0, size * 0.38, 0, Math.PI * 2); X.stroke();
-    X.fillStyle = THEME.accent2;
+    X.fillStyle = THEME.accent2 || '#facc15';
     X.beginPath(); X.arc(0, 0, size * 0.22, 0, Math.PI * 2); X.fill();
   }
   X.restore();
 }
 
 function renderMetaBroll(meta, dt) {
-  const layout = meta.layout || 'hero_stage';
+  const layout = meta.layout || 'dual_broll';
   const anim = meta.anim || 'pulse';
   const mode = meta.mode || 'full_broll';
   const img1 = META_SVG_CACHE.get(meta.svg) || null;
   const img2 = META_SVG_CACHE.get(meta.svg2) || img1;
 
-  // Badge Kategori Kuning di Atas
+  // Header Badge & Title
   const topY = PORT ? 88 : 54;
-  const kicker = (meta.kicker || 'FAKTA').toUpperCase();
-  const kw = Math.min(340, Math.max(175, kicker.length * 13 + 48));
-  BOX(W / 2 - kw / 2, topY, kw, 32, 16, THEME.accent2, null, 0);
-  X.fillStyle = '#070c1b';
-  X.font = '900 13px "Segoe UI",sans-serif';
-  X.textAlign = 'center';
-  X.textBaseline = 'middle';
-  X.fillText(kicker, W / 2, topY + 16);
+  const kicker = (meta.kicker || '').toUpperCase();
+  if (kicker) {
+    const kw = Math.min(340, Math.max(175, kicker.length * 13 + 48));
+    BOX(W / 2 - kw / 2, topY, kw, 32, 16, THEME.accent2 || '#facc15', null, 0);
+    X.fillStyle = '#070c1b';
+    X.font = '900 13px "Segoe UI",sans-serif';
+    X.textAlign = 'center';
+    X.textBaseline = 'middle';
+    X.fillText(kicker, W / 2, topY + 16);
+  }
 
-  // Judul Adegan Besar
   const title = (meta.title || '').toUpperCase();
-  X.font = `900 ${PORT ? 44 : 38}px "Segoe UI",sans-serif`;
-  X.lineWidth = 8;
-  X.strokeStyle = '#050811';
-  X.strokeText(title, W / 2, topY + 72);
-  X.fillStyle = THEME.text;
-  X.fillText(title, W / 2, topY + 72);
+  if (title) {
+    X.font = `900 ${PORT ? 44 : 38}px "Segoe UI",sans-serif`;
+    X.lineWidth = 8;
+    X.strokeStyle = '#050811';
+    X.textAlign = 'center';
+    X.textBaseline = 'middle';
+    X.strokeText(title, W / 2, topY + 72);
+    X.fillStyle = THEME.text || '#ffffff';
+    X.fillText(title, W / 2, topY + 72);
+  }
 
-  const stageY = PORT ? 445 : 315;
+  const stageY = PORT ? 430 : 305;
 
   if (layout === 'split_compare') {
     const offset = PORT ? 168 : 240;
     const boxW = PORT ? 280 : 340;
     const boxH = PORT ? 275 : 230;
-    BOX(W / 2 - offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 22, 'rgba(14,24,52,0.88)', THEME.accent, 2.5);
-    BOX(W / 2 + offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 22, 'rgba(14,24,52,0.88)', THEME.accent2, 2.5);
-    drawSvgAsset(img1, W / 2 - offset, stageY - 16, PORT ? 150 : 130, anim, dt);
-    drawSvgAsset(img2, W / 2 + offset, stageY - 16, PORT ? 150 : 130, anim, dt);
+    BOX(W / 2 - offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 22, 'rgba(14,24,52,0.86)', THEME.accent || '#38bdf8', 2.5);
+    BOX(W / 2 + offset - boxW / 2, stageY - boxH / 2, boxW, boxH, 22, 'rgba(14,24,52,0.86)', THEME.accent2 || '#facc15', 2.5);
+    drawSvgAsset(img1, W / 2 - offset, stageY - 16, PORT ? 148 : 128, anim, dt);
+    drawSvgAsset(img2, W / 2 + offset, stageY - 16, PORT ? 148 : 128, anim, dt);
     X.font = '800 16px "Segoe UI",sans-serif';
-    X.fillStyle = THEME.accent;
-    X.fillText((meta.badge1 || 'AWAL').slice(0, 18), W / 2 - offset, stageY + boxH / 2 - 26);
-    X.fillStyle = THEME.accent2;
-    X.fillText((meta.badge2 || 'AKHIR').slice(0, 18), W / 2 + offset, stageY + boxH / 2 - 26);
+    X.textAlign = 'center';
+    X.fillStyle = THEME.accent || '#38bdf8';
+    X.fillText((meta.badge1 || '').slice(0, 18), W / 2 - offset, stageY + boxH / 2 - 26);
+    X.fillStyle = THEME.accent2 || '#facc15';
+    X.fillText((meta.badge2 || '').slice(0, 18), W / 2 + offset, stageY + boxH / 2 - 26);
   } else if (layout === 'process_flow') {
     const offset = PORT ? 175 : 250;
     drawSvgAsset(img1, W / 2 - offset, stageY, PORT ? 165 : 145, anim, dt);
     drawSvgAsset(img2, W / 2 + offset, stageY, PORT ? 165 : 145, anim, dt);
     X.fillStyle = '#ffffff';
     X.fillRect(W / 2 - 26, stageY - 4, 52, 8);
+    if (meta.badge1) {
+      BOX(W / 2 - offset - 90, stageY + 112, 180, 32, 16, 'rgba(15,23,42,0.9)', THEME.accent || '#38bdf8', 2);
+      X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, stageY + 128);
+    }
+    if (meta.badge2) {
+      BOX(W / 2 + offset - 90, stageY + 112, 180, 32, 16, 'rgba(15,23,42,0.9)', THEME.accent2 || '#facc15', 2);
+      X.fillStyle = '#ffffff'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, stageY + 128);
+    }
+  } else if (layout === 'diagram_callout') {
+    // Visual 1 utama di tengah + Visual 2 sebagai badge pendamping & 2 callout pill
+    drawSvgAsset(img1, W / 2 - (PORT ? 55 : 75), stageY, PORT ? 210 : 175, anim, dt);
+    drawSvgAsset(img2, W / 2 + (PORT ? 135 : 175), stageY + 25, PORT ? 130 : 110, anim, dt);
+    if (meta.badge1) {
+      BOX(W / 2 - (PORT ? 310 : 410), stageY - 82, 185, 36, 18, 'rgba(15,23,42,0.92)', THEME.accent || '#38bdf8', 2.5);
+      X.fillStyle = THEME.accent || '#38bdf8'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillText(meta.badge1.slice(0, 18), W / 2 - (PORT ? 217 : 317), stageY - 64);
+    }
+    if (meta.badge2) {
+      BOX(W / 2 + (PORT ? 120 : 220), stageY - 82, 185, 36, 18, 'rgba(15,23,42,0.92)', THEME.accent2 || '#facc15', 2.5);
+      X.fillStyle = THEME.accent2 || '#facc15'; X.font = '800 14px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillText(meta.badge2.slice(0, 18), W / 2 + (PORT ? 212 : 312), stageY - 64);
+    }
   } else if (layout === 'timeline_meter') {
-    drawSvgAsset(img1, W / 2, stageY - 28, PORT ? 215 : 175, anim, dt);
+    const offset = PORT ? 145 : 200;
+    drawSvgAsset(img1, W / 2 - offset, stageY - 24, PORT ? 160 : 135, anim, dt);
+    drawSvgAsset(img2, W / 2 + offset, stageY - 24, PORT ? 160 : 135, anim, dt);
     const pct = Math.max(5, Math.min(100, Number(meta.meterPct) || 85));
     const barW = PORT ? 460 : 540;
-    const barY = stageY + (PORT ? 128 : 96);
-    BOX(W / 2 - barW / 2, barY, barW, 26, 13, 'rgba(15,23,42,0.9)', THEME.accent, 2);
-    const fillW = Math.max(26, (barW - 8) * (pct / 100) * Math.min(1, dt / 0.45 + 0.25));
-    BOX(W / 2 - barW / 2 + 4, barY + 4, fillW, 18, 9, THEME.accent2, null, 0);
-  } else if (layout === 'diagram_callout') {
-    drawSvgAsset(img1, W / 2, stageY, PORT ? 240 : 195, anim, dt);
-    BOX(W / 2 - (PORT ? 305 : 410), stageY - 75, 195, 36, 18, 'rgba(15,23,42,0.92)', THEME.accent, 2.5);
-    X.fillStyle = THEME.accent; X.font = '800 14px "Segoe UI",sans-serif';
-    X.fillText((meta.badge1 || 'FAKTOR').slice(0, 18), W / 2 - (PORT ? 207 : 312), stageY - 57);
-    BOX(W / 2 + (PORT ? 110 : 215), stageY + 45, 195, 36, 18, 'rgba(15,23,42,0.92)', THEME.accent2, 2.5);
-    X.fillStyle = THEME.accent2;
-    X.fillText((meta.badge2 || 'DAMPAK').slice(0, 18), W / 2 + (PORT ? 207 : 312), stageY + 63);
+    const barY = stageY + (PORT ? 115 : 88);
+    BOX(W / 2 - barW / 2, barY, barW, 24, 12, 'rgba(15,23,42,0.9)', THEME.accent || '#38bdf8', 2);
+    const fillW = Math.max(24, (barW - 8) * (pct / 100) * Math.min(1, dt / 0.45 + 0.25));
+    BOX(W / 2 - barW / 2 + 4, barY + 4, fillW, 16, 8, THEME.accent2 || '#facc15', null, 0);
   } else {
-    drawSvgAsset(img1, W / 2, stageY, PORT ? 255 : 205, anim, dt);
+    // dual_broll default: menampilkan kedua visual B-Roll (svg & svg2) secara seimbang
+    const offset = PORT ? 155 : 220;
+    drawSvgAsset(img1, W / 2 - offset, stageY, PORT ? 175 : 148, anim, dt);
+    drawSvgAsset(img2, W / 2 + offset, stageY, PORT ? 175 : 148, anim, dt);
+    if (meta.badge1) {
+      X.fillStyle = THEME.accent || '#38bdf8'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillText(meta.badge1.slice(0, 18), W / 2 - offset, stageY + 115);
+    }
+    if (meta.badge2) {
+      X.fillStyle = THEME.accent2 || '#facc15'; X.font = '800 15px "Segoe UI",sans-serif'; X.textAlign = 'center';
+      X.fillText(meta.badge2.slice(0, 18), W / 2 + offset, stageY + 115);
+    }
   }
 
-  // Karakter PiP di bawah atau Kotak Pill Kuning Ringkasan
+  // Karakter Full-Body Proporsional di bawah (persis video_1.mp4) atau Kotak Pill Kuning
   if (mode === 'pip_broll') {
-    drawCharacter(W / 2, H - 10, PORT ? 360 : 245);
+    drawCharacter(W / 2, H - 36, PORT ? 285 : 210);
   } else if (meta.sub) {
     const subTxt = meta.sub.trim();
     const pw = Math.min(W - 80, Math.max(360, subTxt.length * 12 + 60));
     const py = PORT ? 745 : 495;
-    BOX(W / 2 - pw / 2, py, pw, 44, 14, THEME.accent2, '#78350f', 2);
+    BOX(W / 2 - pw / 2, py, pw, 44, 14, THEME.accent2 || '#facc15', '#78350f', 2);
     X.fillStyle = '#070c1b';
     X.font = '900 17px "Segoe UI",sans-serif';
+    X.textAlign = 'center';
+    X.textBaseline = 'middle';
     X.fillText(subTxt.slice(0, 52), W / 2, py + 22);
   }
 }
 
-/* ===== 5. ADEGAN UTAMA (COVER, B-ROLL, CTA, OUTRO) ===== */
+/* ===== 6. SCENE DEFINITIONS (COVER, B1, CTA, END) ===== */
 const SCN = {
   cover: function() {
-    BOX(W / 2 - 145, PORT ? 76 : 46, 290, 34, 17, 'rgba(15,23,42,0.88)', THEME.accent2, 2);
-    X.fillStyle = THEME.accent2;
-    X.font = '900 13px "Segoe UI",sans-serif';
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
-    X.fillText(`•  ${(TX.kicker || 'DEDIKASI LUAR BIASA').toUpperCase()}  •`, W / 2, (PORT ? 76 : 46) + 17);
+    if (TX.kicker) {
+      BOX(W / 2 - 145, PORT ? 76 : 46, 290, 34, 17, 'rgba(15,23,42,0.88)', THEME.accent2 || '#facc15', 2);
+      X.fillStyle = THEME.accent2 || '#facc15';
+      X.font = '900 13px "Segoe UI",sans-serif';
+      X.textAlign = 'center';
+      X.textBaseline = 'middle';
+      X.fillText(`•  ${TX.kicker.toUpperCase()}  •`, W / 2, (PORT ? 76 : 46) + 17);
+    }
 
-    X.font = `900 ${PORT ? 64 : 52}px "Segoe UI",sans-serif`;
+    X.font = `900 ${PORT ? 62 : 50}px "Segoe UI",sans-serif`;
     X.lineWidth = 10;
     X.strokeStyle = '#050811';
+    X.textAlign = 'center';
+    X.textBaseline = 'middle';
     const y1 = PORT ? 182 : 126;
     const y2 = PORT ? 254 : 186;
     X.strokeText((TX.t1 || '').toUpperCase(), W / 2, y1);
-    X.fillStyle = THEME.text;
+    X.fillStyle = THEME.text || '#ffffff';
     X.fillText((TX.t1 || '').toUpperCase(), W / 2, y1);
 
     X.strokeText((TX.t2 || '').toUpperCase(), W / 2, y2);
-    X.fillStyle = THEME.text;
+    X.fillStyle = THEME.text || '#ffffff';
     X.fillText((TX.t2 || '').toUpperCase(), W / 2, y2);
 
-    const wy = PORT ? 304 : 234;
-    BOX(W / 2 - 150, wy, 300, 36, 18, 'rgba(15,23,42,0.88)', THEME.accent2, 2);
-    X.fillStyle = THEME.text;
-    X.font = '900 13px "Segoe UI",sans-serif';
-    X.fillText((TX.watch || 'TONTON KEAJAIBANNYA').toUpperCase(), W / 2, wy + 18);
+    if (TX.watch) {
+      const wy = PORT ? 304 : 234;
+      BOX(W / 2 - 150, wy, 300, 36, 18, 'rgba(15,23,42,0.88)', THEME.accent2 || '#facc15', 2);
+      X.fillStyle = THEME.text || '#ffffff';
+      X.font = '900 13px "Segoe UI",sans-serif';
+      X.fillText(TX.watch.toUpperCase(), W / 2, wy + 18);
+    }
 
     const iconY = PORT ? 465 : 340;
     const iconOff = PORT ? 232 : 340;
@@ -439,8 +537,8 @@ const SCN = {
     const bobR = Math.cos(tm * 3) * 6;
 
     [
-      { x: W / 2 - iconOff, y: iconY + bobL, img: COVER_IMG_1, stroke: THEME.accent2 },
-      { x: W / 2 + iconOff, y: iconY + bobR, img: COVER_IMG_2, stroke: THEME.accent }
+      { x: W / 2 - iconOff, y: iconY + bobL, img: COVER_IMG_1, stroke: THEME.accent2 || '#facc15' },
+      { x: W / 2 + iconOff, y: iconY + bobR, img: COVER_IMG_2, stroke: THEME.accent || '#38bdf8' }
     ].forEach(item => {
       X.save();
       X.translate(item.x, item.y);
@@ -454,61 +552,62 @@ const SCN = {
       X.restore();
     });
 
-    drawCharacter(W / 2, H - 10, PORT ? 385 : 265);
+    // Karakter full-body berdiri tegak di atas watermark (persis video_1.mp4 00:00)
+    drawCharacter(W / 2, H - 36, PORT ? 320 : 235);
   },
 
   b1: function(dt) {
     const row = L[li];
     const meta = row && row[4];
     if (meta && typeof meta === 'object') renderMetaBroll(meta, dt);
-    else drawCharacter(W / 2, H - 10, PORT ? 380 : 265);
+    else drawCharacter(W / 2, H - 36, PORT ? 310 : 230);
   },
 
   cta: function() {
     const cw = W - (PORT ? 112 : 420);
     const ch = PORT ? 275 : 225;
     const cy = PORT ? 175 : 65;
-    BOX(W / 2 - cw / 2, cy, cw, ch, 24, 'rgba(13,22,45,0.94)', THEME.accent2, 3);
+    BOX(W / 2 - cw / 2, cy, cw, ch, 24, 'rgba(13,22,45,0.94)', THEME.accent2 || '#facc15', 3);
 
-    BOX(W / 2 - 95, cy + 26, 190, 28, 14, THEME.accent2, null, 0);
+    BOX(W / 2 - 95, cy + 26, 190, 28, 14, THEME.accent2 || '#facc15', null, 0);
     X.fillStyle = '#070c1b';
     X.font = '900 12px "Segoe UI",sans-serif';
     X.textAlign = 'center';
     X.textBaseline = 'middle';
     X.fillText('INFO KREATOR', W / 2, cy + 40);
 
-    X.fillStyle = THEME.text;
+    X.fillStyle = THEME.text || '#ffffff';
     X.font = `900 ${PORT ? 32 : 28}px "Segoe UI",sans-serif`;
-    X.fillText(`${TX.ctaA || 'BIKIN VIDEO'} ${TX.ctaB || 'SEPERTI INI'}`.toUpperCase(), W / 2, cy + 96);
+    X.fillText(`${TX.ctaA || ''} ${TX.ctaB || ''}`.trim().toUpperCase(), W / 2, cy + 96);
 
     X.fillStyle = '#cbd5e1';
     X.font = '600 17px "Segoe UI",sans-serif';
     X.fillText((TX.ctaSub || '').slice(0, 52), W / 2, cy + 136);
 
-    BOX(W / 2 - 185, cy + 174, 370, 54, 27, THEME.accent2, null, 0);
+    BOX(W / 2 - 185, cy + 174, 370, 54, 27, THEME.accent2 || '#facc15', null, 0);
     X.fillStyle = '#070c1b';
     X.font = '900 20px "Segoe UI",sans-serif';
-    X.fillText((TX.ctaBio || 'CEK LINK DI BIO').toUpperCase(), W / 2, cy + 201);
+    X.fillText((TX.ctaBio || '').toUpperCase(), W / 2, cy + 201);
 
-    drawCharacter(W / 2, H - 10, PORT ? 360 : 250);
+    drawCharacter(W / 2, H - 36, PORT ? 285 : 210);
   },
 
   end: function() {
-    drawCharacter(W / 2, H - (PORT ? 152 : 122), PORT ? 355 : 240);
+    drawCharacter(W / 2, H - (PORT ? 166 : 140), PORT ? 295 : 215);
 
     const cw = W - (PORT ? 92 : 380);
     const ch = 128;
     const cy = H - 156;
-    BOX(W / 2 - cw / 2, cy, cw, ch, 18, 'rgba(11,19,43,0.95)', THEME.accent2, 2.5);
+    BOX(W / 2 - cw / 2, cy, cw, ch, 18, 'rgba(11,19,43,0.95)', THEME.accent2 || '#facc15', 2.5);
     X.textAlign = 'center';
     X.textBaseline = 'middle';
 
-    X.fillStyle = THEME.accent2;
+    X.fillStyle = THEME.accent2 || '#facc15';
     X.font = '900 17px "Segoe UI",sans-serif';
-    X.fillText(TX.src || 'Kisah Nyata', W / 2, cy + 26);
+    X.fillText(TX.src || 'Sumber', W / 2, cy + 26);
 
-    const srcs = Array.isArray(DATA.src) ? DATA.src : ['Kisah Nyata', 'Arsip Sejarah'];
-    X.fillStyle = THEME.text;
+    const srcs = Array.isArray(DATA.src) ? DATA.src : [];
+    X.fillStyle = THEME.text || '#ffffff';
     X.font = '700 16px "Segoe UI",sans-serif';
     X.fillText((srcs[0] || '').slice(0, 42), W / 2, cy + 54);
 
@@ -516,7 +615,7 @@ const SCN = {
     X.font = '600 15px "Segoe UI",sans-serif';
     X.fillText((srcs[1] || DATA.title || '').slice(0, 42), W / 2, cy + 80);
 
-    X.fillStyle = THEME.accent2;
+    X.fillStyle = THEME.accent2 || '#facc15';
     X.font = '800 15px "Segoe UI",sans-serif';
     X.fillText(WATERMARK, W / 2, cy + 106);
   }
@@ -524,7 +623,7 @@ const SCN = {
 
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8'].forEach(k => { SCN[k] = SCN.b1; });
 
-/* ===== 6. SUBTITLE KARAOKE DENGAN PILL KUNING PADA KATA AKTIF ===== */
+/* ===== 7. SUBTITLE KARAOKE DENGAN PILL KUNING ===== */
 function drawSubs() {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
@@ -573,8 +672,7 @@ function drawSubs() {
       X.translate(cx + ww / 2, 0);
 
       if (isCur) {
-        // Kotak pill kuning di belakang kata yang sedang aktif (persis video referensi)
-        BOX(-ww / 2 - 10, -24, ww + 20, 48, 12, THEME.accent2, '#050811', 3);
+        BOX(-ww / 2 - 10, -24, ww + 20, 48, 12, THEME.accent2 || '#facc15', '#050811', 3);
         X.textAlign = 'center';
         X.textBaseline = 'middle';
         X.fillStyle = '#070c1b';
@@ -585,7 +683,7 @@ function drawSubs() {
         X.lineWidth = 8;
         X.strokeStyle = '#050811';
         X.strokeText(word, 0, 0);
-        X.fillStyle = isEmph ? THEME.accent2 : THEME.text;
+        X.fillStyle = isEmph ? (THEME.accent2 || '#facc15') : (THEME.text || '#ffffff');
         X.fillText(word, 0, 0);
       }
       X.restore();
@@ -599,21 +697,22 @@ function drawSubs() {
 }
 
 function drawWatermark() {
+  if (!WATERMARK) return;
   const curSc = (tm < COVER_HOLD) ? 'cover' : (L[li] ? L[li][0] : 'a');
   if (curSc === 'end') return;
   X.save();
-  X.fillStyle = 'rgba(248,250,252,0.9)';
+  X.fillStyle = 'rgba(248,250,252,0.92)';
   X.font = '800 17px "Segoe UI",sans-serif';
   X.textAlign = 'center';
   X.textBaseline = 'middle';
   X.lineWidth = 4;
   X.strokeStyle = 'rgba(5,8,17,0.88)';
-  X.strokeText(WATERMARK, W / 2, H - 22);
-  X.fillText(WATERMARK, W / 2, H - 22);
+  X.strokeText(WATERMARK, W / 2, H - 18);
+  X.fillText(WATERMARK, W / 2, H - 18);
   X.restore();
 }
 
-/* ===== 7. RENDER BRIDGE UNTUK PLAYWRIGHT ===== */
+/* ===== 8. RENDER BRIDGE UNTUK PLAYWRIGHT ===== */
 window.__ASSETS_READY = false;
 window.__VIDEO_LEN = LEN;
 window.__SCENE_TIMES = [];
@@ -634,10 +733,14 @@ window.__renderFrameAt = function(tSec) {
   }
   ampS += (a - ampS) * 0.48;
 
-  X.clearRect(0, 0, W, H);
-  drawNightBackdrop();
+  const row = L[li];
+  const meta = (tm >= COVER_HOLD && row && row[4]) ? row[4] : null;
+  const activeBg = (meta && meta.bgOverride) ? meta.bgOverride : THEME.sceneType;
 
-  const lineStart = (L[li] && typeof L[li].t0 === 'number') ? L[li].t0 : 0;
+  X.clearRect(0, 0, W, H);
+  drawDynamicBackdrop(activeBg);
+
+  const lineStart = (row && typeof row.t0 === 'number') ? row.t0 : 0;
   const dt = tm < COVER_HOLD ? tm : Math.max(0, tm - lineStart);
   const fn = SCN[curSc] || SCN.b1;
   fn(dt);
