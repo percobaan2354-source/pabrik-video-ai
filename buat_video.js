@@ -1,4 +1,4 @@
-/* ===== SCRIPT UTAMA: buat_video.js (Sistem Video Storytelling & Infografis Malam + Deteksi karakter.png) ===== */
+/* ===== SCRIPT UTAMA: buat_video.js (Dynamic Scene, Backdrop, & 2-Visual B-Roll per VO) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -23,7 +23,7 @@ if (!GEMINI_API_KEY) {
   process.exit(1);
 }
 
-/* ===== 1. BACA INPUT JUDUL / PERINTAH ===== */
+/* ===== 1. BACA PERINTAH JUDUL ===== */
 function bacaInput() {
   const dariArgv = process.argv.slice(2).join(' ');
   const dariEnv = process.env.INPUT_JUDUL || process.env.JUDUL || process.env.TOPIC || process.env.TEXT || process.env.PROMPT || '';
@@ -38,11 +38,11 @@ function bacaInput() {
   }
 
   const bahasa = (process.env.INPUT_BAHASA || process.env.BAHASA || 'Indonesia').trim();
-  return {
-    judul: teks || 'Fakta Unik yang Jarang Diketahui',
-    ukuran: ukuran || '9:16',
-    bahasa
-  };
+  if (!teks) {
+    console.error('ERROR: Judul/topik kosong! Kirim perintah judul terlebih dahulu.');
+    process.exit(1);
+  }
+  return { judul: teks, ukuran: ukuran || '9:16', bahasa };
 }
 
 const INPUT = bacaInput();
@@ -105,22 +105,19 @@ async function kirimPesanTelegram(pesan) {
   }
 }
 
-/* ===== 2. PENYUSUN NASKAH & VISUAL SVG PER ADEGAN ===== */
+/* ===== 2. GENERATE NASKAH, LATAR BELAKANG, & 2 VISUAL B-ROLL SESUAI VO ===== */
 function rapikanNaskah(data, dim, ttsInfo) {
   if (!data || typeof data !== 'object') throw new Error('Naskah dari Gemini bukan objek JSON yang valid.');
-  if (!Array.isArray(data.lines)) throw new Error('Naskah dari Gemini tidak punya array "lines".');
+  if (!Array.isArray(data.lines) || data.lines.length < 4) throw new Error('Array "lines" tidak lengkap.');
 
-  data.lines = data.lines.filter(l => Array.isArray(l) && l.length >= 3 && typeof l[2] === 'string' && l[2].trim() !== '');
-  if (data.lines.length < 4) throw new Error('Naskah dari Gemini terlalu pendek.');
-
-  const layouts = ['hero_stage', 'process_flow', 'split_compare', 'diagram_callout', 'timeline_meter'];
+  const layouts = ['dual_broll', 'split_compare', 'process_flow', 'diagram_callout', 'timeline_meter'];
   const anims = ['pulse', 'flow', 'rise', 'orbit', 'bounce'];
   const seed = Array.from(JUDUL).reduce((a, c) => a + c.charCodeAt(0), 0);
 
   data.lines = data.lines.map((l, idx) => {
     const sc = l[0] || 'b1';
     const mood = l[1] || 'n';
-    const text = l[2].trim();
+    const text = String(l[2] || '').trim();
     const fx = l[3] || '';
     let meta = (l[4] && typeof l[4] === 'object') ? l[4] : null;
 
@@ -132,29 +129,31 @@ function rapikanNaskah(data, dim, ttsInfo) {
         meta.anim = anims[(seed + idx * 5) % anims.length];
       }
       if (!meta.mode) {
-        meta.mode = (sc === 'a' || idx === 0 || idx === 3) ? 'pip_broll' : 'full_broll';
+        meta.mode = (idx === 0 || idx === 3) ? 'pip_broll' : 'full_broll';
+      }
+      if (!meta.svg2 || !String(meta.svg2).includes('<svg')) {
+        meta.svg2 = meta.svg || '';
       }
     }
     return [sc, mood, text, fx, meta];
   });
 
-  const defaultTx = {
-    kicker: 'DEDIKASI LUAR BIASA',
-    t1: 'FAKTA',
-    t2: 'MENGEJUTKAN?',
-    watch: 'TONTON KEAJAIBANNYA',
+  data.tx = Object.assign({
+    kicker: '',
+    t1: '',
+    t2: '',
+    watch: '',
     ctaA: 'BIKIN VIDEO',
     ctaB: 'SEPERTI INI',
     ctaSub: 'Template otomatis siap pakai untuk konten viral',
     ctaBio: 'CEK LINK DI BIO',
-    src: 'Kisah Nyata'
-  };
+    src: ''
+  }, (data.tx && typeof data.tx === 'object') ? data.tx : {});
 
-  data.tx = Object.assign({}, defaultTx, (data.tx && typeof data.tx === 'object') ? data.tx : {});
   if (typeof data.title !== 'string' || !data.title.trim()) data.title = JUDUL;
   if (typeof data.desc  !== 'string' || !data.desc.trim())  data.desc  = `${data.title} - tonton sampai habis!`;
-  if (typeof data.tags  !== 'string' || !data.tags.trim())  data.tags  = '#kisahnyata #faktaunik #storytelling';
-  if (!Array.isArray(data.src) || data.src.length === 0) data.src = [JUDUL, 'Arsip Pengetahuan'];
+  if (typeof data.tags  !== 'string' || !data.tags.trim())  data.tags  = '#edukasi #faktaunik #storytelling';
+  if (!Array.isArray(data.src) || data.src.length === 0) data.src = [JUDUL, 'Referensi Terverifikasi'];
 
   if (dim.aspect === '9/16') {
     if (!data.title.toLowerCase().includes('#shorts')) data.title += ' #Shorts';
@@ -162,9 +161,14 @@ function rapikanNaskah(data, dim, ttsInfo) {
   }
 
   data.visualTheme = Object.assign({
-    bg1: '#070c1b',
-    bg2: '#132247',
-    card: '#0e1834',
+    sceneType: 'night_village',
+    skyTop: '#070c1b',
+    skyBottom: '#132247',
+    celestial: 'moon',
+    celestialColor: '#fef3c7',
+    hillFar: '#15254b',
+    hillNear: '#0f1b38',
+    ground: '#091126',
     accent: '#38bdf8',
     accent2: '#facc15',
     text: '#ffffff'
@@ -180,75 +184,95 @@ function rapikanNaskah(data, dim, ttsInfo) {
 
 async function buatNaskahJSON(dim, ttsInfo) {
   const prompt = `Kamu adalah sutradara animasi storytelling & ilustrator vektor SVG kelas dunia.
-Buatkan data video lengkap dalam format JSON MURNI (tanpa markdown/teks pembuka) untuk topik:
-- Topik: "${JUDUL}"
-- Bahasa: ${BAHASA} (kode BCP-47: ${ttsInfo.langCode})
-- Ukuran: ${UKURAN} (${dim.width}x${dim.height})
+Buatkan paket produksi video lengkap berdasarkan judul perintah berikut:
+- Judul Topik: "${JUDUL}"
+- Bahasa: ${BAHASA} (${ttsInfo.langCode})
+- Ukuran Kanvas: ${UKURAN} (${dim.width}x${dim.height})
 
-ATURAN GAYA VISUAL & ALUR (PERSIS SEPERTI VIDEO STORYTELLING INFOGRAFIS MALAM):
-1. "tx":
-   - "kicker": label atas huruf kapital 2-3 kata (misal "DEDIKASI LUAR BIASA", "FAKTA MENGEJUTKAN")
-   - "t1": baris 1 judul cover besar maksimal 3 kata (misal "27 TAHUN")
-   - "t2": baris 2 judul cover besar maksimal 3 kata (misal "BANGUN ISTANA?")
-   - "watch": ajakan pill kecil di bawah judul (misal "TONTON KEAJAIBANNYA")
+ATURAN WAJIB (BEDA JUDUL = BEDA SEMUANYA, WAJIB IKUTI KATA VO):
+1. "visualTheme" (Latar Belakang Menyesuaikan Judul & Suasana Cerita):
+   - Pilih "sceneType" paling cocok dengan topik "${JUDUL}":
+     "night_village" (kisah malam/inspirasi) | "prehistoric" (dinosaurus/evolusi/purba) | "ocean_deep" (laut/ikan/samudra) | "desert_ancient" (sejarah kuno/mesir/gurun) | "cyber_grid" (teknologi/AI/sains/angkasa) | "forest_nature" (alam/hewan/hutan)
+   - Sesuaikan warna hex gelap kontras untuk "skyTop", "skyBottom", "hillFar", "hillNear", "ground", serta warna cerah untuk "accent" & "accent2".
+   - "celestial": "moon" | "sun_glow" | "planet_ring" | "nebula" | "none"
+2. "tx" (Layar Pembuka / Hook Sesuai Judul "${JUDUL}"):
+   - "kicker": kategori singkat 2 kata huruf kapital (misal "TEKA-TEKI EVOLUSI", "MISTERI SAMUDRA")
+   - "t1": baris 1 judul hook maksimal 3 kata huruf kapital
+   - "t2": baris 2 judul hook maksimal 3 kata huruf kapital
+   - "watch": ajakan singkat 2 kata (misal "TEMUKAN JAWABANNYA")
    - "ctaA": "BIKIN VIDEO"
    - "ctaB": "SEPERTI INI"
    - "ctaSub": "Template otomatis siap pakai untuk konten viral"
    - "ctaBio": "CEK LINK DI BIO"
-   - "src": kategori sumber singkat (misal "Kisah Nyata" atau "Fakta Sains")
-2. "coverSvg1" & "coverSvg2": 2 ikon vektor SVG warna cerah (viewBox='0 0 200 200') yang relevan dengan judul "${JUDUL}" untuk lingkaran kiri dan kanan di layar pembuka.
-3. "lines": buat tepat 10 baris berurutan yang mengalir secara dramatis dan runtut:
-   - Baris 1 ["a", "d", "Kalimat hook pembuka...", "p", META_VISUAL] -> mode: "pip_broll" (karakter tampil di bawah)
-   - Baris 2 ["b1", "n", "Kalimat latar belakang/material...", "p", META_VISUAL] -> mode: "full_broll"
-   - Baris 3 ["b2", "e", "Kalimat transformasi/perubahan...", "p", META_VISUAL] -> mode: "full_broll"
-   - Baris 4 ["a", "n", "Kalimat keunikan/proses utama...", "", META_VISUAL] -> mode: "pip_broll" (karakter tampil di bawah)
-   - Baris 5 ["b3", "d", "Kalimat metode/detail pengerjaan...", "p", META_VISUAL] -> mode: "full_broll"
-   - Baris 6 ["b4", "e", "Kalimat reaksi/dampak besar...", "p", META_VISUAL] -> mode: "full_broll"
-   - Baris 7 ["cta", "n", "Mau bikin video bercerita keren kayak gini?", "", null]
+   - "src": kategori sumber sesuai topik (misal "Fakta Sains", "Sejarah Dunia", "Kisah Nyata")
+3. "coverSvg1" & "coverSvg2": 2 ikon SVG spesifik objek utama di judul "${JUDUL}" (viewBox='0 0 200 200').
+4. "lines": tepat 10 baris naskah berurutan.
+   SETIAP baris B-Roll WAJIB memiliki 2 VISUAL B-ROLL ("svg" DAN "svg2") yang menggambarkan PERSIS kata-kata yang sedang diucapkan dalam "vo" baris itu!
+   - Baris 1 ["a", "d", "Kalimat hook pembuka...", "p", META] -> mode: "pip_broll" (karakter tampil full-body di bawah + 2 visual B-Roll di tengah)
+   - Baris 2 ["b1", "n", "Kalimat fakta/sejarah awal...", "p", META] -> mode: "full_broll"
+   - Baris 3 ["b2", "e", "Kalimat proses/perbandingan...", "p", META] -> mode: "full_broll"
+   - Baris 4 ["a", "n", "Kalimat temuan/rahasia besar...", "", META] -> mode: "pip_broll" (karakter tampil full-body di bawah + 2 visual B-Roll di tengah)
+   - Baris 5 ["b3", "d", "Kalimat bukti nyata / riset...", "p", META] -> mode: "full_broll"
+   - Baris 6 ["b4", "e", "Kalimat kontras / fakta lanjutan...", "p", META] -> mode: "full_broll"
+   - Baris 7 ["cta", "n", "Mau bikin video bercerita keren *kayak gini?*", "", null]
    - Baris 8 ["cta", "e", "Cek *link di bio* untuk tools pembuatnya.", "c", null]
-   - Baris 9 ["b5", "d", "Kalimat pesan moral / kesimpulan...", "p", META_VISUAL] -> mode: "full_broll"
-   - Baris 10 ["end", "s", "Pertanyaan interaksi singkat untuk penonton?", "", null]
+   - Baris 9 ["b5", "d", "Kalimat pesan moral / kesimpulan...", "p", META] -> mode: "full_broll"
+   - Baris 10 ["end", "s", "Pertanyaan penutup yang relevan dengan topik untuk penonton?", "", null]
 
-   Setiap META_VISUAL wajib berisi:
+   Struktur META setiap baris:
    {
-     "mode": "full_broll" atau "pip_broll",
-     "layout": "hero_stage" | "process_flow" | "split_compare" | "diagram_callout" | "timeline_meter",
+     "mode": "pip_broll" atau "full_broll",
+     "layout": "dual_broll" | "split_compare" | "process_flow" | "diagram_callout" | "timeline_meter",
      "anim": "pulse" | "flow" | "rise" | "orbit" | "bounce",
-     "kicker": "BADGE 1-2 KATA (misal LEGEND, MATERIAL, TRANSFORMASI, PROSES, METODE, REAKSI, MORAL)",
-     "title": "JUDUL ADEGAN 2-3 KATA HURUF KAPITAL",
-     "sub": "Kalimat ringkasan singkat 4-7 kata untuk kotak pill kuning (kosongkan jika mode pip_broll)",
-     "badge1": "Label kiri",
-     "badge2": "Label kanan",
-     "meterPct": 85,
-     "svg": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...ILUSTRASI VEKTOR GEOMETRIS WARNA EMAS/BIRU/PUTIH YANG MENGGAMBARKAN ISI KALIMAT VO INI...</svg>",
-     "svg2": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...ILUSTRASI PENDAMPING...</svg>"
+     "kicker": "LABEL 1-2 KATA SESUAI VO",
+     "title": "JUDUL ADEGAN 2 KATA SESUAI VO",
+     "sub": "Ringkasan 4-6 kata sesuai kalimat VO (kosongkan jika mode pip_broll)",
+     "badge1": "Label visual 1 (1-2 kata sesuai objek svg)",
+     "badge2": "Label visual 2 (1-2 kata sesuai objek svg2)",
+     "meterPct": 80,
+     "bgOverride": "opsional: night_village | prehistoric | ocean_deep | desert_ancient | cyber_grid | forest_nature jika suasana kalimat ini berubah",
+     "svg": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...VISUAL 1 YANG MENGGAMBARKAN SUBJEK/OBJEK PERTAMA DI KALIMAT VO INI...</svg>",
+     "svg2": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'>...VISUAL 2 YANG MENGGAMBARKAN OBJEK KEDUA / HASIL / BUKTI DI KALIMAT VO INI...</svg>"
    }
-   Tandai kata penting pada kalimat VO dengan tanda bintang seperti *kata* agar ter-highlight kuning!
+   Tandai 1-2 kata kunci per kalimat dengan tanda bintang *kata* agar ter-highlight.
 
 KELUARKAN HANYA JSON MURNI TANPA PENJELASAN:
 {
   "title": "Judul Video",
-  "desc": "Deskripsi singkat video.",
-  "tags": "#kisahnyata #faktaunik #storytelling",
-  "src": ["Judul Kisah / Riset", "Sumber Referensi"],
-  "coverSvg1": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><rect x='40' y='50' width='120' height='100' rx='14' fill='#334155' stroke='#facc15' stroke-width='10'/><circle cx='100' cy='100' r='22' fill='#facc15'/></svg>",
-  "coverSvg2": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><circle cx='100' cy='100' r='68' fill='none' stroke='#facc15' stroke-width='10'/><line x1='100' y1='100' x2='100' y2='55' stroke='#38bdf8' stroke-width='10' stroke-linecap='round'/><line x1='100' y1='100' x2='135' y2='100' stroke='#38bdf8' stroke-width='10' stroke-linecap='round'/></svg>",
+  "desc": "Deskripsi video singkat.",
+  "tags": "#edukasi #faktaunik #storytelling",
+  "src": ["Judul Riset / Topik", "Sumber Referensi"],
+  "visualTheme": {
+    "sceneType": "prehistoric",
+    "skyTop": "#080d1e",
+    "skyBottom": "#16284c",
+    "celestial": "moon",
+    "celestialColor": "#fef3c7",
+    "hillFar": "#1b2e56",
+    "hillNear": "#12203f",
+    "ground": "#0a1226",
+    "accent": "#38bdf8",
+    "accent2": "#facc15",
+    "text": "#ffffff"
+  },
+  "coverSvg1": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><circle cx='100' cy='105' r='55' fill='#facc15'/><polygon points='150,100 180,110 150,120' fill='#f97316'/></svg>",
+  "coverSvg2": "<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><ellipse cx='95' cy='110' rx='60' ry='45' fill='#38bdf8'/><polygon points='150,105 185,112 150,122' fill='#facc15'/></svg>",
   "tx": {
-    "kicker": "DEDIKASI LUAR BIASA",
-    "t1": "27 TAHUN",
-    "t2": "BANGUN ISTANA?",
-    "watch": "TONTON KEAJAIBANNYA",
+    "kicker": "TEKA-TEKI EVOLUSI",
+    "t1": "AYAM VS BEBEK",
+    "t2": "SIAPA DULUAN?",
+    "watch": "TEMUKAN JAWABANNYA",
     "ctaA": "BIKIN VIDEO",
     "ctaB": "SEPERTI INI",
     "ctaSub": "Template otomatis siap pakai untuk konten viral",
     "ctaBio": "CEK LINK DI BIO",
-    "src": "Kisah Nyata"
+    "src": "Fakta Sains"
   },
   "lines": [
-    ["a", "d", "Pria ini menghabiskan *27 tahun* membangun katedral megah sendirian *tanpa bantuan*.", "p", {"mode":"pip_broll","layout":"hero_stage","anim":"pulse","kicker":"LEGEND","title":"DEDIKASI TOTAL","sub":"","badge1":"Awal","badge2":"Megah","meterPct":90,"svg":"<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><path d='M55 85 A45 45 0 0 1 145 85 Z' fill='#eab308'/><rect x='35' y='85' width='130' height='80' fill='#64748b'/><rect x='88' y='125' width='24' height='40' fill='#0f172a'/></svg>","svg2":""}],
+    ["a", "d", "Pernahkah *kamu* bertanya, antara *ayam* dan *bebek*, mana yang muncul duluan?", "p", {"mode":"pip_broll","layout":"dual_broll","anim":"bounce","kicker":"MISTERI","title":"TEKA TEKI","sub":"","badge1":"Ayam","badge2":"Bebek","meterPct":50,"svg":"<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><circle cx='100' cy='105' r='55' fill='#facc15'/><polygon points='150,100 180,110 150,120' fill='#f97316'/></svg>","svg2":"<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><ellipse cx='95' cy='110' rx='60' ry='45' fill='#38bdf8'/><polygon points='150,105 185,112 150,122' fill='#facc15'/></svg>"}],
     ["cta", "n", "Mau bikin video bercerita keren *kayak gini?*", "", null],
     ["cta", "e", "Cek *link di bio* untuk tools pembuatnya.", "c", null],
-    ["end", "s", "Apa rencana gila yang akan kamu *mulai hari ini?*", "", null]
+    ["end", "s", "Jadi, kamu *lebih* suka ayam goreng atau bebek bakar?", "", null]
   ]
 }`;
 
@@ -392,16 +416,25 @@ async function buatAudioTTS(lines, outPath, ttsInfo) {
   return null;
 }
 
-/* ===== 4. AUDIO MIXING (BGM + WHOOSH SFX + VO) ===== */
+/* ===== 4. AUDIO MIXING (BGM DINAMIS SESUAI JUDUL + SFX + VO) ===== */
 function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   const bgmTemp = 'bgm_temp.wav';
   const sfxTemp = 'sfx_temp.wav';
 
+  const seed = Array.from(JUDUL).reduce((a, c) => a + c.charCodeAt(0), 0);
+  const scales = [
+    [220.00, 261.63, 329.63],
+    [196.00, 246.94, 293.66],
+    [246.94, 293.66, 369.99],
+    [174.61, 220.00, 261.63]
+  ];
+  const sc = scales[seed % scales.length];
+
   execSync(
-    `ffmpeg -y -f lavfi -i "sine=frequency=220.00:duration=${totalLenSec}" ` +
-    `-f lavfi -i "sine=frequency=277.18:duration=${totalLenSec}" ` +
-    `-f lavfi -i "sine=frequency=329.63:duration=${totalLenSec}" ` +
-    `-f lavfi -i "sine=frequency=110.00:duration=${totalLenSec}" ` +
+    `ffmpeg -y -f lavfi -i "sine=frequency=${sc[0]}:duration=${totalLenSec}" ` +
+    `-f lavfi -i "sine=frequency=${sc[1]}:duration=${totalLenSec}" ` +
+    `-f lavfi -i "sine=frequency=${sc[2]}:duration=${totalLenSec}" ` +
+    `-f lavfi -i "sine=frequency=${(sc[0] * 0.5).toFixed(2)}:duration=${totalLenSec}" ` +
     `-filter_complex "[0:a]aeval='val(0)*max(0,sin(2*PI*0.85*t))':c=same,volume=0.055[a0];` +
     `[1:a]aeval='val(0)*max(0,sin(2*PI*0.85*t+2.1))':c=same,volume=0.048[a1];` +
     `[2:a]aeval='val(0)*max(0,sin(2*PI*0.85*t+4.2))':c=same,volume=0.048[a2];` +
@@ -526,9 +559,9 @@ async function uploadKeYouTube(videoPath, data) {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 MEMPROSES VIDEO: ${JUDUL}\n1️⃣ Menyusun naskah & mendeteksi karakter.png...`);
+    await kirimPesanTelegram(`🔔 MEMPROSES VIDEO: ${JUDUL}\n1️⃣ Menyusun naskah, latar & 2 visual B-Roll sesuai kata VO...`);
 
-    console.log('1. Menyusun naskah & ilustrasi B-Roll dinamis...');
+    console.log('1. Menyusun naskah & 2 visual B-Roll sesuai VO...');
     const videoData = await buatNaskahJSON(dim, ttsInfo);
 
     console.log('2. Membuat suara Voice Over...');
@@ -539,7 +572,7 @@ async function uploadKeYouTube(videoPath, data) {
     const charFile = cariFileKarakter();
     if (charFile) videoData.charUrl = charFile;
 
-    console.log('3. Merakit index.html dari template.html...');
+    console.log('3. Mengisi rumah kosong template.html menjadi index.html...');
     let tpl = fs.readFileSync('template.html', 'utf8');
     const safeTitle = videoData.title.replace(/"/g, '&quot;');
     const safeJson = JSON.stringify(videoData).replace(/<\/script>/gi, '<\\/script>');
