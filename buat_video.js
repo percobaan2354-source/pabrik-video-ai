@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — ORCHESTRATOR TAHAP 1-6 + GENERATOR VISUAL DOKUMENTER SEMI-3D) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — ORCHESTRATOR TAHAP 1-6 + AI IMAGE GENERATION PER KALIMAT NASKAH) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -53,10 +53,10 @@ const BAHASA = INPUT.bahasa;
 
 function getDimensi(ukuran) {
   const u = (ukuran || '9:16').trim();
-  if (u === '16:9') return { width: 1280, height: 720, aspect: '16/9' };
-  if (u === '1:1')  return { width: 1080, height: 1080, aspect: '1/1' };
-  if (u === '4:5')  return { width: 1080, height: 1350, aspect: '4/5' };
-  return { width: 720, height: 1280, aspect: '9/16' };
+  if (u === '16:9') return { width: 1280, height: 720, aspect: '16/9', imgRatio: '16:9' };
+  if (u === '1:1')  return { width: 1080, height: 1080, aspect: '1/1', imgRatio: '1:1' };
+  if (u === '4:5')  return { width: 1080, height: 1350, aspect: '4/5', imgRatio: '3:4' };
+  return { width: 720, height: 1280, aspect: '9/16', imgRatio: '9:16' };
 }
 
 function getBahasaConfig(bahasa) {
@@ -91,7 +91,7 @@ async function kirimPesanTelegram(pesan) {
 }
 
 async function panggilGeminiJSON(promptText, namaTahap) {
-  let models = ['gemini-3-flash-preview', 'gemini-flash-latest'];
+  let models = ['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-flash-latest'];
   try {
     const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${GEMINI_API_KEY}`);
     const listJson = await listRes.json();
@@ -99,7 +99,7 @@ async function panggilGeminiJSON(promptText, namaTahap) {
       const valid = listJson.models
         .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
         .map(m => m.name.replace('models/', ''))
-        .filter(n => /flash|pro/i.test(n) && !/embedding|vision|aqa|tts|image|2\.5/i.test(n));
+        .filter(n => /flash|pro/i.test(n) && !/embedding|vision|aqa|tts|image/i.test(n));
       if (valid.length > 0) models = [...new Set([...models, ...valid])];
     }
   } catch (e) {}
@@ -130,29 +130,33 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`Gagal menjalankan ${namaTahap} dari Gemini API.`);
 }
 
-/* ===== TAHAP 2: TULIS NASKAH & KOREOGRAFI DOKUMENTER SINEMATIK ===== */
-async function tahap2NulisNaskah(ttsInfo) {
-  const prompt = `Kamu adalah penulis naskah & sutradara film dokumenter sejarah sinematik.
+/* ===== TAHAP 2: TULIS NASKAH + PENGUNCIAN PROMPT GAMBAR PER KALIMAT ===== */
+async function tahap2NulisNaskahTerkunci(ttsInfo) {
+  const prompt = `Kamu adalah penulis naskah & art director film dokumenter sejarah sinematik.
 Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tulis naskah VO cerita sejarah lengkap terbagi menjadi 9 bagian berurutan khusus membahas "${JUDUL}".
-ATURAN NASKAH:
-- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator santai, manusiawi, mengambil napas, dan sinkron dengan pergantian adegan.
+Tugasmu adalah menyusun naskah VO 9 bagian yang saling menyambung khusus membahas "${JUDUL}", DAN menurunkan deskripsi gambar nyata (image generation prompt dalam bahasa Inggris) yang TERKUNCI PERSIS pada isi kalimat setiap bagian!
+
+ATURAN NASKAH VO:
+- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator santai, manusiawi, mengambil napas, dan sinkron.
 - DILARANG memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun.
 - Panjang tiap bagian 8-12 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
 
-ATURAN KOMPOSISI DOKUMENTER (LAYAR PENUH KEDALAMAN & TIDAK KOSONG):
-- "sceneKey":
-  * "char_talk": Karakter memandu cerita di bagian bawah dalam lingkungan berlapis (langit, bulan/matahari, pegunungan, pepohonan, arsitektur).
-  * "b1".."b6": Adegan dengan ilustrasi benda besar berdetail tinggi yang menyatu dalam ruang adegan, sementara karakter berada di bagian bawah dengan komposisi seimbang.
-  * "bg_drama": Adegan peristiwa besar di lingkungan dengan perspektif luas dan karakter memandu cerita dari sisi bawah.
-  * "end": Penutup natural yang menyambung alur cerita.
-- "mood": suasana ekspresi karakter ("dramatic", "ponder", "explain", "warm").
-- "charSide": posisi horizontal karakter di bagian bawah ("left", "center", "right") agar komposisi bervariasi namun tetap mempertahankan identitas karakter di bagian bawah layar.
-- "charScale": skala ukuran karakter (0.86 sampai 1.00 — proporsional, tidak kekecilan dan tidak menutupi objek utama).
-- "brollMode": cara penyajian ilustrasi B-Roll ("integrated_scene" = objek besar menyatu langsung dengan permukaan tanah/air/arsitektur latar; "hero_object" = satu ilustrasi besar bertekstur 3D di atas karakter; "dual_depth" = dua ilustrasi berperspektif depan-belakang).
-- "brollStart": 0.04..0.22, "brollEnd": 0.90..1.00.
+ATURAN PENGUNCIAN VISUAL PER KALIMAT (WAJIB TERPAKU PADA ISI VO):
+- Untuk SETIAP part (0 sampai 8), tulis:
+  1. "bgPrompt" (Bahasa Inggris, detail tinggi): Deskripsi adegan lingkungan nyata yang persis menggambarkan apa yang diucapkan pada "vo" part tersebut! Wajib bergaya lukisan ilustrasi dokumenter sinematik semi-3D, pencahayaan lembut, bertekstur kaya, tanpa teks/tulisan di dalam gambar, tanpa bingkai.
+  2. "brollPrompt" (Bahasa Inggris, detail tinggi): Deskripsi SATU objek/artefak/peristiwa utama yang disebutkan dalam kalimat "vo" part tersebut, digambar utuh di tengah dengan latar belakang putih bersih solid ("isolated on pure solid white background #FFFFFF, no ground shadow, clean edges") agar mudah menyatu ke dalam adegan!
+  3. "brollBadge": Nama singkat benda/peristiwa utama dalam Bahasa ${BAHASA} (maksimal 3 kata).
+  4. "envAtmosphere": Pilih efek atmosfer partikel pelengkap ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
+  5. "sceneKey":
+     * "char_talk": Karakter memandu cerita di bagian bawah dengan latar kejadian penuh.
+     * "b1".."b6": Adegan menampilkan objek B-Roll utama yang menyatu dengan latar kejadian.
+     * "bg_drama": Adegan peristiwa besar dengan karakter memandu di sisi bawah.
+     * "end": Penutup natural yang menyambung alur cerita.
+  6. "mood": ekspresi reaksi karakter ("dramatic", "ponder", "explain", "warm").
+  7. "charSide": posisi horizontal karakter ("left", "center", "right") yang selalu bervariasi antar-part.
+  8. "charScale": skala karakter (0.86 sampai 0.95).
 
 KELUARKAN HANYA JSON MURNI:
 {
@@ -160,53 +164,8 @@ KELUARKAN HANYA JSON MURNI:
   "videoDesc": "Deskripsi singkat sejarah 2 kalimat",
   "videoTags": "#sejarah #faktasejarah #ceritasejarah #dokumenter #youtube",
   "sources": ["Catatan Sejarah Utama", "Arsip & Literatur Sejarah"],
-  "parts": [
-    {"part": 0, "sceneKey": "char_talk", "mood": "dramatic", "charSide": "center", "charScale": 0.96, "brollMode": "integrated_scene", "brollStart": 0.05, "brollEnd": 0.98, "transition": "parallax_pan", "vo": "Kalimat pembuka sejarah 8-12 kata..."},
-    {"part": 1, "sceneKey": "b1",        "mood": "explain",  "charSide": "left",   "charScale": 0.90, "brollMode": "integrated_scene", "brollStart": 0.06, "brollEnd": 0.98, "transition": "dissolve",     "vo": "Kalimat dengan objek utama 8-12 kata."},
-    {"part": 2, "sceneKey": "bg_drama",  "mood": "dramatic", "charSide": "right",  "charScale": 0.88, "brollMode": "hero_object",      "brollStart": 0.05, "brollEnd": 0.98, "transition": "curtain_wipe", "vo": "Kalimat peristiwa dramatis 8-12 kata."},
-    {"part": 3, "sceneKey": "b2",        "mood": "ponder",   "charSide": "left",   "charScale": 0.90, "brollMode": "dual_depth",       "brollStart": 0.08, "brollEnd": 0.96, "transition": "dissolve",     "vo": "Kalimat bukti & detail benda 8-12 kata."},
-    {"part": 4, "sceneKey": "bg_drama",  "mood": "dramatic", "charSide": "right",  "charScale": 0.88, "brollMode": "integrated_scene", "brollStart": 0.05, "brollEnd": 0.98, "transition": "parallax_pan", "vo": "Kalimat kejadian puncak 8-12 kata."},
-    {"part": 5, "sceneKey": "b3",        "mood": "explain",  "charSide": "left",   "charScale": 0.90, "brollMode": "hero_object",      "brollStart": 0.06, "brollEnd": 0.96, "transition": "dissolve",     "vo": "Kalimat dampak sejarah 8-12 kata."},
-    {"part": 6, "sceneKey": "b4",        "mood": "warm",     "charSide": "right",  "charScale": 0.90, "brollMode": "dual_depth",       "brollStart": 0.06, "brollEnd": 0.98, "transition": "curtain_wipe", "vo": "Kalimat peninggalan sejarah 8-12 kata."},
-    {"part": 7, "sceneKey": "char_talk", "mood": "ponder",   "charSide": "center", "charScale": 0.95, "brollMode": "integrated_scene", "brollStart": 0.06, "brollEnd": 0.96, "transition": "dissolve",     "vo": "Kalimat refleksi makna 8-12 kata."},
-    {"part": 8, "sceneKey": "end",       "mood": "warm",     "charSide": "center", "charScale": 0.92, "brollMode": "integrated_scene", "brollStart": 0.08, "brollEnd": 0.98, "transition": "dissolve",     "vo": "Pertanyaan penutup singkat untuk komentar penonton?"}
-  ]
-}`;
-
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Tulis Naskah & Koreografi Sinematik');
-  if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
-    throw new Error('Naskah Tahap 2 tidak lengkap.');
-  }
-  return hasil;
-}
-
-/* ===== TAHAP 3 & 4: GENERATE LINGKUNGAN BERLAPIS SEMI-3D + ILUSTRASI BENDA BERDETAIL TINGGI ===== */
-async function tahap3Dan4BuatVisualDokumenter(naskah, dim) {
-  const daftarNaskah = naskah.parts.map(p =>
-    `Part ${p.part} [scene:${p.sceneKey} | mode:${p.brollMode} | charSide:${p.charSide}]: "${p.vo}"`
-  ).join('\n');
-
-  const prompt = `Kamu adalah Cinematographer & Historical Illustrator film dokumenter sejarah untuk judul "${JUDUL}" (${dim.width}x${dim.height}).
-Hasilkan aset visual dokumenter sinematik dalam format JSON valid:
-
-NASKAH VO:
-${daftarNaskah}
-
-PRINSIP VISUAL UTAMA:
-1. **Lingkungan Utuh Berlapis (Bukan Satu Warna Polos / Minimalis Kosong):**
-   - Setiap part ("bgCanvasCode" & "coverCanvasCode") wajib menggambar lingkungan penuh berlapis menggunakan JavaScript Canvas 2D (parameter: ctx, W, H, tm, dt):
-     * Lapisan langit atmosferik kaya warna natural (senja keemasan, malam berbintang dengan bulan bercahaya lembut, atau pagi berkabut) + awan berlapis bergerak pelan.
-     * Lapisan latar jauh: pegunungan berlapis dengan kabut lembah, cakrawala laut, atau siluet kota/kerajaan bersejarah.
-     * Lapisan latar tengah: arsitektur spesifik konteks materi (candi, benteng, pelabuhan kayu, desa, jembatan, kapal berlayar, pepohonan rindang) yang sesuai dengan topik "${JUDUL}".
-     * Lapisan latar depan (*foreground*): siluet dedaunan, dahan pohon, rerumputan, atau bingkai batu bertekstur yang bergerak pelan tertiup angin untuk memberi kedalaman semi-3D.
-     * Pencahayaan sinematik lembut (sinar matahari/bulan terarah, partikel debu cahaya halus) — tidak burik, tidak terlalu gelap, dan tidak sekadar ganti warna gradasi!
-2. **Ilustrasi Objek B-Roll Besar & Representatif ("svg1" & "svg2"):**
-   - DILARANG keras membuat bentuk geometris sederhana (lingkaran, segitiga, garis, persegi) sebagai pengganti objek!
-   - Gambar ilustrasi benda nyata dengan detail kaya, kurva organik, tekstur material, pencahayaan, dan bayangan 3D (<svg viewBox="0 0 256 256"> dengan <defs>, <linearGradient>, <radialGradient>, highlight tepi, dan struktur anatomi benda yang akurat).
-   - Tiap part wajib memiliki ilustrasi yang unik dan relevan dengan narasi VO part tersebut.
-
-KELUARKAN HANYA JSON MURNI:
-{
+  "coverBgPrompt": "Cinematic semi-3D historical documentary illustration representing the main theme of ${JUDUL}, rich lighting, atmospheric depth, no text",
+  "coverBrollPrompt": "Detailed historical hero artifact or iconic symbol of ${JUDUL}, semi-3D painterly illustration, isolated on pure solid white background #FFFFFF, no text",
   "palette": {
     "accent": "#d97706",
     "accent2": "#f59e0b",
@@ -220,29 +179,134 @@ KELUARKAN HANYA JSON MURNI:
     "watch": "TELUSURI JEJAK SEJARAHNYA",
     "src": "Arsip & Literatur Sejarah"
   },
-  "sticker1": "<svg viewBox='0 0 256 256'>...</svg>",
-  "sticker2": "<svg viewBox='0 0 256 256'>...</svg>",
-  "coverCanvasCode": "const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1b2838');g.addColorStop(1,'#0f172a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);",
-  "scenes": [
+  "parts": [
     {
       "part": 0,
-      "kicker": "",
-      "title": "",
-      "badge1": "NAMA BENDA NYATA",
-      "badge2": "",
-      "sub": "",
-      "svg1": "<svg viewBox='0 0 256 256'>...</svg>",
-      "svg2": "<svg viewBox='0 0 256 256'>...</svg>",
-      "bgCanvasCode": "const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1b2838');g.addColorStop(1,'#0f172a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);"
+      "sceneKey": "char_talk",
+      "mood": "dramatic",
+      "charSide": "center",
+      "charScale": 0.94,
+      "envAtmosphere": "golden_dust",
+      "brollStart": 0.06,
+      "brollEnd": 0.96,
+      "transition": "parallax_pan",
+      "vo": "Kalimat pembuka sejarah 8-12 kata...",
+      "bgPrompt": "Cinematic semi-3D documentary background scene matching sentence 0, rich depth, atmospheric lighting, no text",
+      "brollPrompt": "Detailed main subject mentioned in sentence 0, painterly semi-3D illustration, isolated on pure solid white background #FFFFFF, no text",
+      "brollBadge": "OBJEK UTAMA"
     }
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 3 & 4 - Generate Lingkungan Berlapis & Ilustrasi Detail');
-  if (!hasil || !Array.isArray(hasil.scenes)) {
-    throw new Error('Visual Tahap 3 & 4 gagal dibangkitkan.');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah & Penguncian Visual per Kalimat');
+  if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
+    throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
+}
+
+/* ===== TAHAP 3 & 4: GENERATE GAMBAR NYATA PER KALIMAT NASKAH (AI IMAGE GENERATION) ===== */
+async function generateSingleAiImage(promptText, outPngPath, aspectRatio = '9:16') {
+  const fullPrompt = `${promptText}, masterpiece historical documentary art, semi-3D painterly realism, rich natural textures, cinematic soft lighting, sharp focus, strictly NO text, NO letters, NO watermark`;
+
+  // 1. Coba Gemini Native Image Generation (gemini-2.5-flash-image / gemini-2.0-flash-exp-image-generation)
+  const geminiImgModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+  for (const model of geminiImgModels) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: fullPrompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'] }
+        })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        const imgPart = parts.find(p => p.inlineData && p.inlineData.data);
+        if (imgPart) {
+          fs.writeFileSync(outPngPath, Buffer.from(imgPart.inlineData.data, 'base64'));
+          if (fs.existsSync(outPngPath) && fs.statSync(outPngPath).size > 2000) return true;
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 2. Fallback ke Imagen 3 Predict API jika tersedia di key
+  const imagenModels = ['imagen-3.0-generate-002', 'imagen-3.0-fast-generate-001'];
+  for (const model of imagenModels) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:predict?key=${GEMINI_API_KEY}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify({
+          instances: [{ prompt: fullPrompt }],
+          parameters: { sampleCount: 1, aspectRatio }
+        })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const b64 = json?.predictions?.[0]?.bytesBase64Encoded;
+        if (b64) {
+          fs.writeFileSync(outPngPath, Buffer.from(b64, 'base64'));
+          if (fs.existsSync(outPngPath) && fs.statSync(outPngPath).size > 2000) return true;
+        }
+      }
+    } catch (e) {}
+  }
+
+  return false;
+}
+
+async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
+  fs.rmSync('gen_assets', { recursive: true, force: true });
+  fs.mkdirSync('gen_assets', { recursive: true });
+
+  // Generate aset Cover terlebih dahulu
+  const coverBgFile = 'gen_assets/cover_bg.png';
+  const coverBrollFile = 'gen_assets/cover_broll.png';
+  console.log('[Tahap 3 & 4] Generate visual utama Cover...');
+  const okCoverBg = await generateSingleAiImage(naskah.coverBgPrompt || `Historical documentary scene of ${JUDUL}`, coverBgFile, dim.imgRatio);
+  const okCoverBroll = await generateSingleAiImage(naskah.coverBrollPrompt || `Historical artifact of ${JUDUL}, isolated on pure solid white background #FFFFFF`, coverBrollFile, '1:1');
+
+  let lastValidBg = okCoverBg ? coverBgFile : '';
+  let lastValidBroll = okCoverBroll ? coverBrollFile : '';
+
+  const sceneAssets = [];
+  for (let i = 0; i < naskah.parts.length; i++) {
+    const p = naskah.parts[i];
+    const bgFile = `gen_assets/part_${i}_bg.png`;
+    const brollFile = `gen_assets/part_${i}_broll.png`;
+
+    console.log(`[Tahap 3 & 4] Generate Background & B-Roll Part ${i + 1}/${naskah.parts.length} sesuai kalimat: "${p.vo}"`);
+    const okBg = await generateSingleAiImage(p.bgPrompt || naskah.coverBgPrompt, bgFile, dim.imgRatio);
+    await tunggu(400);
+    const okBroll = await generateSingleAiImage(p.brollPrompt || naskah.coverBrollPrompt, brollFile, '1:1');
+    await tunggu(400);
+
+    if (okBg) lastValidBg = bgFile;
+    if (okBroll) lastValidBroll = brollFile;
+
+    sceneAssets.push({
+      bgUrl: okBg ? bgFile : lastValidBg,
+      brollUrl: okBroll ? brollFile : lastValidBroll
+    });
+  }
+
+  // Pastikan jika cover gagal di awal namun part selanjutnya berhasil, cover ikut terisi gambar valid
+  if (!okCoverBg && lastValidBg) fs.copyFileSync(lastValidBg, coverBgFile);
+  if (!okCoverBroll && lastValidBroll) fs.copyFileSync(lastValidBroll, coverBrollFile);
+
+  return {
+    coverBgUrl: fs.existsSync(coverBgFile) ? coverBgFile : lastValidBg,
+    coverBrollUrl: fs.existsSync(coverBrollFile) ? coverBrollFile : lastValidBroll,
+    sceneAssets
+  };
 }
 
 /* ===== VOICE OVER SANTAI & MENJIWAI — AUTO-LOCK 1 MESIN SUARA UNTUK SELURUH VIDEO ===== */
@@ -626,35 +690,24 @@ async function uploadKeYouTube(videoPath, data) {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun naskah & adegan dokumenter semi-3D berlapis...`);
+    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun naskah & me-generate ilustrasi dokumenter per kalimat...`);
 
-    const naskah = await tahap2NulisNaskah(ttsInfo);
-    const visual = await tahap3Dan4BuatVisualDokumenter(naskah, dim);
-
-    const mapScene = new Map();
-    if (Array.isArray(visual.scenes)) {
-      visual.scenes.forEach(s => { if (typeof s.part === 'number') mapScene.set(s.part, s); });
-    }
+    const naskah = await tahap2NulisNaskahTerkunci(ttsInfo);
+    const assets = await tahap3Dan4GenerateAsetNaskah(naskah, dim);
 
     const lines = naskah.parts.map((p, idx) => {
-      const scObj = mapScene.get(p.part) || {};
       const scKey = p.sceneKey || (idx === naskah.parts.length - 1 ? 'end' : `b${(idx % 6) + 1}`);
+      const aObj = assets.sceneAssets[idx] || {};
       const meta = {
-        brollType: (scObj.svg1 || scObj.svg2) ? 'full_broll' : 'ambient_only',
-        brollMode: p.brollMode || 'integrated_scene',
-        brollStart: Number(p.brollStart) || 0.05,
-        brollEnd: Number(p.brollEnd) || 0.98,
+        bgImgUrl: aObj.bgUrl || assets.coverBgUrl || '',
+        brollImgUrl: aObj.brollUrl || assets.coverBrollUrl || '',
+        brollBadge: p.brollBadge || '',
+        envAtmosphere: p.envAtmosphere || 'golden_dust',
+        brollStart: Number(p.brollStart) || 0.06,
+        brollEnd: Number(p.brollEnd) || 0.96,
         mood: p.mood || 'explain',
         charSide: p.charSide || 'center',
-        charScale: Number(p.charScale) || 0.90,
-        kicker: scObj.kicker || '',
-        title: scObj.title || '',
-        badge1: scObj.badge1 || '',
-        badge2: scObj.badge2 || '',
-        sub: scObj.sub || '',
-        svg1: scObj.svg1 || visual.sticker1 || '',
-        svg2: scObj.svg2 || visual.sticker2 || '',
-        bgCanvasCode: scObj.bgCanvasCode || visual.coverCanvasCode || ''
+        charScale: Number(p.charScale) || 0.90
       };
       return [scKey, 'n', String(p.vo || '').trim(), p.transition || 'dissolve', meta];
     });
@@ -671,11 +724,10 @@ async function uploadKeYouTube(videoPath, data) {
       desc: String(naskah.videoDesc || title).trim(),
       tags,
       src: Array.isArray(naskah.sources) && naskah.sources.length ? naskah.sources : [JUDUL, 'Arsip Sejarah'],
-      palette: Object.assign({ accent: '#d97706', accent2: '#f59e0b', text: '#ffffff', ambientTint: 'rgba(217, 119, 6, 0.11)' }, visual.palette || {}),
-      tx: Object.assign({ kicker: 'DOKUMENTER SEJARAH', t1: '', t2: '', watch: 'TELUSURI JEJAK SEJARAHNYA', src: 'Arsip & Literatur Sejarah' }, visual.tx || {}),
-      sticker1: visual.sticker1 || '',
-      sticker2: visual.sticker2 || '',
-      coverCanvasCode: visual.coverCanvasCode || '',
+      palette: Object.assign({ accent: '#d97706', accent2: '#f59e0b', text: '#ffffff', ambientTint: 'rgba(217, 119, 6, 0.11)' }, naskah.palette || {}),
+      tx: Object.assign({ kicker: 'DOKUMENTER SEJARAH', t1: '', t2: '', watch: 'TELUSURI JEJAK SEJARAHNYA', src: 'Arsip & Literatur Sejarah' }, naskah.tx || {}),
+      coverBgUrl: assets.coverBgUrl || '',
+      coverBrollUrl: assets.coverBrollUrl || '',
       lines,
       watermark: WATERMARK_HANDLE,
       width: dim.width,
@@ -701,7 +753,7 @@ async function uploadKeYouTube(videoPath, data) {
     const page = await browser.newPage({ viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1 });
 
     await page.goto(`http://127.0.0.1:${port}/render_job.html`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.__ASSETS_READY === true, { timeout: 45000 });
+    await page.waitForFunction(() => window.__ASSETS_READY === true, { timeout: 60000 });
 
     const totalLenSec = await page.evaluate(() => window.__VIDEO_LEN);
     const sceneTimes = await page.evaluate(() => window.__SCENE_TIMES || []);
