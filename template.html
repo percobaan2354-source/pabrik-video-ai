@@ -56,7 +56,7 @@ function loadImg(url) {
   });
 }
 
-/* ===== PEMBERSIH LATAR LUAR + SEGEL MUTLAK KEPALA & RAMBUT KARAKTER (0% BOLONG) ===== */
+/* ===== PEMBERSIH LATAR LUAR + TAMBAL LUBANG KECIL DI RAMBUT ATAS (WAJAH & MATA 100% UTUH) ===== */
 function cleanCharacterPng(img) {
   if (!img || !img.naturalWidth) return null;
   const w = img.naturalWidth;
@@ -72,20 +72,6 @@ function cleanCharacterPng(img) {
     const imgData = ox.getImageData(0, 0, w, h);
     const d = imgData.data;
 
-    // 1. Cari bounding box dari pixel karakter yang solid (alpha >= 210)
-    let minX = w, maxX = 0, minY = h, maxY = 0;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (d[(y * w + x) * 4 + 3] >= 210) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-
-    // 2. Flood-fill HANYA dari tepi luar gambar (dan berhenti saat menyentuh area dalam kepala/rambut)
     const visited = new Uint8Array(w * h);
     const stack = [];
     const isOuterTrans = (idx) => d[idx * 4 + 3] < 210;
@@ -118,49 +104,63 @@ function cleanCharacterPng(img) {
       }
     }
 
-    // 3. Scanline Interior Seal: Setiap celah kosong yang diapit pixel solid secara horizontal MAUPUN vertikal
-    //    dianggap bagian dalam kepala/rambut/tubuh karakter (bukan latar luar) dan ditambal dengan warna sekitar!
-    const charW = Math.max(1, maxX - minX);
-    const charH = Math.max(1, maxY - minY);
-    const coreX0 = Math.floor(minX + charW * 0.22);
-    const coreX1 = Math.ceil(maxX - charW * 0.22);
-    const coreY0 = Math.floor(minY + charH * 0.06);
-    const coreY1 = Math.ceil(maxY - charH * 0.10);
+    for (let i = 0; i < w * h; i++) {
+      if (d[i * 4 + 3] > 20) d[i * 4 + 3] = 255;
+    }
 
-    for (let y = coreY0; y <= coreY1; y++) {
-      let leftSolid = -1, rightSolid = -1;
-      for (let x = minX; x <= maxX; x++) {
-        if (d[(y * w + x) * 4 + 3] >= 210) {
-          if (leftSolid === -1) leftSolid = x;
-          rightSolid = x;
-        }
-      }
-      if (leftSolid !== -1 && rightSolid > leftSolid) {
-        const clampL = Math.max(coreX0, leftSolid);
-        const clampR = Math.min(coreX1, rightSolid);
-        for (let x = clampL; x <= clampR; x++) {
-          const p = (y * w + x) * 4;
-          if (d[p + 3] < 255) {
-            // Ambil warna pixel solid terdekat di baris yang sama atau atasnya
-            let sampleP = -1;
-            for (let dx = 1; dx <= 24; dx++) {
-              if (x - dx >= minX && d[(y * w + (x - dx)) * 4 + 3] >= 210) { sampleP = (y * w + (x - dx)) * 4; break; }
-              if (x + dx <= maxX && d[(y * w + (x + dx)) * 4 + 3] >= 210) { sampleP = (y * w + (x + dx)) * 4; break; }
+    // Tambal HANYA lubang kecil tertutup di dalam poni rambut atas (Y: 10%-27%, X: 36%-64%)
+    const xStart = Math.floor(w * 0.36);
+    const xEnd = Math.ceil(w * 0.64);
+    const yStart = Math.floor(h * 0.10);
+    const yEnd = Math.ceil(h * 0.27);
+    const holeVisited = new Uint8Array(w * h);
+
+    for (let y = yStart; y <= yEnd; y++) {
+      for (let x = xStart; x <= xEnd; x++) {
+        const startIdx = y * w + x;
+        if (holeVisited[startIdx] || d[startIdx * 4 + 3] === 255) continue;
+
+        const comp = [];
+        const q = [startIdx];
+        holeVisited[startIdx] = 1;
+        let touchesBorder = false;
+
+        while (q.length > 0) {
+          const cur = q.pop();
+          comp.push(cur);
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          if (cx <= xStart || cx >= xEnd || cy <= yStart || cy >= yEnd) {
+            touchesBorder = true;
+          }
+          const nbs = [cur - 1, cur + 1, cur - w, cur + w];
+          for (const nb of nbs) {
+            if (nb >= 0 && nb < w * h && !holeVisited[nb] && d[nb * 4 + 3] < 255) {
+              holeVisited[nb] = 1;
+              q.push(nb);
             }
-            if (sampleP !== -1) {
-              d[p] = d[sampleP];
-              d[p + 1] = d[sampleP + 1];
-              d[p + 2] = d[sampleP + 2];
-              d[p + 3] = 255;
+          }
+        }
+
+        if (!touchesBorder && comp.length > 0 && comp.length <= 260) {
+          for (let pass = 0; pass < 10; pass++) {
+            for (const cIdx of comp) {
+              const cp = cIdx * 4;
+              if (d[cp + 3] === 255) continue;
+              const nbs = [cIdx - 1, cIdx + 1, cIdx - w, cIdx + w];
+              for (const nb of nbs) {
+                if (nb >= 0 && nb < w * h && d[nb * 4 + 3] === 255) {
+                  d[cp] = d[nb * 4];
+                  d[cp + 1] = d[nb * 4 + 1];
+                  d[cp + 2] = d[nb * 4 + 2];
+                  d[cp + 3] = 255;
+                  break;
+                }
+              }
             }
           }
         }
       }
-    }
-
-    // 4. Pastikan seluruh pixel karakter yang tersisa 100% padat (alpha = 255)
-    for (let i = 0; i < w * h; i++) {
-      if (d[i * 4 + 3] > 20) d[i * 4 + 3] = 255;
     }
 
     ox.putImageData(imgData, 0, 0);
@@ -260,7 +260,6 @@ const BOX = (x, y, w, h, r, f, s, lw = 2) => {
   if (s) X.stroke();
 };
 
-/* ===== RENDER BACKGROUND DENGAN VARIASI FRAMING OTOMATIS PER PART ===== */
 function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   const bgImg = BG_IMG_CACHE.get(bgUrl) || null;
   if (bgImg && bgImg.naturalWidth > 0) {
@@ -272,7 +271,6 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
 
     const imgRatio = sw / sh;
     const canvasRatio = W / H;
-    // Variasi skala framing tiap part agar tidak pernah terasa statis
     const partScaleBoost = 1.10 + (li % 3) * 0.04;
     let dw = W, dh = H;
     if (imgRatio > canvasRatio) {
@@ -328,50 +326,106 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   X.restore();
 }
 
-function drawEraStampBadge() {
+/* ===== UPGRADE ANTI-PASARAN: BADGE KRONOLOGI + INDIKATOR BABAK + KARTU ANALISIS KRITIS ===== */
+function drawEditorialHudAndInsight(dt) {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
   if (!row || row[0] === 'end') return;
   const meta = row[4] || {};
-  const stamp = String(meta.eraStamp || '').trim();
-  if (!stamp) return;
 
+  // 1. Pill Kronologi Era & Babak Aktif (misal: "FAKTA • 1911 PARIS")
+  const chap = String(meta.chapterTag || '').trim().toUpperCase();
+  const stamp = String(meta.eraStamp || '').trim().toUpperCase();
+  const headerLabel = chap && stamp ? `${chap}  |  ${stamp}` : (stamp || chap);
+
+  if (headerLabel) {
+    X.save();
+    X.font = '800 12px "Segoe UI",sans-serif';
+    X.letterSpacing = '1.6px';
+    const txt = headerLabel.slice(0, 34);
+    const tw = X.measureText(txt).width + 32;
+    const bx = W / 2 - tw / 2;
+    const by = PORT ? 44 : 26;
+
+    BOX(bx, by, tw, 28, 14, 'rgba(10, 15, 26, 0.72)', 'rgba(245, 158, 11, 0.45)', 1);
+    X.fillStyle = PAL.accent2 || '#f59e0b';
+    X.beginPath();
+    X.arc(bx + 14, by + 14, 3.2, 0, Math.PI * 2);
+    X.fill();
+
+    X.fillStyle = '#f8fafc';
+    X.textAlign = 'center';
+    X.textBaseline = 'middle';
+    X.fillText(txt, W / 2 + 5, by + 14.5);
+    X.restore();
+  }
+
+  // 2. Indikator 4 Babak Cerita Minimalis di Tepi Kiri (Bukan Garis Bawah Pasaran)
+  const chapters = ['HOOK', 'FAKTA', 'ANALISIS', 'REFLEKSI'];
+  const activeChapIdx = Math.max(0, chapters.indexOf(chap));
   X.save();
-  X.font = '800 12px "Segoe UI",sans-serif';
-  X.letterSpacing = '1.8px';
-  const txt = stamp.slice(0, 26).toUpperCase();
-  const tw = X.measureText(txt).width + 30;
-  const bx = W / 2 - tw / 2;
-  const by = PORT ? 44 : 26;
-
-  BOX(bx, by, tw, 28, 14, 'rgba(10, 15, 26, 0.68)', 'rgba(245, 158, 11, 0.42)', 1);
-  X.fillStyle = PAL.accent2 || '#f59e0b';
-  X.beginPath();
-  X.arc(bx + 14, by + 14, 3.2, 0, Math.PI * 2);
-  X.fill();
-
-  X.fillStyle = '#f8fafc';
-  X.textAlign = 'center';
-  X.textBaseline = 'middle';
-  X.fillText(txt, W / 2 + 5, by + 14.5);
+  const pillX = 16;
+  const startY = PORT ? H * 0.24 : H * 0.30;
+  chapters.forEach((_, idx) => {
+    const isAct = idx === activeChapIdx;
+    const isPassed = idx < activeChapIdx;
+    const py = startY + idx * 24;
+    X.fillStyle = isAct
+      ? (PAL.accent2 || '#f59e0b')
+      : (isPassed ? 'rgba(255, 255, 255, 0.45)' : 'rgba(255, 255, 255, 0.16)');
+    X.beginPath();
+    X.roundRect(pillX, py, isAct ? 4 : 3, isAct ? 18 : 12, 2);
+    X.fill();
+  });
   X.restore();
+
+  // 3. Kartu Analisis Kritis (Muncul saat tidak ada B-Roll sebagai nilai edukasi monetisasi)
+  const insight = String(meta.insightNote || '').trim();
+  if (insight && !meta.useBroll) {
+    const pop = Math.min(1, Math.max(0, dt / 0.45));
+    const ease = 1 - Math.pow(1 - pop, 3);
+    const cardW = Math.min(W - 88, 520);
+    const cardH = 66;
+    const cx = W / 2 - cardW / 2;
+    const cy = (PORT ? 102 : 76) + (1 - ease) * 14;
+
+    X.save();
+    X.globalAlpha = ease;
+    BOX(cx, cy, cardW, cardH, 14, 'rgba(10, 15, 26, 0.78)', 'rgba(245, 158, 11, 0.42)', 1.2);
+    X.fillStyle = PAL.accent2 || '#f59e0b';
+    X.fillRect(cx + 14, cy + 14, 3.5, cardH - 28);
+
+    X.textAlign = 'left';
+    X.textBaseline = 'middle';
+    X.font = '800 10px "Segoe UI",sans-serif';
+    X.letterSpacing = '1.5px';
+    X.fillStyle = PAL.accent2 || '#f59e0b';
+    X.fillText('ANALISIS HISTORIS', cx + 28, cy + 21);
+
+    X.font = '600 14px "Segoe UI",sans-serif';
+    X.letterSpacing = '0px';
+    X.fillStyle = '#f1f5f9';
+    X.fillText(insight.slice(0, 56), cx + 28, cy + 44);
+    X.restore();
+  }
 }
 
-/* ===== KARAKTER PIXEL ART PADAT & BERSIH (0% LUBANG DI KEPALA) ===== */
+/* ===== KARAKTER PIXEL ART ORGANIK (NO KAKU, EKSPRESIF & 100% UTUH) ===== */
 function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
   const isSpeaking = ampS > 0.06 || syllableImpulse > 0.08;
-  const moodMult = mood === 'dramatic' ? 1.18 : (mood === 'ponder' ? 0.72 : (mood === 'warm' ? 1.04 : 1.0));
+  const moodMult = mood === 'dramatic' ? 1.24 : (mood === 'ponder' ? 0.78 : (mood === 'warm' ? 1.08 : 1.04));
 
-  const breath = Math.sin(tm * 1.65 + li * 0.7) * 2.0;
-  const speechNod = isSpeaking ? (-syllableImpulse * (5.6 * moodMult) - ampS * 2.2) : 0;
+  // Gerakan bernapas & gestur ngobrol yang luwes (tidak kaku diam di tempat)
+  const breath = Math.sin(tm * 1.85 + li * 0.7) * 2.4;
+  const speechNod = isSpeaking ? (-syllableImpulse * (6.2 * moodMult) - ampS * 2.6) : 0;
   const gestureSwayX = isSpeaking
-    ? (Math.sin(tm * 1.75 + li * 1.1) * 4.5 + Math.cos(tm * 2.8) * 1.8) * moodMult
-    : Math.sin(tm * 0.75 + li) * 1.2;
+    ? (Math.sin(tm * 2.1 + li * 1.1) * 6.5 + Math.cos(tm * 3.1) * 2.4) * moodMult
+    : Math.sin(tm * 0.95 + li) * 2.2;
   const headTilt = isSpeaking
-    ? Math.sin(tm * 1.85 + li * 0.5) * (0.018 * moodMult) + (syllableImpulse - 0.2) * 0.015 * (mood === 'ponder' ? -1 : 1)
-    : (mood === 'ponder' ? -0.014 : 0.003);
+    ? Math.sin(tm * 2.2 + li * 0.5) * (0.024 * moodMult) + (syllableImpulse - 0.18) * 0.018 * (mood === 'ponder' ? -1 : 1)
+    : (mood === 'ponder' ? -0.018 : Math.sin(tm * 0.8) * 0.008);
 
-  const sy = 1 + (isSpeaking ? syllableImpulse * 0.022 : 0) + Math.sin(tm * 1.65) * 0.003;
+  const sy = 1 + (isSpeaking ? syllableImpulse * 0.026 : 0) + Math.sin(tm * 1.85) * 0.004;
   const sx = 1 / Math.sqrt(sy);
 
   X.save();
@@ -666,21 +720,12 @@ function drawSubs() {
   });
 }
 
-function drawProgressBarAndWatermark() {
-  // Garis progres dokumenter tipis di tepi paling bawah
-  const prog = Math.min(1, Math.max(0, tm / Math.max(1, LEN)));
-  X.save();
-  X.fillStyle = 'rgba(255, 255, 255, 0.14)';
-  X.fillRect(0, H - 4, W, 4);
-  X.fillStyle = PAL.accent2 || '#f59e0b';
-  X.fillRect(0, H - 4, W * prog, 4);
-  X.restore();
-
+function drawWatermark() {
   if (!WATERMARK || (tm >= COVER_HOLD && L[li] && L[li][0] === 'end')) return;
   X.save();
   X.fillStyle = 'rgba(248, 250, 252, 0.78)'; X.font = '600 14px "Segoe UI",sans-serif';
   X.textAlign = 'center'; X.textBaseline = 'middle'; X.shadowColor = 'rgba(5,8,17,0.94)'; X.shadowBlur = 6;
-  X.fillText(WATERMARK, W / 2, H - 20);
+  X.fillText(WATERMARK, W / 2, H - 18);
   X.restore();
 }
 
@@ -736,9 +781,9 @@ window.__renderFrameAt = function(tSec) {
   X.restore();
 
   if (tm >= COVER_HOLD) drawSceneTransitionOverlay(trAge);
-  drawEraStampBadge();
+  drawEditorialHudAndInsight(dt);
   drawSubs();
-  drawProgressBarAndWatermark();
+  drawWatermark();
 };
 
 (async function bootTemplate() {
