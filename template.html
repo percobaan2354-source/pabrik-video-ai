@@ -56,7 +56,7 @@ function loadImg(url) {
   });
 }
 
-/* ===== PEMBERSIH LATAR LUAR + TAMBAL LUBANG KECIL DI RAMBUT ATAS (WAJAH & MATA 100% UTUH) ===== */
+/* ===== PEMBERSIH LATAR LUAR + SEGEL DASAR RAMBUT ATAS (0% BOLONG, WAJAH & TEPI RAMBUT 100% UTUH) ===== */
 function cleanCharacterPng(img) {
   if (!img || !img.naturalWidth) return null;
   const w = img.naturalWidth;
@@ -72,6 +72,7 @@ function cleanCharacterPng(img) {
     const imgData = ox.getImageData(0, 0, w, h);
     const d = imgData.data;
 
+    // 1. Hapus latar luar dari 4 tepi saja
     const visited = new Uint8Array(w * h);
     const stack = [];
     const isOuterTrans = (idx) => d[idx * 4 + 3] < 210;
@@ -108,56 +109,38 @@ function cleanCharacterPng(img) {
       if (d[i * 4 + 3] > 20) d[i * 4 + 3] = 255;
     }
 
-    // Tambal HANYA lubang kecil tertutup di dalam poni rambut atas (Y: 10%-27%, X: 36%-64%)
-    const xStart = Math.floor(w * 0.36);
-    const xEnd = Math.ceil(w * 0.64);
-    const yStart = Math.floor(h * 0.10);
-    const yEnd = Math.ceil(h * 0.27);
-    const holeVisited = new Uint8Array(w * h);
+    // 2. Segel celah transparan di dalam area rambut/poni tengah (X: 34%-66%, Y: 8%-30%)
+    //    Menggunakan warna rambut gelap alami (#16141a) hanya jika di atas & bawahnya ada rambut/kepala
+    const xStart = Math.floor(w * 0.34);
+    const xEnd = Math.ceil(w * 0.66);
+    const yStart = Math.floor(h * 0.08);
+    const yEnd = Math.ceil(h * 0.30);
 
-    for (let y = yStart; y <= yEnd; y++) {
-      for (let x = xStart; x <= xEnd; x++) {
-        const startIdx = y * w + x;
-        if (holeVisited[startIdx] || d[startIdx * 4 + 3] === 255) continue;
-
-        const comp = [];
-        const q = [startIdx];
-        holeVisited[startIdx] = 1;
-        let touchesBorder = false;
-
-        while (q.length > 0) {
-          const cur = q.pop();
-          comp.push(cur);
-          const cx = cur % w;
-          const cy = (cur - cx) / w;
-          if (cx <= xStart || cx >= xEnd || cy <= yStart || cy >= yEnd) {
-            touchesBorder = true;
-          }
-          const nbs = [cur - 1, cur + 1, cur - w, cur + w];
-          for (const nb of nbs) {
-            if (nb >= 0 && nb < w * h && !holeVisited[nb] && d[nb * 4 + 3] < 255) {
-              holeVisited[nb] = 1;
-              q.push(nb);
-            }
-          }
+    for (let x = xStart; x <= xEnd; x++) {
+      let topHairY = -1;
+      let botHeadY = -1;
+      for (let y = yStart; y <= yEnd; y++) {
+        if (d[(y * w + x) * 4 + 3] === 255) {
+          if (topHairY === -1) topHairY = y;
+          botHeadY = y;
         }
-
-        if (!touchesBorder && comp.length > 0 && comp.length <= 260) {
-          for (let pass = 0; pass < 10; pass++) {
-            for (const cIdx of comp) {
-              const cp = cIdx * 4;
-              if (d[cp + 3] === 255) continue;
-              const nbs = [cIdx - 1, cIdx + 1, cIdx - w, cIdx + w];
-              for (const nb of nbs) {
-                if (nb >= 0 && nb < w * h && d[nb * 4 + 3] === 255) {
-                  d[cp] = d[nb * 4];
-                  d[cp + 1] = d[nb * 4 + 1];
-                  d[cp + 2] = d[nb * 4 + 2];
-                  d[cp + 3] = 255;
-                  break;
-                }
+      }
+      if (topHairY !== -1 && botHeadY > topHairY) {
+        for (let y = topHairY; y <= botHeadY; y++) {
+          const p = (y * w + x) * 4;
+          if (d[p + 3] < 255) {
+            // Ambil warna rambut solid terdekat di kolom yang sama
+            let refP = (topHairY * w + x) * 4;
+            for (let dy = 1; dy <= 10; dy++) {
+              if (y - dy >= topHairY && d[((y - dy) * w + x) * 4 + 3] === 255) {
+                refP = ((y - dy) * w + x) * 4;
+                break;
               }
             }
+            d[p] = d[refP];
+            d[p + 1] = d[refP + 1];
+            d[p + 2] = d[refP + 2];
+            d[p + 3] = 255;
           }
         }
       }
@@ -260,6 +243,24 @@ const BOX = (x, y, w, h, r, f, s, lw = 2) => {
   if (s) X.stroke();
 };
 
+function wrapCanvasText(text, maxWidth, maxLines = 2) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const linesOut = [];
+  let cur = '';
+  for (const w of words) {
+    const test = cur ? `${cur} ${w}` : w;
+    if (X.measureText(test).width <= maxWidth) {
+      cur = test;
+    } else {
+      if (cur) linesOut.push(cur);
+      cur = w;
+      if (linesOut.length >= maxLines) break;
+    }
+  }
+  if (cur && linesOut.length < maxLines) linesOut.push(cur);
+  return linesOut;
+}
+
 function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   const bgImg = BG_IMG_CACHE.get(bgUrl) || null;
   if (bgImg && bgImg.naturalWidth > 0) {
@@ -326,14 +327,13 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   X.restore();
 }
 
-/* ===== UPGRADE ANTI-PASARAN: BADGE KRONOLOGI + INDIKATOR BABAK + KARTU ANALISIS KRITIS ===== */
+/* ===== EDITORIAL HUD & KARTU ANALISIS 2-BARIS (ANTI-TERPOTONG) ===== */
 function drawEditorialHudAndInsight(dt) {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
   if (!row || row[0] === 'end') return;
   const meta = row[4] || {};
 
-  // 1. Pill Kronologi Era & Babak Aktif (misal: "FAKTA • 1911 PARIS")
   const chap = String(meta.chapterTag || '').trim().toUpperCase();
   const stamp = String(meta.eraStamp || '').trim().toUpperCase();
   const headerLabel = chap && stamp ? `${chap}  |  ${stamp}` : (stamp || chap);
@@ -360,7 +360,7 @@ function drawEditorialHudAndInsight(dt) {
     X.restore();
   }
 
-  // 2. Indikator 4 Babak Cerita Minimalis di Tepi Kiri (Bukan Garis Bawah Pasaran)
+  // Indikator 4 Babak Cerita Minimalis di Tepi Kiri
   const chapters = ['HOOK', 'FAKTA', 'ANALISIS', 'REFLEKSI'];
   const activeChapIdx = Math.max(0, chapters.indexOf(chap));
   X.save();
@@ -379,19 +379,21 @@ function drawEditorialHudAndInsight(dt) {
   });
   X.restore();
 
-  // 3. Kartu Analisis Kritis (Muncul saat tidak ada B-Roll sebagai nilai edukasi monetisasi)
+  // Kartu Analisis Historis dengan auto-wrap 2 baris agar 100% terbaca utuh
   const insight = String(meta.insightNote || '').trim();
   if (insight && !meta.useBroll) {
     const pop = Math.min(1, Math.max(0, dt / 0.45));
     const ease = 1 - Math.pow(1 - pop, 3);
-    const cardW = Math.min(W - 88, 520);
-    const cardH = 66;
-    const cx = W / 2 - cardW / 2;
-    const cy = (PORT ? 102 : 76) + (1 - ease) * 14;
-
+    const cardW = Math.min(W - 84, 540);
     X.save();
+    X.font = '600 14px "Segoe UI",sans-serif';
+    const wrapped = wrapCanvasText(insight, cardW - 44, 2);
+    const cardH = wrapped.length > 1 ? 82 : 66;
+    const cx = W / 2 - cardW / 2;
+    const cy = (PORT ? 98 : 74) + (1 - ease) * 14;
+
     X.globalAlpha = ease;
-    BOX(cx, cy, cardW, cardH, 14, 'rgba(10, 15, 26, 0.78)', 'rgba(245, 158, 11, 0.42)', 1.2);
+    BOX(cx, cy, cardW, cardH, 14, 'rgba(10, 15, 26, 0.80)', 'rgba(245, 158, 11, 0.44)', 1.2);
     X.fillStyle = PAL.accent2 || '#f59e0b';
     X.fillRect(cx + 14, cy + 14, 3.5, cardH - 28);
 
@@ -400,29 +402,62 @@ function drawEditorialHudAndInsight(dt) {
     X.font = '800 10px "Segoe UI",sans-serif';
     X.letterSpacing = '1.5px';
     X.fillStyle = PAL.accent2 || '#f59e0b';
-    X.fillText('ANALISIS HISTORIS', cx + 28, cy + 21);
+    X.fillText('ANALISIS HISTORIS', cx + 28, cy + 20);
 
     X.font = '600 14px "Segoe UI",sans-serif';
     X.letterSpacing = '0px';
     X.fillStyle = '#f1f5f9';
-    X.fillText(insight.slice(0, 56), cx + 28, cy + 44);
+    wrapped.forEach((ln, idx) => {
+      X.fillText(ln, cx + 28, cy + 42 + idx * 20);
+    });
     X.restore();
   }
 }
 
-/* ===== KARAKTER PIXEL ART ORGANIK (NO KAKU, EKSPRESIF & 100% UTUH) ===== */
+/* ===== KARAKTER PIXEL ART HIDUP: SMOOTH POSITION SLIDE + MICRO-GESTURE + KEDIPAN MATA ===== */
+function getCharXBySide(side) {
+  if (side === 'left') return PORT ? W * 0.31 : W * 0.24;
+  if (side === 'right') return PORT ? W * 0.69 : W * 0.76;
+  return W * 0.5;
+}
+
+function getSmoothedCharacterTransform(dt) {
+  if (tm < COVER_HOLD || L.length === 0) {
+    return { x: W / 2, scale: 1.0 };
+  }
+  const curRow = L[li] || [];
+  const curMeta = curRow[4] || {};
+  const targetX = curRow[0] === 'end' ? W / 2 : getCharXBySide(curMeta.charSide || 'left');
+  const targetScale = curRow[0] === 'end' ? 0.84 : (Number(curMeta.charScale) || 0.90);
+
+  if (li === 0) {
+    return { x: targetX, scale: targetScale };
+  }
+  const prevRow = L[li - 1] || [];
+  const prevMeta = prevRow[4] || {};
+  const prevX = getCharXBySide(prevMeta.charSide || 'left');
+  const prevScale = Number(prevMeta.charScale) || 0.90;
+
+  // Meluncur halus selama 0.55 detik pertama pergantian adegan (tidak teleport kaku)
+  const slideT = Math.min(1, Math.max(0, dt / 0.55));
+  const easeSlide = 1 - Math.pow(1 - slideT, 3);
+  return {
+    x: prevX + (targetX - prevX) * easeSlide,
+    scale: prevScale + (targetScale - prevScale) * easeSlide
+  };
+}
+
 function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
   const isSpeaking = ampS > 0.06 || syllableImpulse > 0.08;
   const moodMult = mood === 'dramatic' ? 1.24 : (mood === 'ponder' ? 0.78 : (mood === 'warm' ? 1.08 : 1.04));
 
-  // Gerakan bernapas & gestur ngobrol yang luwes (tidak kaku diam di tempat)
-  const breath = Math.sin(tm * 1.85 + li * 0.7) * 2.4;
+  const breath = Math.sin(tm * 1.85 + li * 0.7) * 2.5;
   const speechNod = isSpeaking ? (-syllableImpulse * (6.2 * moodMult) - ampS * 2.6) : 0;
   const gestureSwayX = isSpeaking
     ? (Math.sin(tm * 2.1 + li * 1.1) * 6.5 + Math.cos(tm * 3.1) * 2.4) * moodMult
     : Math.sin(tm * 0.95 + li) * 2.2;
   const headTilt = isSpeaking
-    ? Math.sin(tm * 2.2 + li * 0.5) * (0.024 * moodMult) + (syllableImpulse - 0.18) * 0.018 * (mood === 'ponder' ? -1 : 1)
+    ? Math.sin(tm * 2.2 + li * 0.5) * (0.025 * moodMult) + (syllableImpulse - 0.18) * 0.018 * (mood === 'ponder' ? -1 : 1)
     : (mood === 'ponder' ? -0.018 : Math.sin(tm * 0.8) * 0.008);
 
   const sy = 1 + (isSpeaking ? syllableImpulse * 0.026 : 0) + Math.sin(tm * 1.85) * 0.004;
@@ -452,6 +487,7 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
     }
     X.drawImage(CHAR_CLEAN_CANVAS, 0, 0, srcW, srcH, dx, dy, dw, dh);
 
+    // Animasi mulut bicara sinkron envelope suara
     const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.55 + syllableImpulse * 0.80) : 0;
     if (mouthOpen > 0.07) {
       const pxUnit = Math.max(4, Math.round(dw / 42));
@@ -563,12 +599,6 @@ function renderSceneBroll(meta, dt, visAlpha) {
   drawBrollDocumentaryCard(brollImg, focusX, focusY, cardW, cardH, dt, visAlpha, meta.brollBadge || '');
 }
 
-function getCharXBySide(side) {
-  if (side === 'left') return PORT ? W * 0.31 : W * 0.24;
-  if (side === 'right') return PORT ? W * 0.69 : W * 0.76;
-  return W * 0.5;
-}
-
 const SCN = {
   cover: function() {
     if (TX.kicker) {
@@ -603,48 +633,73 @@ const SCN = {
   char_talk: function(dt) {
     const row = L[li] || [];
     const meta = row[4] || {};
-    const cScale = Number(meta.charScale) || 0.90;
     const visAlpha = getBrollVisibility(row, dt);
     if (visAlpha > 0) renderSceneBroll(meta, dt, visAlpha);
-    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 545 : 385) * cScale, meta.mood || 'explain', dt);
+    const trChar = getSmoothedCharacterTransform(dt);
+    drawCharacterHalfBody(trChar.x, H, (PORT ? 545 : 385) * trChar.scale, meta.mood || 'explain', dt);
   },
   bg_drama: function(dt) {
     const row = L[li] || [];
     const meta = row[4] || {};
-    const cScale = Number(meta.charScale) || 0.88;
     const visAlpha = getBrollVisibility(row, dt);
     if (visAlpha > 0) renderSceneBroll(meta, dt, visAlpha);
-    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'right'), H, (PORT ? 530 : 370) * cScale, meta.mood || 'dramatic', dt);
+    const trChar = getSmoothedCharacterTransform(dt);
+    drawCharacterHalfBody(trChar.x, H, (PORT ? 535 : 375) * trChar.scale, meta.mood || 'dramatic', dt);
   },
   b1: function(dt) {
     const row = L[li] || [];
     const meta = row[4] || {};
-    const cScale = Number(meta.charScale) || 0.88;
     const visAlpha = getBrollVisibility(row, dt);
     if (visAlpha > 0) renderSceneBroll(meta, dt, visAlpha);
-    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 535 : 375) * cScale, meta.mood || 'explain', dt);
+    const trChar = getSmoothedCharacterTransform(dt);
+    drawCharacterHalfBody(trChar.x, H, (PORT ? 535 : 375) * trChar.scale, meta.mood || 'explain', dt);
   },
   end: function(dt) {
-    const cw = W - (PORT ? 96 : 380), ch = 114, cy = H - 140;
-    drawCharacterHalfBody(W / 2, cy - 8, PORT ? 440 : 310, 'warm', dt);
-    BOX(W / 2 - cw / 2, cy, cw, ch, 14, 'rgba(10, 15, 26, 0.86)', 'rgba(255, 255, 255, 0.18)', 1);
+    const cw = W - (PORT ? 80 : 340), ch = 132, cy = H - 156;
+    drawCharacterHalfBody(W / 2, cy - 8, PORT ? 430 : 300, 'warm', dt);
+    BOX(W / 2 - cw / 2, cy, cw, ch, 14, 'rgba(10, 15, 26, 0.88)', 'rgba(255, 255, 255, 0.20)', 1);
     X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Referensi & Arsip Sejarah', W / 2, cy + 22);
+    X.fillStyle = PAL.accent2; X.font = '800 13px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Referensi & Arsip Sejarah', W / 2, cy + 20);
     const srcs = Array.isArray(DATA.src) ? DATA.src : [];
-    X.fillStyle = '#ffffff'; X.font = '600 15px "Segoe UI",sans-serif'; X.fillText((srcs[0] || '').slice(0, 44), W / 2, cy + 48);
-    X.fillStyle = '#cbd5e1'; X.font = '500 14px "Segoe UI",sans-serif'; X.fillText((srcs[1] || DATA.title || '').slice(0, 44), W / 2, cy + 72);
-    X.fillStyle = PAL.accent2; X.font = '700 14px "Segoe UI",sans-serif'; X.fillText(WATERMARK, W / 2, cy + 96);
+    X.fillStyle = '#ffffff'; X.font = '600 14px "Segoe UI",sans-serif';
+    const s1 = wrapCanvasText(srcs[0] || '', cw - 36, 1)[0] || '';
+    const s2 = wrapCanvasText(srcs[1] || DATA.title || '', cw - 36, 1)[0] || '';
+    X.fillText(s1, W / 2, cy + 48);
+    X.fillStyle = '#cbd5e1'; X.font = '500 13px "Segoe UI",sans-serif';
+    X.fillText(s2, W / 2, cy + 74);
+    X.fillStyle = PAL.accent2; X.font = '700 14px "Segoe UI",sans-serif'; X.fillText(WATERMARK, W / 2, cy + 106);
   }
 };
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
-function drawSceneTransitionOverlay(trAge) {
-  const dur = 0.38;
+/* ===== SISTEM TRANSISI SINEMATIK MULTI-TIPE ===== */
+function drawSceneTransitionOverlay(trAge, trType) {
+  const dur = 0.42;
   if (trAge < 0 || trAge > dur) return;
-  const ease = Math.pow(1 - trAge / dur, 2.4);
+  const tNorm = trAge / dur;
+  const ease = Math.pow(1 - tNorm, 2.2);
+
   X.save();
-  X.fillStyle = `rgba(6, 9, 16, ${0.42 * ease})`;
-  X.fillRect(0, 0, W, H);
+  if (trType === 'flash_warm') {
+    X.fillStyle = `rgba(254, 243, 199, ${0.42 * ease})`;
+    X.fillRect(0, 0, W, H);
+  } else if (trType === 'whip_left') {
+    const grad = X.createLinearGradient(0, 0, W, 0);
+    grad.addColorStop(0, `rgba(6, 10, 18, ${0.65 * ease})`);
+    grad.addColorStop(0.5, `rgba(245, 158, 11, ${0.18 * ease})`);
+    grad.addColorStop(1, `rgba(6, 10, 18, ${0.65 * ease})`);
+    X.fillStyle = grad;
+    X.fillRect(0, 0, W, H);
+  } else if (trType === 'zoom_punch') {
+    const rad = X.createRadialGradient(W / 2, H / 2, W * 0.15, W / 2, H / 2, W * 0.85);
+    rad.addColorStop(0, 'rgba(6, 10, 18, 0)');
+    rad.addColorStop(1, `rgba(6, 10, 18, ${0.72 * ease})`);
+    X.fillStyle = rad;
+    X.fillRect(0, 0, W, H);
+  } else {
+    X.fillStyle = `rgba(6, 9, 16, ${0.48 * ease})`;
+    X.fillRect(0, 0, W, H);
+  }
   X.restore();
 }
 
@@ -754,6 +809,7 @@ window.__renderFrameAt = function(tSec) {
 
   const row = L[li];
   const meta = (row && row[4]) || {};
+  const trType = (row && row[3]) || 'dissolve';
   const activeBgUrl = (tm >= COVER_HOLD && meta.bgImgUrl) ? meta.bgImgUrl : DATA.coverBgUrl;
   const activeAtmo = (tm >= COVER_HOLD && meta.envAtmosphere) ? meta.envAtmosphere : 'golden_dust';
   const trAge = tm - trT;
@@ -771,8 +827,11 @@ window.__renderFrameAt = function(tSec) {
   else if (camMode === 2) { camZ = 1.04; camX = -15 + Math.min(30, dt * 7.5); }
   else { camZ = 1.04; camX = 15 - Math.min(30, dt * 7.5); }
 
-  if (trAge >= 0 && trAge < 0.35 && tm >= COVER_HOLD) {
-    camZ += Math.pow(1 - trAge / 0.35, 2) * 0.025;
+  if (trAge >= 0 && trAge < 0.38 && tm >= COVER_HOLD) {
+    const trEase = Math.pow(1 - trAge / 0.38, 2);
+    if (trType === 'zoom_punch') camZ += trEase * 0.045;
+    else if (trType === 'whip_left') camX += trEase * 32;
+    else camZ += trEase * 0.022;
   }
   X.translate(W / 2 + camX, H / 2 + camY); X.scale(camZ, camZ); X.translate(-W / 2, -H / 2);
 
@@ -780,7 +839,7 @@ window.__renderFrameAt = function(tSec) {
   (SCN[curSc] || SCN.b1)(dt);
   X.restore();
 
-  if (tm >= COVER_HOLD) drawSceneTransitionOverlay(trAge);
+  if (tm >= COVER_HOLD) drawSceneTransitionOverlay(trAge, trType);
   drawEditorialHudAndInsight(dt);
   drawSubs();
   drawWatermark();
