@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — ANTI FETCH FAILED + AUTO-RETRY TELEGRAM/YOUTUBE) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — MONETIZATION-SAFE DOCUMENTARY + B-ROLL KONDISIONAL) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -156,40 +156,43 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`${namaTahap}: ${lastErrMsg}`);
 }
 
-/* ===== TAHAP 2: TULIS NASKAH + KEPUTUSAN B-ROLL vs BACKGROUND PENUH PER KALIMAT ===== */
+/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS (LOLOS MONETISASI) + B-ROLL KONDISIONAL ===== */
 async function tahap2NulisNaskahTerkunci(ttsInfo) {
-  const prompt = `Kamu adalah penulis naskah & sutradara visual film dokumenter sejarah sinematik.
+  const prompt = `Kamu adalah sejarawan, penulis naskah dokumenter edukasi, dan sutradara visual sinematik.
 Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tugasmu adalah menyusun naskah VO 9 bagian yang saling menyambung khusus membahas "${JUDUL}", dan menentukan apakah tiap kalimat membutuhkan **B-Roll (gambar fokus objek/detail)** atau **Full Background (panggung suasana luas penuh)**.
+Tugasmu adalah menyusun naskah VO 9 bagian yang bernilai edukasi tinggi (memuat fakta kronologis nyata, analisis sebab-akibat, dampak sejarah, dan refleksi bermakna agar 100% orisinal dan layak monetisasi), serta menentukan B-Roll kondisional per kalimat!
 
-ATURAN NASKAH VO:
-- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator santai, manusiawi, mengambil napas, dan sinkron.
+ATURAN NASKAH VO (BERBOBOT EDUKASI & ANALISIS):
+- Alur 9 bagian:
+  * Part 0-1: Hook peristiwa pemicu + konteks tahun/tempat nyata.
+  * Part 2-4: Fakta kunci, taktik/teknologi/keputusan penting, dan analisis mengapa hal itu mengubah jalannya sejarah.
+  * Part 5-7: Titik balik krisis, dampak kemanusiaan/peradaban, dan fakta menarik yang jarang disadari.
+  * Part 8: Kesimpulan reflektif & pelajaran sejarah yang relevan hingga kini.
+- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator santai, tegas, manusiawi, dan mengambil napas.
 - DILARANG memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun.
-- Panjang tiap bagian 8-12 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
+- Panjang tiap bagian 9-13 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
 
-ATURAN B-ROLL vs FULL BACKGROUND PER KALIMAT (SANGAT PENTING):
-- Untuk SETIAP part (0 sampai 8), nilai apakah isi kalimat "vo" menyebut **objek/artefak/tokoh/prasasti/senjata/fenomena konkret yang cocok ditampilkan sebagai kartu B-Roll close-up**:
-  * Jika YA (sekitar 4 sampai 5 part dari 9 part yang paling kuat secara visual konkret): set **"useBroll": true**, isi **"brollPrompt"** (deskripsi close-up detail objek/fenomena tersebut dalam Bahasa Inggris, 18-28 kata, tanpa teks) dan **"brollBadge"** (label 2-3 kata Bahasa ${BAHASA}).
-  * Jika TIDAK (misalnya kalimat pembuka suasana, narasi waktu/era, konsep abstrak, atau pemandangan luas menyeluruh yang lebih bagus digantikan oleh Background penuh): set **"useBroll": false**, kosongkan **"brollPrompt": ""** dan **"brollBadge": ""**!
-- Untuk SEMUA part (0 sampai 8), wajib isi **"bgPrompt"** (Bahasa Inggris, 18-30 kata): Lukiskan suasana lingkungan nyata yang persis menggambarkan kalimat "vo" part tersebut! Wajib bergaya lukisan digital dokumenter sinematik semi-realistis penuh detail alam/arsitektur, pencahayaan dramatis, tanpa teks/tulisan.
-- Set **"envAtmosphere"**: pilih efek partikel pelengkap ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
-- Set **"sceneKey"**:
-  * "char_talk": untuk pembuka/suasana penuh tanpa B-Roll.
-  * "b1".."b6": untuk bagian dengan B-Roll.
-  * "bg_drama": untuk puncak peristiwa dramatis.
-  * "end": untuk bagian penutup (part 8, set useBroll: false).
-- Set **"mood"**: ("dramatic", "ponder", "explain", "warm").
-- Set **"charSide"**: ("left", "center", "right") bervariasi antar-part.
-- Set **"charScale"**: skala karakter (0.86 sampai 0.92).
+ATURAN B-ROLL vs FULL BACKGROUND PER KALIMAT:
+- Untuk SETIAP part (0 sampai 8):
+  1. **"eraStamp"**: Penanda kronologi & lokasi singkat dalam Bahasa ${BAHASA} untuk ditampilkan di pojok atas layar (contoh: "1914 • SARAJEVO", "ABAD KE-14 • TROWULAN", atau "DAMPAK SEJARAH"). Maksimal 24 karakter!
+  2. **"useBroll"**: Set \`true\` HANYA pada 4-5 part yang kalimatnya menyebut objek/artefak/tokoh/senjata/teknologi konkret yang kuat divisualkan sebagai B-Roll close-up; set \`false\` pada part suasana luas/naratif/penutup agar Full Background yang mengambil alih!
+  3. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up detail objek/fenomena tersebut (Bahasa Inggris, 18-28 kata, tanpa teks); jika \`false\`, isi \`""\`.
+  4. **"brollBadge"**: Jika \`useBroll: true\`, nama singkat objek dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
+  5. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata): Lukisan digital dokumenter sinematik semi-realistis yang menggambarkan persis suasana kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
+  6. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
+  7. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
+  8. **"mood"**: ("dramatic", "ponder", "explain", "warm").
+  9. **"charSide"**: ("left", "center", "right") bervariasi antar-part.
+  10. **"charScale"**: (0.86 sampai 0.92).
 
 KELUARKAN HANYA JSON MURNI:
 {
-  "videoTitle": "Judul video sejarah menarik & edukatif",
-  "videoDesc": "Deskripsi singkat sejarah 2 kalimat",
-  "videoTags": "#sejarah #faktasejarah #ceritasejarah #dokumenter #youtube",
-  "sources": ["Catatan Sejarah Utama", "Arsip & Literatur Sejarah"],
+  "videoTitle": "Judul dokumenter sejarah menarik & edukatif",
+  "videoDesc": "Deskripsi edukatif sejarah 2 kalimat",
+  "videoTags": "#sejarah #faktasejarah #ceritasejarah #dokumenter #edukasi",
+  "sources": ["Referensi Sejarah/Buku Akademik 1", "Arsip & Catatan Sejarah 2"],
   "coverBgPrompt": "Cinematic semi-realistic historical documentary painting of ${JUDUL}, dramatic lighting, rich atmospheric depth, ultra detailed, no text",
   "palette": {
     "accent": "#d97706",
@@ -198,15 +201,16 @@ KELUARKAN HANYA JSON MURNI:
     "ambientTint": "rgba(217, 119, 6, 0.10)"
   },
   "tx": {
-    "kicker": "DOKUMENTER SEJARAH",
+    "kicker": "ARSIP & ANALISIS SEJARAH",
     "t1": "BARIS SATU",
     "t2": "BARIS DUA",
-    "watch": "TELUSURI JEJAK SEJARAHNYA",
-    "src": "Arsip & Literatur Sejarah"
+    "watch": "TELUSURI FAKTA & JEJAK SEJARAHNYA",
+    "src": "Referensi & Arsip Sejarah"
   },
   "parts": [
     {
       "part": 0,
+      "eraStamp": "TAHUN • LOKASI",
       "useBroll": false,
       "sceneKey": "char_talk",
       "mood": "dramatic",
@@ -215,7 +219,7 @@ KELUARKAN HANYA JSON MURNI:
       "envAtmosphere": "golden_dust",
       "brollStart": 0.05,
       "brollEnd": 0.96,
-      "vo": "Kalimat pembuka sejarah 8-12 kata...",
+      "vo": "Kalimat pembuka sejarah 9-13 kata...",
       "bgPrompt": "Cinematic semi-realistic documentary painting matching sentence 0, rich depth, atmospheric lighting, no text",
       "brollPrompt": "",
       "brollBadge": ""
@@ -223,14 +227,14 @@ KELUARKAN HANYA JSON MURNI:
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah & Seleksi B-Roll Kondisional');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Edukatif & B-Roll Kondisional');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR (BACKGROUND + B-ROLL HANYA JIKA useBroll=true) ===== */
+/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR ===== */
 async function discoverImageModels() {
   const allModels = await getAvailableModels();
   const genContentImg = [];
@@ -403,7 +407,7 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
   };
 }
 
-/* ===== VOICE OVER SANTAI & MENJIWAI — AUTO-LOCK 1 MESIN SUARA UNTUK SELURUH VIDEO ===== */
+/* ===== VOICE OVER SANTAI & MENJIWAI ===== */
 function getMediaDurationSec(filePath) {
   try {
     const out = execSync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${filePath}"`, { encoding: 'utf8' }).trim();
@@ -719,7 +723,7 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   );
 }
 
-/* ===== SERVER LOKAL, TELEGRAM & YOUTUBE (DENGAN AUTO-RETRY ANTI FETCH FAILED) ===== */
+/* ===== SERVER LOKAL, TELEGRAM & YOUTUBE ===== */
 function mulaiServerLokal(dir) {
   const mime = { '.html': 'text/html', '.js': 'application/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
   const server = http.createServer((req, res) => {
@@ -823,7 +827,7 @@ async function uploadKeYouTube(videoPath, data) {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun naskah & melukis adegan dokumenter...`);
+    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun naskah edukatif & melukis adegan dokumenter...`);
 
     const naskah = await tahap2NulisNaskahTerkunci(ttsInfo);
     const assets = await tahap3Dan4GenerateAsetNaskah(naskah, dim);
@@ -833,6 +837,7 @@ async function uploadKeYouTube(videoPath, data) {
       const hasBroll = Boolean(aObj.useBroll && aObj.brollUrl);
       const scKey = p.sceneKey || (idx === naskah.parts.length - 1 ? 'end' : (hasBroll ? `b${(idx % 6) + 1}` : 'char_talk'));
       const meta = {
+        eraStamp: String(p.eraStamp || '').trim(),
         useBroll: hasBroll,
         bgImgUrl: aObj.bgUrl || assets.coverBgUrl || '',
         brollImgUrl: hasBroll ? aObj.brollUrl : '',
@@ -860,7 +865,7 @@ async function uploadKeYouTube(videoPath, data) {
       tags,
       src: Array.isArray(naskah.sources) && naskah.sources.length ? naskah.sources : [JUDUL, 'Arsip Sejarah'],
       palette: Object.assign({ accent: '#d97706', accent2: '#f59e0b', text: '#ffffff', ambientTint: 'rgba(217, 119, 6, 0.10)' }, naskah.palette || {}),
-      tx: Object.assign({ kicker: 'DOKUMENTER SEJARAH', t1: '', t2: '', watch: 'TELUSURI JEJAK SEJARAHNYA', src: 'Arsip & Literatur Sejarah' }, naskah.tx || {}),
+      tx: Object.assign({ kicker: 'ARSIP & ANALISIS SEJARAH', t1: '', t2: '', watch: 'TELUSURI FAKTA & JEJAK SEJARAHNYA', src: 'Referensi & Arsip Sejarah' }, naskah.tx || {}),
       coverBgUrl: assets.coverBgUrl || '',
       lines,
       watermark: WATERMARK_HANDLE,
