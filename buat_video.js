@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — DUAL AI IMAGE ENGINE NYATA TERKUNCI PER KALIMAT NASKAH) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — B-ROLL KONDISIONAL CERDAS + ANTI RATE-LIMIT) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -141,33 +141,33 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`Gagal menjalankan ${namaTahap} dari Gemini API.`);
 }
 
-/* ===== TAHAP 2: TULIS NASKAH + PENGUNCIAN PROMPT LUKISAN NYATA PER KALIMAT ===== */
+/* ===== TAHAP 2: TULIS NASKAH + KEPUTUSAN B-ROLL vs BACKGROUND PENUH PER KALIMAT ===== */
 async function tahap2NulisNaskahTerkunci(ttsInfo) {
   const prompt = `Kamu adalah penulis naskah & sutradara visual film dokumenter sejarah sinematik.
 Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tugasmu adalah menyusun naskah VO 9 bagian yang saling menyambung khusus membahas "${JUDUL}", DAN menurunkan deskripsi adegan gambar nyata (image generation prompt dalam bahasa Inggris) yang TERKUNCI PERSIS pada isi kalimat setiap bagian!
+Tugasmu adalah menyusun naskah VO 9 bagian yang saling menyambung khusus membahas "${JUDUL}", dan menentukan apakah tiap kalimat membutuhkan **B-Roll (gambar fokus objek/detail)** atau **Full Background (panggung suasana luas penuh)**.
 
 ATURAN NASKAH VO:
 - Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator santai, manusiawi, mengambil napas, dan sinkron.
 - DILARANG memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun.
 - Panjang tiap bagian 8-12 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
 
-ATURAN PENGUNCIAN VISUAL PER KALIMAT (WAJIB TERPAKU PADA ISI VO):
-- Untuk SETIAP part (0 sampai 8), tulis:
-  1. "bgPrompt" (Bahasa Inggris, 18-30 kata, sangat deskriptif & nyata): Lukiskan suasana lingkungan nyata yang persis menggambarkan apa yang diucapkan pada "vo" part tersebut! Wajib bergaya lukisan digital dokumenter sinematik semi-realistis penuh detail alam/arsitektur, pencahayaan dramatis, tanpa teks/tulisan.
-  2. "brollPrompt" (Bahasa Inggris, 18-30 kata, close-up sinematik): Lukiskan adegan close-up objek/peristiwa utama yang disebutkan dalam kalimat "vo" part tersebut dengan latar dramatis menyatu penuh di dalam frame (bukan latar putih polos, tapi komposisi close-up fokus tajam dengan kedalaman ruang sinematik, tanpa teks).
-  3. "brollBadge": Nama singkat benda/peristiwa utama dalam Bahasa ${BAHASA} (maksimal 3 kata).
-  4. "envAtmosphere": Pilih efek partikel pelengkap ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
-  5. "sceneKey":
-     * "char_talk": Karakter memandu cerita di bagian bawah dengan latar kejadian penuh.
-     * "b1".."b6": Adegan menampilkan kartu B-Roll close-up yang menyatu dengan latar kejadian.
-     * "bg_drama": Adegan peristiwa besar dengan karakter memandu di sisi bawah.
-     * "end": Penutup natural yang menyambung alur cerita.
-  6. "mood": ekspresi reaksi karakter ("dramatic", "ponder", "explain", "warm").
-  7. "charSide": posisi horizontal karakter ("left", "center", "right") yang selalu bervariasi antar-part.
-  8. "charScale": skala karakter (0.86 sampai 0.92).
+ATURAN B-ROLL vs FULL BACKGROUND PER KALIMAT (SANGAT PENTING):
+- Untuk SETIAP part (0 sampai 8), nilai apakah isi kalimat "vo" menyebut **objek/artefak/tokoh/prasasti/senjata/fenomena konkret yang cocok ditampilkan sebagai kartu B-Roll close-up**:
+  * Jika YA (sekitar 4 sampai 5 part dari 9 part yang paling kuat secara visual konkret): set **"useBroll": true**, isi **"brollPrompt"** (deskripsi close-up detail objek/fenomena tersebut dalam Bahasa Inggris, 18-28 kata, tanpa teks) dan **"brollBadge"** (label 2-3 kata Bahasa ${BAHASA}).
+  * Jika TIDAK (misalnya kalimat pembuka suasana, narasi waktu/era, konsep abstrak, atau pemandangan luas menyeluruh yang lebih bagus digantikan oleh Background penuh): set **"useBroll": false**, kosongkan **"brollPrompt": ""** dan **"brollBadge": ""**!
+- Untuk SEMUA part (0 sampai 8), wajib isi **"bgPrompt"** (Bahasa Inggris, 18-30 kata): Lukiskan suasana lingkungan nyata yang persis menggambarkan kalimat "vo" part tersebut! Wajib bergaya lukisan digital dokumenter sinematik semi-realistis penuh detail alam/arsitektur, pencahayaan dramatis, tanpa teks/tulisan.
+- Set **"envAtmosphere"**: pilih efek partikel pelengkap ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
+- Set **"sceneKey"**:
+  * "char_talk": untuk pembuka/suasana penuh tanpa B-Roll.
+  * "b1".."b6": untuk bagian dengan B-Roll.
+  * "bg_drama": untuk puncak peristiwa dramatis.
+  * "end": untuk bagian penutup (part 8, set useBroll: false).
+- Set **"mood"**: ("dramatic", "ponder", "explain", "warm").
+- Set **"charSide"**: ("left", "center", "right") bervariasi antar-part.
+- Set **"charScale"**: skala karakter (0.86 sampai 0.92).
 
 KELUARKAN HANYA JSON MURNI:
 {
@@ -176,7 +176,6 @@ KELUARKAN HANYA JSON MURNI:
   "videoTags": "#sejarah #faktasejarah #ceritasejarah #dokumenter #youtube",
   "sources": ["Catatan Sejarah Utama", "Arsip & Literatur Sejarah"],
   "coverBgPrompt": "Cinematic semi-realistic historical documentary painting of ${JUDUL}, dramatic lighting, rich atmospheric depth, ultra detailed, no text",
-  "coverBrollPrompt": "Close-up dramatic historical documentary illustration of the main subject of ${JUDUL}, rich lighting and depth, ultra detailed, no text",
   "palette": {
     "accent": "#d97706",
     "accent2": "#f59e0b",
@@ -193,6 +192,7 @@ KELUARKAN HANYA JSON MURNI:
   "parts": [
     {
       "part": 0,
+      "useBroll": false,
       "sceneKey": "char_talk",
       "mood": "dramatic",
       "charSide": "left",
@@ -202,20 +202,20 @@ KELUARKAN HANYA JSON MURNI:
       "brollEnd": 0.96,
       "vo": "Kalimat pembuka sejarah 8-12 kata...",
       "bgPrompt": "Cinematic semi-realistic documentary painting matching sentence 0, rich depth, atmospheric lighting, no text",
-      "brollPrompt": "Close-up detailed documentary illustration of the main subject in sentence 0, dramatic depth of field, no text",
-      "brollBadge": "OBJEK UTAMA"
+      "brollPrompt": "",
+      "brollBadge": ""
     }
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah & Penguncian Visual per Kalimat');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah & Seleksi B-Roll Kondisional');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR (GEMINI + POLLINATIONS FLUX REALISM) ===== */
+/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR (BACKGROUND + B-ROLL HANYA JIKA useBroll=true) ===== */
 async function discoverImageModels() {
   const allModels = await getAvailableModels();
   const genContentImg = [];
@@ -238,12 +238,12 @@ async function discoverImageModels() {
 async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, seedNum) {
   const models = ['flux', 'turbo'];
   for (const m of models) {
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    for (let attempt = 1; attempt <= 4; attempt++) {
       try {
-        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&seed=${seedNum + attempt}`;
+        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&seed=${seedNum + attempt * 17}`;
         const res = await fetch(url, {
           headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-          signal: AbortSignal.timeout(45000)
+          signal: AbortSignal.timeout(50000)
         });
         if (res.ok) {
           const ctype = res.headers.get('content-type') || '';
@@ -256,7 +256,7 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
           }
         }
       } catch (e) {}
-      await tunggu(1000 * attempt);
+      await tunggu(1400 * attempt);
     }
   }
   return false;
@@ -265,7 +265,6 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
 async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, imgH, seedNum, imgModels, stateFlags) {
   const fullPrompt = `${promptText}, masterpiece historical documentary painting, semi-realistic digital illustration, rich natural textures, cinematic lighting, atmospheric depth, sharp focus, strictly NO text, NO letters, NO watermark`;
 
-  // 1. Jika Gemini Image API masih aktif, coba dulu
   if (stateFlags.geminiImageEnabled) {
     for (const model of imgModels.finalGen) {
       try {
@@ -314,12 +313,10 @@ async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, 
       } catch (e) {}
     }
 
-    // Matikan percobaan Gemini Image berikutnya agar tidak membuang waktu jika quota/tier tidak aktif
     stateFlags.geminiImageEnabled = false;
-    console.log('[Tahap 3 & 4] Beralih otomatis ke AI Image Engine Flux Realism untuk melukis setiap adegan...');
+    console.log('[Tahap 3 & 4] Beralih otomatis ke AI Image Engine Flux Realism...');
   }
 
-  // 2. Mesin AI Image Generator Utama (Flux Realism — 100% menghasilkan lukisan digital nyata)
   return await generateWithPollinations(fullPrompt, outImgPath, imgW, imgH, seedNum);
 }
 
@@ -332,54 +329,58 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
   const baseSeed = Math.floor(Math.random() * 80000) + 10000;
 
   const coverBgFile = 'gen_assets/cover_bg.jpg';
-  const coverBrollFile = 'gen_assets/cover_broll.jpg';
-
-  console.log('[Tahap 3 & 4] Melukis ilustrasi Cover utama...');
+  console.log('[Tahap 3 & 4] Melukis Background Cover utama...');
   const okCoverBg = await generateSingleAiImage(
     naskah.coverBgPrompt || `Historical documentary painting of ${JUDUL}`,
     coverBgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed, imgModels, stateFlags
   );
-  const okCoverBroll = await generateSingleAiImage(
-    naskah.coverBrollPrompt || `Close-up historical artifact of ${JUDUL}`,
-    coverBrollFile, '1:1', 640, 640, baseSeed + 50, imgModels, stateFlags
-  );
+  await tunggu(800);
 
   let lastValidBg = okCoverBg ? coverBgFile : '';
-  let lastValidBroll = okCoverBroll ? coverBrollFile : '';
-
   const sceneAssets = [];
+
   for (let i = 0; i < naskah.parts.length; i++) {
     const p = naskah.parts[i];
-    const bgFile = `gen_assets/part_${i}_bg.jpg`;
-    const brollFile = `gen_assets/part_${i}_broll.jpg`;
+    const isLast = i === naskah.parts.length - 1;
+    const wantsBroll = Boolean(p.useBroll) && !isLast && String(p.brollPrompt || '').trim().length > 5;
 
-    console.log(`[Tahap 3 & 4] Melukis adegan Part ${i + 1}/${naskah.parts.length} sesuai kalimat: "${p.vo}"`);
+    const bgFile = `gen_assets/part_${i}_bg.jpg`;
+    console.log(`[Tahap 3 & 4] Part ${i + 1}/${naskah.parts.length} (${wantsBroll ? 'B-Roll + BG' : 'Full BG'}): "${p.vo}"`);
+
     const okBg = await generateSingleAiImage(
       p.bgPrompt || naskah.coverBgPrompt,
       bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 100, imgModels, stateFlags
     );
-    await tunggu(300);
-    const okBroll = await generateSingleAiImage(
-      p.brollPrompt || naskah.coverBrollPrompt,
-      brollFile, '1:1', 640, 640, baseSeed + (i + 1) * 100 + 33, imgModels, stateFlags
-    );
-    await tunggu(300);
-
     if (okBg) lastValidBg = bgFile;
-    if (okBroll) lastValidBroll = brollFile;
+    await tunggu(900);
+
+    let brollUrl = '';
+    if (wantsBroll) {
+      const brollFile = `gen_assets/part_${i}_broll.jpg`;
+      const okBroll = await generateSingleAiImage(
+        p.brollPrompt,
+        brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 100 + 41, imgModels, stateFlags
+      );
+      if (okBroll) {
+        brollUrl = brollFile;
+        console.log(`  -> B-Roll berhasil dilukis: ${brollFile}`);
+      } else {
+        console.log(`  -> B-Roll gagal/skip, otomatis digantikan oleh Full Background.`);
+      }
+      await tunggu(900);
+    }
 
     sceneAssets.push({
+      useBroll: Boolean(brollUrl),
       bgUrl: okBg ? bgFile : lastValidBg,
-      brollUrl: okBroll ? brollFile : lastValidBroll
+      brollUrl
     });
   }
 
   if (!okCoverBg && lastValidBg) fs.copyFileSync(lastValidBg, coverBgFile);
-  if (!okCoverBroll && lastValidBroll) fs.copyFileSync(lastValidBroll, coverBrollFile);
 
   return {
     coverBgUrl: fs.existsSync(coverBgFile) ? coverBgFile : lastValidBg,
-    coverBrollUrl: fs.existsSync(coverBrollFile) ? coverBrollFile : lastValidBroll,
     sceneAssets
   };
 }
@@ -765,18 +766,20 @@ async function uploadKeYouTube(videoPath, data) {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun naskah & melukis ilustrasi dokumenter nyata per kalimat...`);
+    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun naskah & melukis adegan dokumenter...`);
 
     const naskah = await tahap2NulisNaskahTerkunci(ttsInfo);
     const assets = await tahap3Dan4GenerateAsetNaskah(naskah, dim);
 
     const lines = naskah.parts.map((p, idx) => {
-      const scKey = p.sceneKey || (idx === naskah.parts.length - 1 ? 'end' : `b${(idx % 6) + 1}`);
       const aObj = assets.sceneAssets[idx] || {};
+      const hasBroll = Boolean(aObj.useBroll && aObj.brollUrl);
+      const scKey = p.sceneKey || (idx === naskah.parts.length - 1 ? 'end' : (hasBroll ? `b${(idx % 6) + 1}` : 'char_talk'));
       const meta = {
+        useBroll: hasBroll,
         bgImgUrl: aObj.bgUrl || assets.coverBgUrl || '',
-        brollImgUrl: aObj.brollUrl || assets.coverBrollUrl || '',
-        brollBadge: p.brollBadge || '',
+        brollImgUrl: hasBroll ? aObj.brollUrl : '',
+        brollBadge: hasBroll ? (p.brollBadge || '') : '',
         envAtmosphere: p.envAtmosphere || 'golden_dust',
         brollStart: Number(p.brollStart) || 0.05,
         brollEnd: Number(p.brollEnd) || 0.96,
@@ -802,7 +805,6 @@ async function uploadKeYouTube(videoPath, data) {
       palette: Object.assign({ accent: '#d97706', accent2: '#f59e0b', text: '#ffffff', ambientTint: 'rgba(217, 119, 6, 0.10)' }, naskah.palette || {}),
       tx: Object.assign({ kicker: 'DOKUMENTER SEJARAH', t1: '', t2: '', watch: 'TELUSURI JEJAK SEJARAHNYA', src: 'Arsip & Literatur Sejarah' }, naskah.tx || {}),
       coverBgUrl: assets.coverBgUrl || '',
-      coverBrollUrl: assets.coverBrollUrl || '',
       lines,
       watermark: WATERMARK_HANDLE,
       width: dim.width,
