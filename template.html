@@ -7,7 +7,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none}
 html,body{width:100%;height:100%;background:#04060b;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden;color:#f8fafc}
-.app,.frame{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#10192b;overflow:hidden}
+.app,.frame{position:relative;width:100vw;max-width:177.78vh;aspect-ratio:__ASPECT__;background:#0e1626;overflow:hidden}
 canvas#cv{width:100%;height:100%;display:block}
 </style>
 <script src="scene_bundle.js"></script>
@@ -35,15 +35,15 @@ const PAL = Object.assign({
   accent: '#d97706',
   accent2: '#f59e0b',
   text: '#ffffff',
-  ambientTint: 'rgba(217, 119, 6, 0.11)'
+  ambientTint: 'rgba(217, 119, 6, 0.10)'
 }, DATA.palette || {});
 const TX = DATA.tx || {};
 const COVER_HOLD = Number(DATA.coverHold) || 1.75;
 
 let tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
-let CHAR_IMG = null, CHAR_WHITE_SIL = null, STICKER_1_IMG = null, STICKER_2_IMG = null;
-const SVG_CACHE = new Map();
-const SCENE_FN_CACHE = new Map();
+let CHAR_IMG = null, CHAR_WHITE_SIL = null;
+const BG_IMG_CACHE = new Map();
+const BROLL_CUTOUT_CACHE = new Map();
 
 function loadImg(url) {
   return new Promise(resolve => {
@@ -56,14 +56,64 @@ function loadImg(url) {
   });
 }
 
-function svgToDataUrl(svgStr) {
-  if (!svgStr || typeof svgStr !== 'string' || !svgStr.includes('<svg')) return '';
-  let clean = svgStr.trim();
-  if (!clean.includes('xmlns=')) clean = clean.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(clean);
+/* Hapus background putih solid pada gambar B-Roll hasil generate agar menyatu mulus ke adegan */
+function buildCutoutFromImage(img) {
+  if (!img || !img.naturalWidth) return null;
+  const off = document.createElement('canvas');
+  off.width = img.naturalWidth;
+  off.height = img.naturalHeight;
+  const ox = off.getContext('2d');
+  ox.drawImage(img, 0, 0);
+
+  try {
+    const imgData = ox.getImageData(0, 0, off.width, off.height);
+    const d = imgData.data;
+    const w = off.width;
+    const h = off.height;
+
+    // Deteksi warna sudut (biasanya putih #FFFFFF)
+    const bgR = d[0], bgG = d[1], bgB = d[2];
+    const isLightBg = bgR > 220 && bgG > 220 && bgB > 220;
+
+    if (isLightBg) {
+      // Flood-fill dari 4 tepi luar agar bagian putih di dalam objek tidak ikut terhapus
+      const visited = new Uint8Array(w * h);
+      const stack = [];
+      for (let x = 0; x < w; x++) {
+        stack.push(x, (h - 1) * w + x);
+      }
+      for (let y = 0; y < h; y++) {
+        stack.push(y * w, y * w + (w - 1));
+      }
+
+      while (stack.length > 0) {
+        const idx = stack.pop();
+        if (visited[idx]) continue;
+        visited[idx] = 1;
+
+        const p = idx * 4;
+        const r = d[p], g = d[p + 1], b = d[p + 2];
+        const dist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+        if (dist < 78) {
+          d[p + 3] = 0;
+          const x = idx % w;
+          const y = (idx - x) / w;
+          if (x > 0 && !visited[idx - 1]) stack.push(idx - 1);
+          if (x < w - 1 && !visited[idx + 1]) stack.push(idx + 1);
+          if (y > 0 && !visited[idx - w]) stack.push(idx - w);
+          if (y < h - 1 && !visited[idx + w]) stack.push(idx + w);
+        } else if (dist < 120) {
+          // Feathering tepi halus agar tidak bergerigi
+          d[p + 3] = Math.round(((dist - 78) / 42) * d[p + 3]);
+        }
+      }
+      ox.putImageData(imgData, 0, 0);
+    }
+  } catch (e) {}
+  return off;
 }
 
-/* Rim-light atmosfer lembut agar karakter menyatu dengan pencahayaan latar */
+/* Rim-light hangat tipis agar karakter pixel art menyatu dengan pencahayaan latar */
 function buildWhiteSilhouette(img) {
   if (!img || !img.naturalWidth) return null;
   const off = document.createElement('canvas');
@@ -73,22 +123,9 @@ function buildWhiteSilhouette(img) {
   ox.imageSmoothingEnabled = false;
   ox.drawImage(img, 0, 0);
   ox.globalCompositeOperation = 'source-in';
-  ox.fillStyle = 'rgba(255, 241, 214, 0.36)';
+  ox.fillStyle = 'rgba(255, 244, 224, 0.42)';
   ox.fillRect(0, 0, off.width, off.height);
   return off;
-}
-
-function getSceneCanvasFn(code) {
-  if (!code) return null;
-  if (SCENE_FN_CACHE.has(code)) return SCENE_FN_CACHE.get(code);
-  try {
-    const fn = new Function('ctx', 'W', 'H', 'tm', 'dt', code);
-    SCENE_FN_CACHE.set(code, fn);
-    return fn;
-  } catch (e) {
-    SCENE_FN_CACHE.set(code, null);
-    return null;
-  }
 }
 
 let ENV = null, ampS = 0, syllableImpulse = 0;
@@ -169,135 +206,79 @@ const BOX = (x, y, w, h, r, f, s, lw = 2) => {
   if (s) X.stroke();
 };
 
-/* ===== LINGKUNGAN UTUH BERLAPIS SEMI-3D (LANGIT, BULAN, AWAN, PEGUNUNGAN, PEPOHONAN & DEDAUNAN HIDUP) ===== */
-function drawFallbackCinematicBg(dt) {
-  // 1. Langit sinematik berlapis warna atmosfer (bukan 1 warna datar)
+/* ===== LANSKAP BERLAPIS CADANGAN JIKA API GAMBAR LIMIT ===== */
+function drawFallbackLayeredLandscape(dt) {
   const sky = X.createLinearGradient(0, 0, 0, H * 0.78);
-  sky.addColorStop(0, '#0f1c2e');
-  sky.addColorStop(0.38, '#1e324a');
-  sky.addColorStop(0.72, '#334863');
-  sky.addColorStop(1, '#4b5d75');
+  sky.addColorStop(0, '#132036');
+  sky.addColorStop(0.5, '#283d59');
+  sky.addColorStop(1, '#4a5a6e');
   X.fillStyle = sky;
   X.fillRect(0, 0, W, H);
 
-  // 2. Bulan / cahaya langit sinematik dengan pendar atmosfer lembut
-  const moonX = W * 0.74 - dt * 2.5;
-  const moonY = H * 0.21;
-  const halo = X.createRadialGradient(moonX, moonY, 12, moonX, moonY, 175);
-  halo.addColorStop(0, 'rgba(255, 248, 225, 0.42)');
-  halo.addColorStop(0.35, 'rgba(253, 230, 138, 0.16)');
-  halo.addColorStop(1, 'rgba(253, 230, 138, 0)');
-  X.fillStyle = halo;
-  X.beginPath();
-  X.arc(moonX, moonY, 175, 0, Math.PI * 2);
-  X.fill();
-
-  X.fillStyle = 'rgba(255, 251, 235, 0.86)';
-  X.beginPath();
-  X.arc(moonX, moonY, 32, 0, Math.PI * 2);
-  X.fill();
-
-  // 3. Awan berlapis yang bergerak pelan melintasi langit
-  X.save();
-  for (let c = 0; c < 6; c++) {
-    const cx = ((c * 195 + dt * (9 + c * 2.8)) % (W + 360)) - 180;
-    const cy = H * (0.14 + (c % 4) * 0.065);
-    const cg = X.createRadialGradient(cx, cy, 14, cx, cy, 165);
-    cg.addColorStop(0, 'rgba(241, 245, 249, 0.16)');
-    cg.addColorStop(0.55, 'rgba(203, 213, 225, 0.07)');
-    cg.addColorStop(1, 'rgba(203, 213, 225, 0)');
-    X.fillStyle = cg;
-    X.beginPath();
-    X.ellipse(cx, cy, 165, 48, 0, 0, Math.PI * 2);
-    X.fill();
-  }
-  X.restore();
-
-  // 4. Lapisan Pegunungan Jauh (Far Mountain Ridge)
   const farShift = dt * 5;
-  X.fillStyle = '#23344a';
-  X.beginPath();
-  X.moveTo(0, H);
-  for (let x = 0; x <= W; x += 24) {
-    const peak = Math.sin((x + farShift) * 0.0065) * 48 + Math.cos((x + farShift) * 0.015) * 22;
-    X.lineTo(x, H * 0.56 - peak);
-  }
-  X.lineTo(W, H);
-  X.closePath();
-  X.fill();
-
-  // Kabut lembah tipis di antara lapisan gunung
-  const valleyMist = X.createLinearGradient(0, H * 0.52, 0, H * 0.67);
-  valleyMist.addColorStop(0, 'rgba(226, 232, 240, 0)');
-  valleyMist.addColorStop(0.5, 'rgba(226, 232, 240, 0.16)');
-  valleyMist.addColorStop(1, 'rgba(226, 232, 240, 0)');
-  X.fillStyle = valleyMist;
-  X.fillRect(0, H * 0.52, W, H * 0.15);
-
-  // 5. Lapisan Perbukitan Tengah & Pepohonan Siluet (Middle Ground)
-  const midShift = dt * 11;
-  X.fillStyle = '#162334';
+  X.fillStyle = '#1e2c40';
   X.beginPath();
   X.moveTo(0, H);
   for (let x = 0; x <= W; x += 20) {
-    const hill = Math.sin((x + midShift) * 0.009 + 1.2) * 32 + Math.cos((x + midShift) * 0.025) * 14;
-    X.lineTo(x, H * 0.67 - hill);
+    const ridge = Math.sin((x + farShift) * 0.007) * 42 + Math.cos((x + farShift) * 0.016) * 18;
+    X.lineTo(x, H * 0.56 - ridge);
   }
   X.lineTo(W, H);
   X.closePath();
   X.fill();
 
-  // Deretan pepohonan konifer / tropis berlapis di punggung bukit tengah
-  X.fillStyle = '#111c2b';
-  for (let t = -1; t < 16; t++) {
-    const tx = (t * 62 - (midShift % 62));
-    const baseH = H * 0.66 - Math.sin((tx + midShift) * 0.009 + 1.2) * 28;
-    const treeH = 38 + ((t * 19) % 28);
-    X.beginPath();
-    X.moveTo(tx, baseH - treeH);
-    X.lineTo(tx - 16, baseH + 8);
-    X.lineTo(tx + 16, baseH + 8);
-    X.closePath();
-    X.fill();
-  }
-
-  // 6. Tanah / Dataran Perspektif Bawah
-  const ground = X.createLinearGradient(0, H * 0.70, 0, H);
-  ground.addColorStop(0, '#0f1726');
-  ground.addColorStop(1, '#080d17');
+  const ground = X.createLinearGradient(0, H * 0.66, 0, H);
+  ground.addColorStop(0, '#121b2b');
+  ground.addColorStop(1, '#080c14');
   X.fillStyle = ground;
-  X.fillRect(0, H * 0.70, W, H * 0.30);
+  X.fillRect(0, H * 0.66, W, H * 0.34);
 }
 
-/* Lapisan Foreground Dahan & Dedaunan Hidup di Tepi Layar untuk Kedalaman Semi-3D */
-function drawForegroundFoliageDepth() {
-  const sway = Math.sin(tm * 1.4) * 7;
+/* ===== RENDER BACKGROUND HASIL GENERATE PER KALIMAT + ATMOSFER HIDUP ===== */
+function drawSceneBackground(bgUrl, dt, atmosphere) {
+  const bgImg = BG_IMG_CACHE.get(bgUrl) || null;
+  if (bgImg && bgImg.naturalWidth > 0) {
+    const imgRatio = bgImg.naturalWidth / bgImg.naturalHeight;
+    const canvasRatio = W / H;
+    let dw = W, dh = H;
+    if (imgRatio > canvasRatio) {
+      dh = H * 1.08;
+      dw = dh * imgRatio;
+    } else {
+      dw = W * 1.08;
+      dh = dw / imgRatio;
+    }
+    const panX = Math.sin(dt * 0.45 + li) * 14;
+    const panY = Math.cos(dt * 0.35 + li) * 8;
+    X.imageSmoothingEnabled = true;
+    X.imageSmoothingQuality = 'high';
+    X.drawImage(bgImg, (W - dw) / 2 + panX, (H - dh) / 2 + panY, dw, dh);
+  } else {
+    drawFallbackLayeredLandscape(dt);
+  }
+
+  // Lapisan kabut tipis & pencahayaan sinematik agar teks & karakter tetap terbaca jelas
+  const topVignette = X.createLinearGradient(0, 0, 0, H * 0.30);
+  topVignette.addColorStop(0, 'rgba(6, 10, 18, 0.48)');
+  topVignette.addColorStop(1, 'rgba(6, 10, 18, 0)');
+  X.fillStyle = topVignette;
+  X.fillRect(0, 0, W, H * 0.30);
+
+  const botVignette = X.createLinearGradient(0, H * 0.62, 0, H);
+  botVignette.addColorStop(0, 'rgba(6, 10, 18, 0)');
+  botVignette.addColorStop(1, 'rgba(6, 10, 18, 0.72)');
+  X.fillStyle = botVignette;
+  X.fillRect(0, H * 0.62, W, H * 0.38);
+
+  // Partikel atmosfer hidup sesuai suasana kalimat
   X.save();
-  X.fillStyle = 'rgba(7, 11, 20, 0.78)';
-
-  // Dahan & rumpun dedaunan kiri bawah
-  X.beginPath();
-  X.moveTo(0, H);
-  X.lineTo(0, H * 0.76);
-  X.quadraticCurveTo(W * 0.09 + sway, H * 0.80, W * 0.16 + sway, H * 0.88);
-  X.quadraticCurveTo(W * 0.21, H * 0.94, W * 0.24, H);
-  X.closePath();
-  X.fill();
-
-  // Dahan & rumpun dedaunan kanan bawah
-  X.beginPath();
-  X.moveTo(W, H);
-  X.lineTo(W, H * 0.75);
-  X.quadraticCurveTo(W * 0.91 - sway, H * 0.79, W * 0.84 - sway, H * 0.88);
-  X.quadraticCurveTo(W * 0.79, H * 0.94, W * 0.76, H);
-  X.closePath();
-  X.fill();
-
-  // Partikel kunang-kunang / debu cahaya atmosfer halus
-  for (let i = 0; i < 16; i++) {
+  const isAsh = atmosphere === 'ember_ash';
+  for (let i = 0; i < 18; i++) {
     const px = ((i * 113 + tm * (14 + (i % 4) * 5)) % (W + 30)) - 15;
-    const py = H * 0.85 - ((i * 67 + tm * (18 + (i % 3) * 8)) % (H * 0.75));
-    X.fillStyle = 'rgba(253, 230, 138, 0.24)';
+    const py = isAsh
+      ? ((i * 73 + tm * (24 + (i % 3) * 10)) % (H * 0.85))
+      : (H * 0.86 - ((i * 67 + tm * (16 + (i % 3) * 7)) % (H * 0.76)));
+    X.fillStyle = isAsh ? 'rgba(251, 146, 60, 0.30)' : 'rgba(253, 230, 138, 0.24)';
     X.beginPath();
     X.arc(px, py, 1.6 + (i % 2), 0, Math.PI * 2);
     X.fill();
@@ -305,46 +286,21 @@ function drawForegroundFoliageDepth() {
   X.restore();
 }
 
-function drawCinematicSceneBackground(canvasCode, dt) {
-  drawFallbackCinematicBg(dt);
-
-  const sceneFn = getSceneCanvasFn(canvasCode);
-  if (sceneFn) {
-    X.save();
-    try {
-      sceneFn(X, W, H, tm, dt);
-    } catch (e) {}
-    X.restore();
-  }
-
-  drawForegroundFoliageDepth();
-
-  // Pencahayaan sinematik lembut dari atas agar karakter & ilustrasi menyatu harmonis
-  const keyLight = X.createRadialGradient(W * 0.35, H * 0.18, 30, W * 0.35, H * 0.18, Math.max(W, H) * 0.88);
-  keyLight.addColorStop(0, 'rgba(255, 248, 231, 0.12)');
-  keyLight.addColorStop(0.65, 'rgba(255, 248, 231, 0.02)');
-  keyLight.addColorStop(1, 'rgba(6, 10, 18, 0.34)');
-  X.fillStyle = keyLight;
-  X.fillRect(0, 0, W, H);
-}
-
-/* ===== KARAKTER DI BAGIAN BAWAH DENGAN GERAKAN HALUS, EKSPRESIF & TERINTEGRASI ===== */
+/* ===== KARAKTER PIXEL ART MENYATU SEMPURNA DI BAGIAN BAWAH ===== */
 function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
   const isSpeaking = ampS > 0.07 || syllableImpulse > 0.09;
-  const speakGain = isSpeaking ? Math.min(1.15, 0.30 + ampS * 0.85 + syllableImpulse * 0.40) : 0.08;
   const moodMult = mood === 'dramatic' ? 1.18 : (mood === 'ponder' ? 0.72 : (mood === 'warm' ? 1.04 : 1.0));
 
-  // Gerak halus harmonis (tidak patah-patah dan tidak berlebihan)
   const breath = Math.sin(tm * 1.65 + li * 0.7) * 2.0;
-  const speechNod = isSpeaking ? (-syllableImpulse * (5.2 * moodMult) - ampS * 2.0) : 0;
+  const speechNod = isSpeaking ? (-syllableImpulse * (5.6 * moodMult) - ampS * 2.2) : 0;
   const gestureSwayX = isSpeaking
     ? (Math.sin(tm * 1.75 + li * 1.1) * 4.5 + Math.cos(tm * 2.8) * 1.8) * moodMult
     : Math.sin(tm * 0.75 + li) * 1.2;
   const headTilt = isSpeaking
-    ? Math.sin(tm * 1.85 + li * 0.5) * (0.016 * moodMult) + (syllableImpulse - 0.2) * 0.014 * (mood === 'ponder' ? -1 : 1)
+    ? Math.sin(tm * 1.85 + li * 0.5) * (0.018 * moodMult) + (syllableImpulse - 0.2) * 0.015 * (mood === 'ponder' ? -1 : 1)
     : (mood === 'ponder' ? -0.014 : 0.003);
 
-  const sy = 1 + (isSpeaking ? syllableImpulse * 0.020 : 0) + Math.sin(tm * 1.65) * 0.003;
+  const sy = 1 + (isSpeaking ? syllableImpulse * 0.022 : 0) + Math.sin(tm * 1.65) * 0.003;
   const sx = 1 / Math.sqrt(sy);
 
   X.save();
@@ -352,14 +308,18 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
   X.rect(0, 0, W, bottomY);
   X.clip();
 
-  // Ambient occlusion di belakang karakter agar menyatu dalam kedalaman ruang
-  const aoGrad = X.createRadialGradient(x + gestureSwayX, bottomY - targetH * 0.34, 15, x + gestureSwayX, bottomY - targetH * 0.34, targetH * 0.58);
-  aoGrad.addColorStop(0, 'rgba(6, 10, 18, 0.42)');
-  aoGrad.addColorStop(1, 'rgba(6, 10, 18, 0)');
+  const cxChar = x + gestureSwayX;
+  const cyChar = bottomY - targetH * 0.36;
+  const aoGrad = X.createRadialGradient(cxChar, cyChar, 10, cxChar, cyChar, targetH * 0.52);
+  aoGrad.addColorStop(0, 'rgba(5, 8, 16, 0.36)');
+  aoGrad.addColorStop(0.65, 'rgba(5, 8, 16, 0.12)');
+  aoGrad.addColorStop(1, 'rgba(5, 8, 16, 0)');
   X.fillStyle = aoGrad;
-  X.fillRect(0, bottomY - targetH * 1.1, W, targetH * 1.1);
+  X.beginPath();
+  X.arc(cxChar, cyChar, targetH * 0.52, 0, Math.PI * 2);
+  X.fill();
 
-  X.translate(x + gestureSwayX, bottomY + breath + speechNod);
+  X.translate(cxChar, bottomY + breath + speechNod);
   X.rotate(headTilt);
   X.scale(sx, sy);
 
@@ -376,78 +336,55 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
       X.drawImage(CHAR_WHITE_SIL, 0, 0, srcW, srcH, dx - 1.5, dy - 1.5, dw, dh);
     }
     X.drawImage(CHAR_IMG, 0, 0, srcW, srcH, dx, dy, dw, dh);
-    X.imageSmoothingEnabled = true;
 
-    // Color-grade atmosfer tipis agar karakter menyatu dengan pencahayaan latar
     X.save();
     X.globalCompositeOperation = 'source-atop';
     X.fillStyle = PAL.ambientTint || 'rgba(217, 119, 6, 0.10)';
     X.fillRect(dx, dy, dw, dh);
     X.restore();
 
-    // Sinkronisasi mulut mengikuti sinyal VO
-    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.38 + syllableImpulse * 0.70) : 0;
-    if (mouthOpen > 0.05) {
-      const mx = 0;
-      const my = dy + dh * 0.385;
-      const mw = dw * (0.042 + mouthOpen * 0.022);
-      const mh = dh * (0.007 + mouthOpen * 0.024);
-      X.save();
-      X.fillStyle = 'rgba(46, 18, 20, 0.70)';
-      X.beginPath();
-      X.ellipse(mx, my, mw, mh, 0, 0, Math.PI * 2);
-      X.fill();
-      X.restore();
+    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.40 + syllableImpulse * 0.72) : 0;
+    if (mouthOpen > 0.08) {
+      const pxUnit = Math.max(3, Math.round(dw / 48));
+      const mw = pxUnit * (mouthOpen > 0.55 ? 3 : 2);
+      const mh = pxUnit * (mouthOpen > 0.45 ? 2 : 1);
+      const mx = Math.round(-mw / 2);
+      const my = Math.round(dy + dh * 0.382);
+      X.fillStyle = '#3b181a';
+      X.fillRect(mx, my, mw, mh);
     }
-
-    // Gestur tangan halus saat karakter menjelaskan cerita
-    if (isSpeaking && (mood === 'explain' || mood === 'dramatic' || mood === 'warm')) {
-      const handSide = (li % 2 === 0) ? 1 : -1;
-      const hx = handSide * dw * 0.23;
-      const hy = dy + dh * 0.74 - Math.abs(Math.sin(tm * 3.4 + li)) * (13 * speakGain);
-      X.save();
-      X.translate(hx, hy);
-      X.fillStyle = 'rgba(255, 248, 231, 0.14)';
-      X.beginPath();
-      X.arc(0, 0, dw * 0.046, 0, Math.PI * 2);
-      X.fill();
-      X.restore();
-    }
+    X.imageSmoothingEnabled = true;
   } else {
     BOX(-200, -targetH, 400, targetH, 42, '#1e293b', 'rgba(255,255,255,0.35)', 2);
   }
   X.restore();
 }
 
-/* ===== B-ROLL ILUSTRASI BESAR BERDETAIL & MENYATU DALAM ADEGAN ===== */
-function drawCrispHdAsset(img, cx, cy, size, dt, borderCol, depthScale = 1.0, phase = 0, visAlpha = 1.0, integrated = false) {
-  if (visAlpha <= 0.02) return;
-  const tPop = Math.min(1, Math.max(0, (dt - phase * 0.08) / 0.48));
+/* ===== B-ROLL ILUSTRASI HASIL GENERATE PER KALIMAT NASKAH ===== */
+function drawBrollCutoutAsset(imgCanvas, cx, cy, size, dt, visAlpha = 1.0) {
+  if (!imgCanvas || visAlpha <= 0.02) return;
+  const tPop = Math.min(1, Math.max(0, dt / 0.48));
   const smoothEase = 1 - Math.pow(1 - tPop, 3);
 
-  const slideInX = (1 - smoothEase) * (phase > 0.5 ? 28 : -28);
-  const scale = (0.88 + 0.12 * smoothEase) * depthScale * (1 + Math.sin(tm * 1.6 + phase) * 0.015);
-  const oy = integrated
-    ? Math.sin(tm * 1.4 + phase) * 4.5
-    : Math.sin(tm * 1.7 + phase) * (6.0 * depthScale);
-  const tilt = Math.sin(tm * 1.1 + phase) * 0.016;
+  const slideInY = (1 - smoothEase) * 26;
+  const scale = (0.88 + 0.12 * smoothEase) * (1 + Math.sin(tm * 1.6) * 0.015);
+  const oy = Math.sin(tm * 1.5) * 5.5;
+  const tilt = Math.sin(tm * 1.1) * 0.014;
 
   X.save();
   X.globalAlpha = visAlpha * smoothEase;
-  X.translate(cx + slideInX, cy + oy);
+  X.translate(cx, cy + slideInY + oy);
   X.rotate(tilt);
   X.scale(scale, scale);
 
-  if (img && img.naturalWidth > 0) {
-    X.imageSmoothingEnabled = true;
-    X.imageSmoothingQuality = 'high';
-    X.shadowColor = 'rgba(5, 9, 18, 0.48)';
-    X.shadowBlur = 22;
-    X.shadowOffsetX = 6;
-    X.shadowOffsetY = 12;
-    X.drawImage(img, -size / 2, -size / 2, size, size);
-    X.shadowColor = 'transparent';
-  }
+  X.imageSmoothingEnabled = true;
+  X.imageSmoothingQuality = 'high';
+  X.shadowColor = 'rgba(4, 8, 16, 0.55)';
+  X.shadowBlur = 24;
+  X.shadowOffsetX = 6;
+  X.shadowOffsetY = 12;
+  X.drawImage(imgCanvas, -size / 2, -size / 2, size, size);
+  X.shadowColor = 'transparent';
   X.restore();
 }
 
@@ -455,59 +392,39 @@ function getBrollVisibility(row, dt) {
   const meta = (row && row[4]) || {};
   const dur = Math.max(0.5, (row.t1 || 1) - (row.t0 || 0));
   const prog = Math.min(1, Math.max(0, dt / dur));
-  const startR = Number(meta.brollStart) || 0.05;
-  const endR = Number(meta.brollEnd) || 0.98;
+  const startR = Number(meta.brollStart) || 0.06;
+  const endR = Number(meta.brollEnd) || 0.96;
   if (prog < startR || prog > endR) return 0;
   const fadeIn = Math.min(1, (prog - startR) / 0.12);
   const fadeOut = Math.min(1, (endR - prog) / 0.12);
   return Math.max(0, Math.min(fadeIn, fadeOut));
 }
 
-function renderFullBrollScene(meta, dt, visAlpha) {
-  const img1 = SVG_CACHE.get(meta.svg1) || null;
-  const img2 = SVG_CACHE.get(meta.svg2) || img1;
-  const mode = meta.brollMode || 'integrated_scene';
+function renderSceneBroll(meta, dt, visAlpha) {
+  const brollCanvas = BROLL_CUTOUT_CACHE.get(meta.brollImgUrl) || null;
+  if (!brollCanvas || visAlpha <= 0.02) return;
+
   const charSide = meta.charSide || 'left';
-
-  // Atur posisi horizontal agar seimbang dan tidak bertabrakan dengan karakter di bawah
   const focusX = charSide === 'left'
-    ? (PORT ? W * 0.56 : W * 0.64)
-    : (charSide === 'right' ? (PORT ? W * 0.44 : W * 0.36) : W * 0.5);
+    ? (PORT ? W * 0.55 : W * 0.64)
+    : (charSide === 'right' ? (PORT ? W * 0.45 : W * 0.36) : W * 0.5);
+  const focusY = PORT ? H * 0.41 : H * 0.43;
+  const objSz = PORT ? 410 : 340;
 
-  if (mode === 'integrated_scene') {
-    // Ilustrasi besar menyatu langsung dengan panggung lingkungan (tanah/air/arsitektur)
-    const stageY = PORT ? H * 0.47 : H * 0.48;
-    const objSz = PORT ? 430 : 350;
-    drawCrispHdAsset(img1, focusX, stageY, objSz, dt, PAL.accent, 1.0, 0.0, visAlpha, true);
-  } else if (mode === 'hero_object') {
-    const heroY = PORT ? H * 0.39 : H * 0.41;
-    const heroSz = PORT ? 405 : 330;
-    drawCrispHdAsset(img1, focusX, heroY, heroSz, dt, PAL.accent, 1.03, 0.0, visAlpha, false);
-  } else {
-    const alt = li % 2;
-    const stageY1 = PORT ? (alt === 0 ? H * 0.35 : H * 0.42) : H * 0.38;
-    const stageY2 = PORT ? (alt === 0 ? H * 0.44 : H * 0.34) : H * 0.44;
-    const size1 = (PORT ? 305 : 245) * (alt === 0 ? 1.05 : 0.92);
-    const size2 = (PORT ? 305 : 245) * (alt === 0 ? 0.92 : 1.05);
-    const offset = PORT ? 172 : 245;
+  drawBrollCutoutAsset(brollCanvas, focusX, focusY, objSz, dt, visAlpha);
 
-    drawCrispHdAsset(img1, W / 2 - offset, stageY1, size1, dt, PAL.accent, alt === 0 ? 1.04 : 0.92, 0.0, visAlpha, false);
-    drawCrispHdAsset(img2, W / 2 + offset, stageY2, size2, dt, PAL.accent2, alt === 0 ? 0.92 : 1.04, 1.1, visAlpha, false);
-  }
-
-  // Keterangan objek bersih jika tersedia (tanpa kartu kotak atau simbol geometris)
-  if (meta.badge1 && visAlpha > 0.25 && mode !== 'dual_depth') {
+  if (meta.brollBadge && visAlpha > 0.25) {
     const lblY = PORT ? H * 0.19 : H * 0.13;
     X.save();
-    X.globalAlpha = visAlpha * 0.90;
+    X.globalAlpha = visAlpha * 0.92;
     X.font = '700 13px "Segoe UI",sans-serif';
-    X.letterSpacing = '1.4px';
+    X.letterSpacing = '1.5px';
     X.fillStyle = '#f8fafc';
     X.textAlign = 'center';
     X.textBaseline = 'middle';
-    X.shadowColor = 'rgba(0,0,0,0.88)';
-    X.shadowBlur = 8;
-    X.fillText(meta.badge1.slice(0, 28).toUpperCase(), focusX, lblY);
+    X.shadowColor = 'rgba(0,0,0,0.92)';
+    X.shadowBlur = 10;
+    X.fillText(meta.brollBadge.slice(0, 28).toUpperCase(), focusX, lblY);
     X.restore();
   }
 }
@@ -524,13 +441,14 @@ const SCN = {
       X.save();
       X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.letterSpacing = '2.2px';
       X.textAlign = 'center'; X.textBaseline = 'middle';
+      X.shadowColor = 'rgba(0,0,0,0.90)'; X.shadowBlur = 8;
       X.fillText(TX.kicker.toUpperCase(), W / 2, (PORT ? 82 : 50) + 14);
       X.restore();
     }
     X.save();
     X.font = `900 ${PORT ? 56 : 46}px "Segoe UI",sans-serif`;
     X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.shadowColor = 'rgba(0,0,0,0.88)'; X.shadowBlur = 16;
+    X.shadowColor = 'rgba(0,0,0,0.92)'; X.shadowBlur = 18;
     const y1 = PORT ? 176 : 122, y2 = PORT ? 242 : 178;
     X.fillStyle = '#ffffff'; X.fillText((TX.t1 || '').toUpperCase(), W / 2, y1);
     X.fillStyle = PAL.accent2; X.fillText((TX.t2 || '').toUpperCase(), W / 2, y2);
@@ -539,14 +457,15 @@ const SCN = {
     if (TX.watch) {
       const wy = PORT ? 298 : 228;
       X.save();
-      X.fillStyle = 'rgba(241, 245, 249, 0.88)'; X.font = '700 12px "Segoe UI",sans-serif'; X.letterSpacing = '1.5px';
+      X.fillStyle = 'rgba(241, 245, 249, 0.90)'; X.font = '700 12px "Segoe UI",sans-serif'; X.letterSpacing = '1.5px';
       X.textAlign = 'center'; X.textBaseline = 'middle';
-      X.shadowColor = 'rgba(0,0,0,0.88)'; X.shadowBlur = 8;
+      X.shadowColor = 'rgba(0,0,0,0.90)'; X.shadowBlur = 8;
       X.fillText(TX.watch.toUpperCase(), W / 2, wy + 14);
       X.restore();
     }
 
-    drawCrispHdAsset(STICKER_1_IMG, PORT ? W * 0.54 : W * 0.65, PORT ? H * 0.47 : H * 0.47, PORT ? 330 : 275, tm, PAL.accent2, 1.0, 0.1, 1.0, true);
+    const coverBroll = BROLL_CUTOUT_CACHE.get(DATA.coverBrollUrl) || null;
+    drawBrollCutoutAsset(coverBroll, PORT ? W * 0.54 : W * 0.65, PORT ? H * 0.46 : H * 0.47, PORT ? 340 : 280, tm, 1.0);
     drawCharacterHalfBody(PORT ? W * 0.34 : W * 0.26, H, PORT ? 540 : 370, 'dramatic', tm);
   },
   char_talk: function(dt) {
@@ -554,9 +473,7 @@ const SCN = {
     const meta = row[4] || {};
     const cScale = Number(meta.charScale) || 0.94;
     const visAlpha = getBrollVisibility(row, dt);
-    if (meta.brollType === 'full_broll' && visAlpha > 0.02) {
-      renderFullBrollScene(meta, dt, visAlpha * 0.92);
-    }
+    renderSceneBroll(meta, dt, visAlpha * 0.85);
     drawCharacterHalfBody(getCharXBySide(meta.charSide || 'center'), H, (PORT ? 580 : 400) * cScale, meta.mood || 'explain', dt);
   },
   bg_drama: function(dt) {
@@ -564,9 +481,7 @@ const SCN = {
     const meta = row[4] || {};
     const cScale = Number(meta.charScale) || 0.88;
     const visAlpha = getBrollVisibility(row, dt);
-    if (meta.brollType === 'full_broll' && visAlpha > 0.02) {
-      renderFullBrollScene(meta, dt, visAlpha);
-    }
+    renderSceneBroll(meta, dt, visAlpha);
     drawCharacterHalfBody(getCharXBySide(meta.charSide || 'right'), H, (PORT ? 545 : 375) * cScale, meta.mood || 'dramatic', dt);
   },
   b1: function(dt) {
@@ -574,17 +489,13 @@ const SCN = {
     const meta = row[4] || {};
     const cScale = Number(meta.charScale) || 0.90;
     const visAlpha = getBrollVisibility(row, dt);
-    if (meta && meta.brollType === 'full_broll') {
-      renderFullBrollScene(meta, dt, visAlpha);
-      drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 550 : 380) * cScale, meta.mood || 'explain', dt);
-    } else {
-      drawCharacterHalfBody(getCharXBySide(meta.charSide || 'center'), H, (PORT ? 580 : 400) * cScale, meta.mood || 'explain', dt);
-    }
+    renderSceneBroll(meta, dt, visAlpha);
+    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 550 : 380) * cScale, meta.mood || 'explain', dt);
   },
   end: function(dt) {
     const cw = W - (PORT ? 96 : 380), ch = 118, cy = H - 148;
     drawCharacterHalfBody(W / 2, cy + 6, PORT ? 490 : 335, 'warm', dt);
-    BOX(W / 2 - cw / 2, cy, cw, ch, 14, 'rgba(10, 15, 26, 0.78)', 'rgba(255, 255, 255, 0.16)', 1);
+    BOX(W / 2 - cw / 2, cy, cw, ch, 14, 'rgba(10, 15, 26, 0.82)', 'rgba(255, 255, 255, 0.16)', 1);
     X.textAlign = 'center'; X.textBaseline = 'middle';
     X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Arsip & Literatur Sejarah', W / 2, cy + 24);
     const srcs = Array.isArray(DATA.src) ? DATA.src : [];
@@ -595,27 +506,18 @@ const SCN = {
 };
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
-/* ===== TRANSISI SINEMATIK DENGAN PERGERAKAN ===== */
-function drawSceneTransitionOverlay(trAge, trType) {
-  const dur = 0.42;
+/* ===== TRANSISI SINEMATIK HALUS ===== */
+function drawSceneTransitionOverlay(trAge) {
+  const dur = 0.40;
   if (trAge < 0 || trAge > dur) return;
   const ease = Math.pow(1 - trAge / dur, 2.4);
   X.save();
-  if (trType === 'curtain_wipe') {
-    const wipeX = W * (1 - ease);
-    const grad = X.createLinearGradient(wipeX - 180, 0, wipeX + 60, 0);
-    grad.addColorStop(0, 'rgba(6, 9, 16, 0)');
-    grad.addColorStop(1, `rgba(6, 9, 16, ${0.52 * ease})`);
-    X.fillStyle = grad;
-    X.fillRect(0, 0, W, H);
-  } else {
-    X.fillStyle = `rgba(6, 9, 16, ${0.44 * ease})`;
-    X.fillRect(0, 0, W, H);
-  }
+  X.fillStyle = `rgba(6, 9, 16, ${0.44 * ease})`;
+  X.fillRect(0, 0, W, H);
   X.restore();
 }
 
-/* ===== SUBTITLE BERSIH TANPA HIGHLIGHT KUNING BERLEBIHAN & ANTI-TABRAKAN ===== */
+/* ===== SUBTITLE PUTIH BERSIH & SINKRON DENGAN VO ===== */
 function drawSubs() {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
@@ -665,7 +567,7 @@ function drawSubs() {
       X.translate(cx + ww / 2, 0);
       X.textAlign = 'center';
       X.textBaseline = 'middle';
-      X.shadowColor = 'rgba(0, 0, 0, 0.95)';
+      X.shadowColor = 'rgba(0, 0, 0, 0.96)';
       X.shadowBlur = 12;
       X.shadowOffsetY = 2;
 
@@ -691,8 +593,8 @@ function drawSubs() {
 function drawWatermark() {
   if (!WATERMARK || (tm >= COVER_HOLD && L[li] && L[li][0] === 'end')) return;
   X.save();
-  X.fillStyle = 'rgba(248, 250, 252, 0.74)'; X.font = '600 14px "Segoe UI",sans-serif';
-  X.textAlign = 'center'; X.textBaseline = 'middle'; X.shadowColor = 'rgba(5,8,17,0.90)'; X.shadowBlur = 6;
+  X.fillStyle = 'rgba(248, 250, 252, 0.76)'; X.font = '600 14px "Segoe UI",sans-serif';
+  X.textAlign = 'center'; X.textBaseline = 'middle'; X.shadowColor = 'rgba(5,8,17,0.92)'; X.shadowBlur = 6;
   X.fillText(WATERMARK, W / 2, H - 18);
   X.restore();
 }
@@ -722,7 +624,8 @@ window.__renderFrameAt = function(tSec) {
 
   const row = L[li];
   const meta = (row && row[4]) || {};
-  const activeCanvasCode = (tm >= COVER_HOLD && meta.bgCanvasCode) ? meta.bgCanvasCode : DATA.coverCanvasCode;
+  const activeBgUrl = (tm >= COVER_HOLD && meta.bgImgUrl) ? meta.bgImgUrl : DATA.coverBgUrl;
+  const activeAtmo = (tm >= COVER_HOLD && meta.envAtmosphere) ? meta.envAtmosphere : 'golden_dust';
   const trAge = tm - trT;
   const lineStart = (row && typeof row.t0 === 'number') ? row.t0 : 0;
   const dt = tm < COVER_HOLD ? tm : Math.max(0, tm - lineStart);
@@ -730,7 +633,6 @@ window.__renderFrameAt = function(tSec) {
   X.clearRect(0, 0, W, H);
   X.save();
 
-  // Pergerakan kamera bervariasi per scene (slow zoom, parallax pan, perubahan sudut pandang)
   const camMode = tm < COVER_HOLD ? 0 : (li % 4);
   let camZ = 1.0, camX = 0, camY = 0;
   if (camMode === 0) camZ = 1.0 + Math.min(0.055, dt * 0.014);
@@ -743,11 +645,11 @@ window.__renderFrameAt = function(tSec) {
   }
   X.translate(W / 2 + camX, H / 2 + camY); X.scale(camZ, camZ); X.translate(-W / 2, -H / 2);
 
-  drawCinematicSceneBackground(activeCanvasCode, dt);
+  drawSceneBackground(activeBgUrl, dt, activeAtmo);
   (SCN[curSc] || SCN.b1)(dt);
   X.restore();
 
-  if (tm >= COVER_HOLD) drawSceneTransitionOverlay(trAge, (row && row[3]) || 'dissolve');
+  if (tm >= COVER_HOLD) drawSceneTransitionOverlay(trAge);
   drawSubs();
   drawWatermark();
 };
@@ -756,17 +658,31 @@ window.__renderFrameAt = function(tSec) {
   try {
     CHAR_IMG = await loadImg(DATA.charUrl);
     if (CHAR_IMG) CHAR_WHITE_SIL = buildWhiteSilhouette(CHAR_IMG);
-    STICKER_1_IMG = await loadImg(svgToDataUrl(DATA.sticker1));
-    STICKER_2_IMG = await loadImg(svgToDataUrl(DATA.sticker2));
 
-    const svgPromises = [];
-    const cacheSvg = (code) => {
-      if (code && !SVG_CACHE.has(code)) svgPromises.push(loadImg(svgToDataUrl(code)).then(im => SVG_CACHE.set(code, im)));
+    const imgPromises = [];
+    const cacheBg = (url) => {
+      if (url && !BG_IMG_CACHE.has(url)) {
+        imgPromises.push(loadImg(url).then(im => BG_IMG_CACHE.set(url, im)));
+      }
     };
+    const cacheBroll = (url) => {
+      if (url && !BROLL_CUTOUT_CACHE.has(url)) {
+        imgPromises.push(loadImg(url).then(im => {
+          BROLL_CUTOUT_CACHE.set(url, im ? buildCutoutFromImage(im) : null);
+        }));
+      }
+    };
+
+    cacheBg(DATA.coverBgUrl);
+    cacheBroll(DATA.coverBrollUrl);
+
     (Array.isArray(DATA.lines) ? DATA.lines : []).forEach(row => {
-      if (row && row[4]) { cacheSvg(row[4].svg1); cacheSvg(row[4].svg2); }
+      if (row && row[4]) {
+        cacheBg(row[4].bgImgUrl);
+        cacheBroll(row[4].brollImgUrl);
+      }
     });
-    await Promise.all(svgPromises);
+    await Promise.all(imgPromises);
 
     const audioDur = DATA.audioUrl ? await decodeAudioEnvelope(DATA.audioUrl) : null;
     setupLinesTimeline(audioDur);
