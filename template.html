@@ -32,9 +32,6 @@ cv.height = H;
 
 const WATERMARK = DATA.watermark || '';
 const PAL = Object.assign({
-  skyTop: '#17253b',
-  skyMid: '#3b4f6b',
-  skyBot: '#9a6b4c',
   accent: '#d97706',
   accent2: '#f59e0b',
   text: '#ffffff',
@@ -46,7 +43,7 @@ const COVER_HOLD = Number(DATA.coverHold) || 1.75;
 let tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
 let CHAR_CLEAN_CANVAS = null, CHAR_WHITE_SIL = null;
 const BG_IMG_CACHE = new Map();
-const BROLL_CUTOUT_CACHE = new Map();
+const BROLL_IMG_CACHE = new Map();
 
 function loadImg(url) {
   return new Promise(resolve => {
@@ -73,8 +70,7 @@ function cleanCharacterPng(img) {
     const imgData = ox.getImageData(0, 0, off.width, off.height);
     const d = imgData.data;
     for (let i = 0; i < d.length; i += 4) {
-      // Hapus seluruh latar belakang semi-transparan tipis (kotak abu-abu/gelap transparan)
-      if (d[i + 3] < 185) {
+      if (d[i + 3] < 190) {
         d[i + 3] = 0;
       } else {
         d[i + 3] = 255;
@@ -85,58 +81,6 @@ function cleanCharacterPng(img) {
   return off;
 }
 
-/* Hapus background putih solid pada gambar B-Roll hasil generate agar menyatu mulus ke adegan */
-function buildCutoutFromImage(img, isSvg) {
-  if (!img || !img.naturalWidth) return null;
-  const w = img.naturalWidth || 420;
-  const h = img.naturalHeight || 420;
-  const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
-  const ox = off.getContext('2d');
-  ox.drawImage(img, 0, 0, w, h);
-
-  if (isSvg) return off;
-
-  try {
-    const imgData = ox.getImageData(0, 0, w, h);
-    const d = imgData.data;
-    const bgR = d[0], bgG = d[1], bgB = d[2];
-    const isLightBg = bgR > 220 && bgG > 220 && bgB > 220;
-
-    if (isLightBg) {
-      const visited = new Uint8Array(w * h);
-      const stack = [];
-      for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
-      for (let y = 0; y < h; y++) stack.push(y * w, y * w + (w - 1));
-
-      while (stack.length > 0) {
-        const idx = stack.pop();
-        if (visited[idx]) continue;
-        visited[idx] = 1;
-
-        const p = idx * 4;
-        const r = d[p], g = d[p + 1], b = d[p + 2];
-        const dist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
-        if (dist < 78) {
-          d[p + 3] = 0;
-          const x = idx % w;
-          const y = (idx - x) / w;
-          if (x > 0 && !visited[idx - 1]) stack.push(idx - 1);
-          if (x < w - 1 && !visited[idx + 1]) stack.push(idx + 1);
-          if (y > 0 && !visited[idx - w]) stack.push(idx - w);
-          if (y < h - 1 && !visited[idx + w]) stack.push(idx + w);
-        } else if (dist < 120) {
-          d[p + 3] = Math.round(((dist - 78) / 42) * d[p + 3]);
-        }
-      }
-      ox.putImageData(imgData, 0, 0);
-    }
-  } catch (e) {}
-  return off;
-}
-
-/* Rim-light hangat tipis mengikuti siluet karakter bersih (bukan kotak) */
 function buildWhiteSilhouette(cleanCanvas) {
   if (!cleanCanvas || !cleanCanvas.width) return null;
   const off = document.createElement('canvas');
@@ -146,7 +90,7 @@ function buildWhiteSilhouette(cleanCanvas) {
   ox.imageSmoothingEnabled = false;
   ox.drawImage(cleanCanvas, 0, 0);
   ox.globalCompositeOperation = 'source-in';
-  ox.fillStyle = 'rgba(255, 244, 224, 0.35)';
+  ox.fillStyle = 'rgba(255, 244, 224, 0.32)';
   ox.fillRect(0, 0, off.width, off.height);
   return off;
 }
@@ -229,124 +173,46 @@ const BOX = (x, y, w, h, r, f, s, lw = 2) => {
   if (s) X.stroke();
 };
 
-/* ===== LANSKAP DOKUMENTER BERLAPIS SINEMATIK (UPGRADE PENUH JIKA GAMBAR BELUM TERLOAD) ===== */
-function drawRichDocumentaryAtmosphere(dt, preset) {
-  const isVolcano = preset === 'volcanic_eruption';
-  const isGolden = preset === 'golden_valley' || preset === 'ancient_kingdom';
-  const isStorm = preset === 'stormy_sky';
-
-  const sky = X.createLinearGradient(0, 0, 0, H * 0.78);
-  sky.addColorStop(0, isVolcano ? '#1a0f12' : (isGolden ? '#1b263b' : (PAL.skyTop || '#17253b')));
-  sky.addColorStop(0.52, isVolcano ? '#5c261d' : (isGolden ? '#415a77' : (PAL.skyMid || '#3b4f6b')));
-  sky.addColorStop(1, isVolcano ? '#d96b27' : (isGolden ? '#c98a4b' : (PAL.skyBot || '#9a6b4c')));
-  X.fillStyle = sky;
-  X.fillRect(0, 0, W, H);
-
-  // Cahaya Matahari / Pijar Kawah di Cakrawala
-  const sunX = W * 0.52 + Math.sin(dt * 0.25) * 18;
-  const sunY = H * 0.45;
-  const sunGlow = X.createRadialGradient(sunX, sunY, 12, sunX, sunY, W * 0.58);
-  sunGlow.addColorStop(0, isVolcano ? 'rgba(255, 165, 60, 0.65)' : 'rgba(255, 232, 180, 0.48)');
-  sunGlow.addColorStop(0.45, isVolcano ? 'rgba(220, 65, 25, 0.24)' : 'rgba(245, 158, 11, 0.16)');
-  sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  X.fillStyle = sunGlow;
-  X.fillRect(0, 0, W, H * 0.85);
-
-  // Awan berlapis melayang pelan
-  X.save();
-  for (let c = 0; c < 5; c++) {
-    const cx = ((c * 190 + tm * (6 + c * 1.5)) % (W + 260)) - 130;
-    const cy = H * (0.18 + (c % 3) * 0.08);
-    const cw = 180 + (c % 3) * 55;
-    const cGrad = X.createRadialGradient(cx, cy, 10, cx, cy, cw * 0.6);
-    cGrad.addColorStop(0, isStorm ? 'rgba(30, 41, 59, 0.42)' : 'rgba(255, 248, 235, 0.16)');
-    cGrad.addColorStop(1, 'rgba(255, 248, 235, 0)');
-    X.fillStyle = cGrad;
-    X.beginPath();
-    X.ellipse(cx, cy, cw * 0.6, 36, 0, 0, Math.PI * 2);
-    X.fill();
-  }
-  X.restore();
-
-  // Layer Gunung/Bukit Jauh
-  const farShift = dt * 4;
-  X.fillStyle = isVolcano ? '#2d1a1e' : '#25354d';
-  X.beginPath();
-  X.moveTo(0, H);
-  for (let x = 0; x <= W; x += 16) {
-    const peak = Math.exp(-Math.pow((x - W * 0.52) / (W * 0.24), 2)) * 125;
-    const ridge = Math.sin((x + farShift) * 0.008) * 28 + Math.cos((x + farShift) * 0.019) * 14 + peak;
-    X.lineTo(x, H * 0.56 - ridge);
-  }
-  X.lineTo(W, H);
-  X.closePath();
-  X.fill();
-
-  // Kabut Lembah Atmosferik
-  const mist = X.createLinearGradient(0, H * 0.46, 0, H * 0.68);
-  mist.addColorStop(0, 'rgba(255, 244, 228, 0)');
-  mist.addColorStop(0.5, isVolcano ? 'rgba(251, 146, 60, 0.18)' : 'rgba(226, 232, 240, 0.16)');
-  mist.addColorStop(1, 'rgba(15, 23, 42, 0)');
-  X.fillStyle = mist;
-  X.fillRect(0, H * 0.46, W, H * 0.22);
-
-  // Layer Perbukitan Tengah & Dataran Depan
-  const nearShift = dt * 9;
-  X.fillStyle = isVolcano ? '#1a1114' : '#162133';
-  X.beginPath();
-  X.moveTo(0, H);
-  for (let x = 0; x <= W; x += 16) {
-    const hill = Math.sin((x + nearShift) * 0.011 + 1.4) * 32 + Math.cos((x + nearShift) * 0.023) * 15;
-    X.lineTo(x, H * 0.64 - hill);
-  }
-  X.lineTo(W, H);
-  X.closePath();
-  X.fill();
-
-  const ground = X.createLinearGradient(0, H * 0.68, 0, H);
-  ground.addColorStop(0, '#0f172a');
-  ground.addColorStop(1, '#060913');
-  X.fillStyle = ground;
-  X.fillRect(0, H * 0.68, W, H * 0.32);
-}
-
-/* ===== RENDER BACKGROUND HASIL GENERATE PER KALIMAT + ATMOSFER HIDUP ===== */
-function drawSceneBackground(bgUrl, dt, atmosphere, preset) {
+/* ===== RENDER BACKGROUND LUKISAN NYATA PER KALIMAT + ATMOSFER HIDUP ===== */
+function drawSceneBackground(bgUrl, dt, atmosphere) {
   const bgImg = BG_IMG_CACHE.get(bgUrl) || null;
-  if (bgImg && (bgImg.naturalWidth > 0 || bgImg.width > 0)) {
-    const iw = bgImg.naturalWidth || W;
-    const ih = bgImg.naturalHeight || H;
-    const imgRatio = iw / ih;
+  if (bgImg && bgImg.naturalWidth > 0) {
+    const imgRatio = bgImg.naturalWidth / bgImg.naturalHeight;
     const canvasRatio = W / H;
     let dw = W, dh = H;
     if (imgRatio > canvasRatio) {
-      dh = H * 1.08;
+      dh = H * 1.09;
       dw = dh * imgRatio;
     } else {
-      dw = W * 1.08;
+      dw = W * 1.09;
       dh = dw / imgRatio;
     }
-    const panX = Math.sin(dt * 0.45 + li) * 14;
-    const panY = Math.cos(dt * 0.35 + li) * 8;
+    const panX = Math.sin(dt * 0.42 + li) * 16;
+    const panY = Math.cos(dt * 0.32 + li) * 9;
     X.imageSmoothingEnabled = true;
     X.imageSmoothingQuality = 'high';
     X.drawImage(bgImg, (W - dw) / 2 + panX, (H - dh) / 2 + panY, dw, dh);
   } else {
-    drawRichDocumentaryAtmosphere(dt, preset);
+    const sky = X.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#141e30');
+    sky.addColorStop(1, '#243b55');
+    X.fillStyle = sky;
+    X.fillRect(0, 0, W, H);
   }
 
-  // Vignette lembut atas & bawah agar judul, objek, dan subtitle terbaca tajam
-  const topVignette = X.createLinearGradient(0, 0, 0, H * 0.28);
-  topVignette.addColorStop(0, 'rgba(6, 10, 18, 0.46)');
+  // Vignette lembut atas & bawah agar teks & karakter tetap terbaca kontras
+  const topVignette = X.createLinearGradient(0, 0, 0, H * 0.26);
+  topVignette.addColorStop(0, 'rgba(6, 10, 18, 0.52)');
   topVignette.addColorStop(1, 'rgba(6, 10, 18, 0)');
   X.fillStyle = topVignette;
-  X.fillRect(0, 0, W, H * 0.28);
+  X.fillRect(0, 0, W, H * 0.26);
 
-  const botVignette = X.createLinearGradient(0, H * 0.64, 0, H);
+  const botVignette = X.createLinearGradient(0, H * 0.56, 0, H);
   botVignette.addColorStop(0, 'rgba(6, 10, 18, 0)');
-  botVignette.addColorStop(1, 'rgba(6, 10, 18, 0.68)');
+  botVignette.addColorStop(0.45, 'rgba(6, 10, 18, 0.42)');
+  botVignette.addColorStop(1, 'rgba(6, 10, 18, 0.78)');
   X.fillStyle = botVignette;
-  X.fillRect(0, H * 0.64, W, H * 0.36);
+  X.fillRect(0, H * 0.56, W, H * 0.44);
 
   // Partikel atmosfer hidup sesuai suasana kalimat
   X.save();
@@ -422,16 +288,16 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
   X.restore();
 }
 
-/* ===== B-ROLL ILUSTRASI HASIL GENERATE PER KALIMAT NASKAH ===== */
-function drawBrollCutoutAsset(imgCanvas, cx, cy, size, dt, visAlpha = 1.0) {
-  if (!imgCanvas || visAlpha <= 0.02) return;
-  const tPop = Math.min(1, Math.max(0, dt / 0.48));
+/* ===== KARTU DOKUMENTER B-ROLL SINEMATIK 3D (LUKISAN NYATA PER KALIMAT NASKAH) ===== */
+function drawBrollDocumentaryCard(img, cx, cy, boxW, boxH, dt, visAlpha = 1.0, badge = '') {
+  if (!img || !img.naturalWidth || visAlpha <= 0.02) return;
+  const tPop = Math.min(1, Math.max(0, dt / 0.46));
   const smoothEase = 1 - Math.pow(1 - tPop, 3);
 
-  const slideInY = (1 - smoothEase) * 26;
-  const scale = (0.88 + 0.12 * smoothEase) * (1 + Math.sin(tm * 1.6) * 0.015);
-  const oy = Math.sin(tm * 1.5) * 5.5;
-  const tilt = Math.sin(tm * 1.1) * 0.014;
+  const slideInY = (1 - smoothEase) * 28;
+  const scale = (0.90 + 0.10 * smoothEase);
+  const oy = Math.sin(tm * 1.45) * 4.5;
+  const tilt = Math.sin(tm * 1.05 + li) * 0.014;
 
   X.save();
   X.globalAlpha = visAlpha * smoothEase;
@@ -439,14 +305,47 @@ function drawBrollCutoutAsset(imgCanvas, cx, cy, size, dt, visAlpha = 1.0) {
   X.rotate(tilt);
   X.scale(scale, scale);
 
+  // Bayangan & Bingkai Kaca Dokumenter Sinematik
+  X.shadowColor = 'rgba(2, 6, 14, 0.72)';
+  X.shadowBlur = 32;
+  X.shadowOffsetX = 0;
+  X.shadowOffsetY = 16;
+  BOX(-boxW / 2 - 6, -boxH / 2 - 6, boxW + 12, boxH + 12, 22, 'rgba(15, 23, 42, 0.78)', 'rgba(255, 255, 255, 0.24)', 1.5);
+  X.shadowColor = 'transparent';
+
+  // Gambar Ilustrasi B-Roll dengan Slow Zoom hidup
+  X.save();
+  X.beginPath();
+  X.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 16);
+  X.clip();
+
+  const innerZoom = 1.02 + Math.min(0.08, dt * 0.022);
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const rImg = iw / ih, rBox = boxW / boxH;
+  let dw = boxW * innerZoom, dh = boxH * innerZoom;
+  if (rImg > rBox) dw = dh * rImg;
+  else dh = dw / rImg;
+
   X.imageSmoothingEnabled = true;
   X.imageSmoothingQuality = 'high';
-  X.shadowColor = 'rgba(4, 8, 16, 0.55)';
-  X.shadowBlur = 24;
-  X.shadowOffsetX = 6;
-  X.shadowOffsetY = 12;
-  X.drawImage(imgCanvas, -size / 2, -size / 2, size, size);
-  X.shadowColor = 'transparent';
+  X.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+
+  // Gradien halus di bawah kartu untuk label B-Roll
+  if (badge) {
+    const lblGrad = X.createLinearGradient(0, boxH / 2 - 64, 0, boxH / 2);
+    lblGrad.addColorStop(0, 'rgba(6, 10, 18, 0)');
+    lblGrad.addColorStop(1, 'rgba(6, 10, 18, 0.85)');
+    X.fillStyle = lblGrad;
+    X.fillRect(-boxW / 2, boxH / 2 - 64, boxW, 64);
+
+    X.font = '800 13px "Segoe UI",sans-serif';
+    X.letterSpacing = '1.8px';
+    X.fillStyle = PAL.accent2 || '#f59e0b';
+    X.textAlign = 'center';
+    X.textBaseline = 'middle';
+    X.fillText(badge.slice(0, 28).toUpperCase(), 0, boxH / 2 - 20);
+  }
+  X.restore();
   X.restore();
 }
 
@@ -463,32 +362,18 @@ function getBrollVisibility(row, dt) {
 }
 
 function renderSceneBroll(meta, dt, visAlpha) {
-  const brollCanvas = BROLL_CUTOUT_CACHE.get(meta.brollImgUrl) || null;
-  if (!brollCanvas || visAlpha <= 0.02) return;
+  const brollImg = BROLL_IMG_CACHE.get(meta.brollImgUrl) || null;
+  if (!brollImg || visAlpha <= 0.02) return;
 
   const charSide = meta.charSide || 'left';
   const focusX = charSide === 'left'
-    ? (PORT ? W * 0.55 : W * 0.64)
-    : (charSide === 'right' ? (PORT ? W * 0.45 : W * 0.36) : W * 0.5);
-  const focusY = PORT ? H * 0.38 : H * 0.41;
-  const objSz = PORT ? 400 : 330;
+    ? (PORT ? W * 0.54 : W * 0.65)
+    : (charSide === 'right' ? (PORT ? W * 0.46 : W * 0.35) : W * 0.5);
+  const focusY = PORT ? H * 0.30 : H * 0.38;
+  const cardW = PORT ? 430 : 390;
+  const cardH = PORT ? 330 : 300;
 
-  drawBrollCutoutAsset(brollCanvas, focusX, focusY, objSz, dt, visAlpha);
-
-  if (meta.brollBadge && visAlpha > 0.25) {
-    const lblY = PORT ? H * 0.16 : H * 0.12;
-    X.save();
-    X.globalAlpha = visAlpha * 0.94;
-    X.font = '700 13px "Segoe UI",sans-serif';
-    X.letterSpacing = '1.6px';
-    X.fillStyle = '#f8fafc';
-    X.textAlign = 'center';
-    X.textBaseline = 'middle';
-    X.shadowColor = 'rgba(0,0,0,0.95)';
-    X.shadowBlur = 10;
-    X.fillText(meta.brollBadge.slice(0, 28).toUpperCase(), focusX, lblY);
-    X.restore();
-  }
+  drawBrollDocumentaryCard(brollImg, focusX, focusY, cardW, cardH, dt, visAlpha, meta.brollBadge || '');
 }
 
 function getCharXBySide(side) {
@@ -503,40 +388,40 @@ const SCN = {
       X.save();
       X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.letterSpacing = '2.2px';
       X.textAlign = 'center'; X.textBaseline = 'middle';
-      X.shadowColor = 'rgba(0,0,0,0.90)'; X.shadowBlur = 8;
-      X.fillText(TX.kicker.toUpperCase(), W / 2, (PORT ? 82 : 50) + 14);
+      X.shadowColor = 'rgba(0,0,0,0.92)'; X.shadowBlur = 8;
+      X.fillText(TX.kicker.toUpperCase(), W / 2, (PORT ? 74 : 46) + 14);
       X.restore();
     }
     X.save();
-    X.font = `900 ${PORT ? 56 : 46}px "Segoe UI",sans-serif`;
+    X.font = `900 ${PORT ? 54 : 44}px "Segoe UI",sans-serif`;
     X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.shadowColor = 'rgba(0,0,0,0.92)'; X.shadowBlur = 18;
-    const y1 = PORT ? 176 : 122, y2 = PORT ? 242 : 178;
+    X.shadowColor = 'rgba(0,0,0,0.94)'; X.shadowBlur = 18;
+    const y1 = PORT ? 160 : 114, y2 = PORT ? 224 : 168;
     X.fillStyle = '#ffffff'; X.fillText((TX.t1 || '').toUpperCase(), W / 2, y1);
     X.fillStyle = PAL.accent2; X.fillText((TX.t2 || '').toUpperCase(), W / 2, y2);
     X.restore();
 
     if (TX.watch) {
-      const wy = PORT ? 298 : 228;
+      const wy = PORT ? 278 : 216;
       X.save();
-      X.fillStyle = 'rgba(241, 245, 249, 0.90)'; X.font = '700 12px "Segoe UI",sans-serif'; X.letterSpacing = '1.5px';
+      X.fillStyle = 'rgba(241, 245, 249, 0.92)'; X.font = '700 12px "Segoe UI",sans-serif'; X.letterSpacing = '1.5px';
       X.textAlign = 'center'; X.textBaseline = 'middle';
-      X.shadowColor = 'rgba(0,0,0,0.90)'; X.shadowBlur = 8;
+      X.shadowColor = 'rgba(0,0,0,0.92)'; X.shadowBlur = 8;
       X.fillText(TX.watch.toUpperCase(), W / 2, wy + 14);
       X.restore();
     }
 
-    const coverBroll = BROLL_CUTOUT_CACHE.get(DATA.coverBrollUrl) || null;
-    drawBrollCutoutAsset(coverBroll, PORT ? W * 0.56 : W * 0.65, PORT ? H * 0.45 : H * 0.47, PORT ? 330 : 280, tm, 1.0);
-    drawCharacterHalfBody(PORT ? W * 0.34 : W * 0.26, H, PORT ? 540 : 370, 'dramatic', tm);
+    const coverBroll = BROLL_IMG_CACHE.get(DATA.coverBrollUrl) || null;
+    drawBrollDocumentaryCard(coverBroll, PORT ? W * 0.56 : W * 0.65, PORT ? H * 0.44 : H * 0.47, PORT ? 360 : 320, PORT ? 280 : 250, tm, 1.0, '');
+    drawCharacterHalfBody(PORT ? W * 0.34 : W * 0.26, H, PORT ? 520 : 365, 'dramatic', tm);
   },
   char_talk: function(dt) {
     const row = L[li] || [];
     const meta = row[4] || {};
-    const cScale = Number(meta.charScale) || 0.92;
+    const cScale = Number(meta.charScale) || 0.90;
     const visAlpha = getBrollVisibility(row, dt);
-    renderSceneBroll(meta, dt, visAlpha * 0.88);
-    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 565 : 390) * cScale, meta.mood || 'explain', dt);
+    renderSceneBroll(meta, dt, visAlpha * 0.90);
+    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 535 : 380) * cScale, meta.mood || 'explain', dt);
   },
   bg_drama: function(dt) {
     const row = L[li] || [];
@@ -544,42 +429,42 @@ const SCN = {
     const cScale = Number(meta.charScale) || 0.88;
     const visAlpha = getBrollVisibility(row, dt);
     renderSceneBroll(meta, dt, visAlpha);
-    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'right'), H, (PORT ? 540 : 375) * cScale, meta.mood || 'dramatic', dt);
+    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'right'), H, (PORT ? 520 : 365) * cScale, meta.mood || 'dramatic', dt);
   },
   b1: function(dt) {
     const row = L[li] || [];
     const meta = row[4] || {};
-    const cScale = Number(meta.charScale) || 0.90;
+    const cScale = Number(meta.charScale) || 0.88;
     const visAlpha = getBrollVisibility(row, dt);
     renderSceneBroll(meta, dt, visAlpha);
-    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 545 : 380) * cScale, meta.mood || 'explain', dt);
+    drawCharacterHalfBody(getCharXBySide(meta.charSide || 'left'), H, (PORT ? 525 : 370) * cScale, meta.mood || 'explain', dt);
   },
   end: function(dt) {
-    const cw = W - (PORT ? 96 : 380), ch = 118, cy = H - 148;
-    drawCharacterHalfBody(W / 2, cy + 6, PORT ? 485 : 335, 'warm', dt);
-    BOX(W / 2 - cw / 2, cy, cw, ch, 14, 'rgba(10, 15, 26, 0.82)', 'rgba(255, 255, 255, 0.16)', 1);
+    const cw = W - (PORT ? 96 : 380), ch = 114, cy = H - 140;
+    drawCharacterHalfBody(W / 2, cy - 8, PORT ? 440 : 310, 'warm', dt);
+    BOX(W / 2 - cw / 2, cy, cw, ch, 14, 'rgba(10, 15, 26, 0.86)', 'rgba(255, 255, 255, 0.18)', 1);
     X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Arsip & Literatur Sejarah', W / 2, cy + 24);
+    X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Arsip & Literatur Sejarah', W / 2, cy + 22);
     const srcs = Array.isArray(DATA.src) ? DATA.src : [];
-    X.fillStyle = '#ffffff'; X.font = '600 15px "Segoe UI",sans-serif'; X.fillText((srcs[0] || '').slice(0, 44), W / 2, cy + 50);
-    X.fillStyle = '#cbd5e1'; X.font = '500 14px "Segoe UI",sans-serif'; X.fillText((srcs[1] || DATA.title || '').slice(0, 44), W / 2, cy + 75);
-    X.fillStyle = PAL.accent2; X.font = '700 14px "Segoe UI",sans-serif'; X.fillText(WATERMARK, W / 2, cy + 99);
+    X.fillStyle = '#ffffff'; X.font = '600 15px "Segoe UI",sans-serif'; X.fillText((srcs[0] || '').slice(0, 44), W / 2, cy + 48);
+    X.fillStyle = '#cbd5e1'; X.font = '500 14px "Segoe UI",sans-serif'; X.fillText((srcs[1] || DATA.title || '').slice(0, 44), W / 2, cy + 72);
+    X.fillStyle = PAL.accent2; X.font = '700 14px "Segoe UI",sans-serif'; X.fillText(WATERMARK, W / 2, cy + 96);
   }
 };
 ['a', 'title', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9'].forEach(k => { SCN[k] = SCN.b1; });
 
 /* ===== TRANSISI SINEMATIK HALUS ===== */
 function drawSceneTransitionOverlay(trAge) {
-  const dur = 0.40;
+  const dur = 0.38;
   if (trAge < 0 || trAge > dur) return;
   const ease = Math.pow(1 - trAge / dur, 2.4);
   X.save();
-  X.fillStyle = `rgba(6, 9, 16, ${0.44 * ease})`;
+  X.fillStyle = `rgba(6, 9, 16, ${0.42 * ease})`;
   X.fillRect(0, 0, W, H);
   X.restore();
 }
 
-/* ===== SUBTITLE PUTIH BERSIH & SINKRON DENGAN VO ===== */
+/* ===== SUBTITLE BERSIH DI ZONA AMAN (TIDAK MENIMPA WAJAH KARAKTER) ===== */
 function drawSubs() {
   if (tm < COVER_HOLD || L.length === 0) return;
   const row = L[li];
@@ -599,7 +484,8 @@ function drawSubs() {
   const wordsPerPage = PORT ? 6 : 10;
   const pageStart = Math.floor(activeIdx / wordsPerPage) * wordsPerPage;
   const pageTokens = tokens.slice(pageStart, pageStart + wordsPerPage);
-  const baseY = row[0] === 'end' ? (PORT ? 124 : 88) : (PORT ? 1105 : 625);
+  // Zona aman di tengah (di bawah B-Roll & di atas wajah karakter)
+  const baseY = row[0] === 'end' ? (PORT ? 130 : 88) : (PORT ? 655 : 590);
   const maxPerLine = PORT ? 3 : 5;
 
   const subLines = [];
@@ -609,14 +495,14 @@ function drawSubs() {
   let localOffset = 0;
   subLines.forEach((lineTokens, lineNo) => {
     X.save();
-    X.font = `800 ${PORT ? 35 : 31}px "Segoe UI",sans-serif`;
+    X.font = `800 ${PORT ? 34 : 30}px "Segoe UI",sans-serif`;
     const spaceW = 14;
     const cleanWords = lineTokens.map(tk => tk.replace(/\*/g, ''));
     const widths = cleanWords.map(w => X.measureText(w).width);
     const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, cleanWords.length - 1);
     const scale = totalW > panelW - 36 ? (panelW - 36) / totalW : 1;
 
-    X.translate(W / 2, baseY + lineNo * 44);
+    X.translate(W / 2, baseY + lineNo * 42);
     X.scale(scale, scale);
 
     let cx = -totalW / 2;
@@ -629,8 +515,8 @@ function drawSubs() {
       X.translate(cx + ww / 2, 0);
       X.textAlign = 'center';
       X.textBaseline = 'middle';
-      X.shadowColor = 'rgba(0, 0, 0, 0.96)';
-      X.shadowBlur = 12;
+      X.shadowColor = 'rgba(0, 0, 0, 0.98)';
+      X.shadowBlur = 14;
       X.shadowOffsetY = 2;
 
       if (isCur) {
@@ -638,10 +524,10 @@ function drawSubs() {
         X.scale(1.04, 1.04);
         X.fillText(word, 0, 0);
         X.fillStyle = PAL.accent2;
-        X.fillRect(-ww * 0.35, 19, ww * 0.70, 2.5);
+        X.fillRect(-ww * 0.35, 18, ww * 0.70, 2.5);
       } else {
         X.fillStyle = rawTk.includes('*') ? '#fef3c7' : '#ffffff';
-        X.globalAlpha = rawTk.includes('*') ? 0.98 : 0.88;
+        X.globalAlpha = rawTk.includes('*') ? 0.98 : 0.90;
         X.fillText(word, 0, 0);
       }
       X.restore();
@@ -655,8 +541,8 @@ function drawSubs() {
 function drawWatermark() {
   if (!WATERMARK || (tm >= COVER_HOLD && L[li] && L[li][0] === 'end')) return;
   X.save();
-  X.fillStyle = 'rgba(248, 250, 252, 0.76)'; X.font = '600 14px "Segoe UI",sans-serif';
-  X.textAlign = 'center'; X.textBaseline = 'middle'; X.shadowColor = 'rgba(5,8,17,0.92)'; X.shadowBlur = 6;
+  X.fillStyle = 'rgba(248, 250, 252, 0.78)'; X.font = '600 14px "Segoe UI",sans-serif';
+  X.textAlign = 'center'; X.textBaseline = 'middle'; X.shadowColor = 'rgba(5,8,17,0.94)'; X.shadowBlur = 6;
   X.fillText(WATERMARK, W / 2, H - 18);
   X.restore();
 }
@@ -688,7 +574,6 @@ window.__renderFrameAt = function(tSec) {
   const meta = (row && row[4]) || {};
   const activeBgUrl = (tm >= COVER_HOLD && meta.bgImgUrl) ? meta.bgImgUrl : DATA.coverBgUrl;
   const activeAtmo = (tm >= COVER_HOLD && meta.envAtmosphere) ? meta.envAtmosphere : 'golden_dust';
-  const activePreset = (tm >= COVER_HOLD && meta.envPreset) ? meta.envPreset : 'misty_mountain';
   const trAge = tm - trT;
   const lineStart = (row && typeof row.t0 === 'number') ? row.t0 : 0;
   const dt = tm < COVER_HOLD ? tm : Math.max(0, tm - lineStart);
@@ -708,7 +593,7 @@ window.__renderFrameAt = function(tSec) {
   }
   X.translate(W / 2 + camX, H / 2 + camY); X.scale(camZ, camZ); X.translate(-W / 2, -H / 2);
 
-  drawSceneBackground(activeBgUrl, dt, activeAtmo, activePreset);
+  drawSceneBackground(activeBgUrl, dt, activeAtmo);
   (SCN[curSc] || SCN.b1)(dt);
   X.restore();
 
@@ -732,11 +617,8 @@ window.__renderFrameAt = function(tSec) {
       }
     };
     const cacheBroll = (url) => {
-      if (url && !BROLL_CUTOUT_CACHE.has(url)) {
-        const isSvg = String(url).toLowerCase().endsWith('.svg');
-        imgPromises.push(loadImg(url).then(im => {
-          BROLL_CUTOUT_CACHE.set(url, im ? buildCutoutFromImage(im, isSvg) : null);
-        }));
+      if (url && !BROLL_IMG_CACHE.has(url)) {
+        imgPromises.push(loadImg(url).then(im => BROLL_IMG_CACHE.set(url, im)));
       }
     };
 
