@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — PREMIUM DOCUMENTARY + MULTI-TRANSITION SFX + PINNED COMMENT) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — UNIQUE BG PER SCENE + CLOSING COMMENT CTA + ANTI-TYPO) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -17,7 +17,7 @@ const YT_CLIENT_SECRET = process.env.YT_CLIENT_SECRET || '';
 const YT_REFRESH_TOKEN = process.env.YT_REFRESH_TOKEN || '';
 
 const COVER_HOLD_SEC = 1.75;
-const PAUSE_BETWEEN_PARTS = 0.36;
+const PAUSE_BETWEEN_PARTS = 0.35;
 let CURRENT_STAGE = 'Tahap 1 - Inisialisasi';
 
 if (!GEMINI_API_KEY) {
@@ -156,52 +156,47 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`${namaTahap}: ${lastErrMsg}`);
 }
 
-/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS + B-ROLL KONDISIONAL + PINNED COMMENT ===== */
+/* ===== TAHAP 2: NASKAH DOKUMENTER + BACKGROUND BERBEDA TIAP SCENE + AJAKAN KOMEN ===== */
 async function tahap2NulisNaskahTerkunci(ttsInfo) {
   const prompt = `Kamu adalah Documentary Film Director, Historical Researcher, dan Storytelling Specialist.
 Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tugasmu merancang naskah dokumenter pendek 9 bagian yang mengalir manusiawi, akurat secara sejarah, tidak terasa seperti template berulang, serta memiliki nilai edukasi tinggi agar layak monetisasi YouTube.
+Tugasmu merancang naskah dokumenter pendek 9 bagian yang mengalir manusiawi, akurat secara sejarah, ejaan Bahasa ${BAHASA} 100% baku tanpa typo (contoh: "pertumpahan darah", bukan "pertumbuhan darah"), dan memiliki ajakan komentar interaktif di bagian penutup!
 
-ATURAN STORYTELLING & RETENTION:
-- Hindari pembukaan klise seperti "Tahukah kamu?" atau sapaan formal. Langsung buka dengan fakta mengejutkan atau situasi krisis nyata!
-- Struktur alur 9 bagian:
-  * Part 0-1 ("HOOK"): Fakta pemicu yang menggugah rasa penasaran + konteks waktu/lokasi akurat.
-  * Part 2-4 ("FAKTA"): Kronologi peristiwa inti, tokoh/teknologi/bukti sejarah nyata.
-  * Part 5-7 ("ANALISIS"): Analisis sebab-akibat, titik balik, dan dampak luasnya terhadap sejarah/manusia.
-  * Part 8 ("REFLEKSI"): Kesimpulan bermakna yang menjawab rasa penasaran awal.
-- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator hidup, ekspresif, dan mengambil napas.
-- DILARANG memasukkan iklan/CTA "cek link di bio" di dalam narasi VO.
+ATURAN STORYTELLING & ALUR 9 BAGIAN:
+- Part 0-1 ("HOOK"): Fakta pembuka mengejutkan tanpa basa-basi klise ("Tahukah kamu?"), langsung ke peristiwa nyata.
+- Part 2-4 ("FAKTA"): Kronologi peristiwa penting, tokoh, lokasi, dan bukti sejarahnya.
+- Part 5-6 ("ANALISIS"): Analisis sebab-akibat, titik balik, dan dampak nyatanya.
+- Part 7 ("REFLEKSI"): Kesimpulan bermakna & pelajaran sejarah yang menjawab rasa penasaran awal.
+- Part 8 ("CLOSING" - WAJIB AJAKAN KOMEN): Ajakan santai & natural kepada penonton untuk menulis request topik sejarah berikutnya di kolom komentar—dengan aturan komentar dengan *like* terbanyak akan langsung dibuatkan videonya di episode selanjutnya! (Contoh gaya: "Next bahas sejarah apa lagi nih? Tulis di *komentar*, like terbanyak langsung kita buatin!")
+- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator ekspresif.
 - Panjang tiap bagian 9-13 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
 
-ATURAN VISUAL, B-ROLL & TRANSISI PER BAGIAN:
+ATURAN VISUAL & BACKGROUND (WAJIB BERBEDA TIAP PART):
 - Untuk SETIAP part (0 sampai 8):
-  1. **"chapterTag"**: "HOOK" (part 0-1), "FAKTA" (part 2-4), "ANALISIS" (part 5-7), "REFLEKSI" (part 8).
-  2. **"eraStamp"**: Penanda kronologi & lokasi akurat dalam Bahasa ${BAHASA} (contoh: "1883 • SELAT SUNDA", "1503 • FLORENCE"). Maksimal 24 karakter!
-  3. **"useBroll"**: WAJIB set \`true\` pada **4 part** (misalnya part 1, 3, 5, 6) yang menyebut objek/lokasi/fenomena/artefak konkret agar kartu visual B-Roll muncul mendukung narasi ("Show, Don't Just Tell"); dan set \`false\` pada 5 part sisanya.
-  4. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up atau rekonstruksi objek/lokasi tersebut (Bahasa Inggris, 18-28 kata, sesuai periode sejarah, tanpa teks); jika \`false\`, isi \`""\`.
-  5. **"brollBadge"**: Jika \`useBroll: true\`, label singkat objek/lokasi dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
-  6. **"insightNote"**: HANYA pada **1 part** (misalnya part 4 atau 7 saat \`useBroll: false\`), tulis catatan analisis singkat dalam Bahasa ${BAHASA} (maksimal 72 karakter) untuk Kartu Analisis Historis; di part lain isi \`""\`.
-  7. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata, BERBEDA-BEDA & SPESIFIK tiap part): Lukisan dokumenter sinematik semi-realistis sesuai kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
-  8. **"transition"**: Variasikan antar-part dari pilihan: \`"zoom_punch"\`, \`"whip_left"\`, \`"flash_warm"\`, \`"dissolve"\`.
+  1. **"chapterTag"**: "HOOK" (part 0-1), "FAKTA" (part 2-4), "ANALISIS" (part 5-6), "REFLEKSI" (part 7-8).
+  2. **"eraStamp"**: Penanda kronologi & lokasi akurat dalam Bahasa ${BAHASA} (contoh: "1651 • BELANDA", "1986 • SCILLY"). Maksimal 24 karakter!
+  3. **"bgPrompt"**: WAJIB BERBEDA TOTAL ANTAR-PART (jangan mengulang subjek/sudut kamera yang sama!). Deskripsikan latar sinematik spesifik sesuai kalimat "vo" part tersebut (Bahasa Inggris, 18-28 kata, misal: part 0 peta laut kuno, part 1 kapal perang di kabut, part 2 ruang sidang dewan Eropa, part 3 surat perjanjian lilin merah, part 4 arsip perpustakaan berdebu, dst., tanpa teks).
+  4. **"useBroll"**: Set \`true\` pada **3-4 part** (misalnya part 1, 3, 5, 6) yang menyebut objek/dokumen/tokoh/artefak konkret; set \`false\` pada part lainnya.
+  5. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up objek sejarah yang AKURAT sesuai narasi (Bahasa Inggris, 18-26 kata, misal jika membahas perjanjian damai maka gambarkan "ancient parchment peace treaty with red wax seal on wooden desk", JANGAN gambar pemandangan acak!); jika \`false\`, isi \`""\`.
+  6. **"brollBadge"**: Jika \`useBroll: true\`, label singkat objek dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
+  7. **"insightNote"**: HANYA pada **1 part** (misalnya part 4 saat \`useBroll: false\`), isi catatan analisis singkat dalam Bahasa ${BAHASA} (maksimal 68 karakter); di part lain isi \`""\`.
+  8. **"transition"**: Variasikan antar-part: \`"zoom_punch"\`, \`"whip_left"\`, \`"flash_warm"\`, \`"dissolve"\`.
   9. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
   10. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
   11. **"mood"**: ("dramatic", "ponder", "explain", "warm").
-  12. **"charSide"**: ("left", "center", "right") bervariasi secara alami antar-part.
-  13. **"charScale"**: (0.86 sampai 0.96 — gunakan 0.95 saat momen klimaks agar karakter lebih dekat ke kamera).
-
-ATURAN PINNED COMMENT INTERAKTIF:
-- Buat **"pinnedComment"**: Teks komentar untuk disematkan (pinned) di kolom komentar YouTube dalam Bahasa ${BAHASA} yang natural, hangat, singkat (2 kalimat), dan mengajak penonton me-request topik sejarah berikutnya dengan aturan: **komentar request yang paling banyak mendapatkan LIKE akan dibuatkan videonya di episode berikutnya!**
+  12. **"charSide"**: ("left", "center", "right") bervariasi antar-part.
+  13. **"charScale"**: (0.86 sampai 0.96).
 
 KELUARKAN HANYA JSON MURNI:
 {
-  "videoTitle": "Judul dokumenter sejarah menarik & edukatif",
+  "videoTitle": "Judul dokumenter sejarah menarik & akurat tanpa typo",
   "videoDesc": "Deskripsi edukatif sejarah 2 kalimat",
   "videoTags": "#sejarah #faktasejarah #ceritasejarah #dokumenter #edukasi",
-  "pinnedComment": "Teks pinned comment interaktif request topik berdasarkan like terbanyak",
+  "pinnedComment": "Next bahas sejarah atau misteri apa lagi nih? Tulis request kalian di bawah — komentar yang paling banyak LIKE bakal langsung kita buatin videonya! 👇🔥",
   "sources": ["Referensi Sejarah/Buku Akademik 1", "Arsip & Catatan Sejarah 2"],
-  "coverBgPrompt": "Cinematic semi-realistic historical documentary painting of ${JUDUL}, dramatic lighting, rich atmospheric depth, ultra detailed, no text",
+  "coverBgPrompt": "Dramatic wide establishing historical documentary painting of ${JUDUL}, golden hour cinematic lighting, rich atmospheric depth, ultra detailed, no text",
   "palette": {
     "accent": "#d97706",
     "accent2": "#f59e0b",
@@ -231,21 +226,21 @@ KELUARKAN HANYA JSON MURNI:
       "brollStart": 0.05,
       "brollEnd": 0.96,
       "vo": "Kalimat pembuka sejarah 9-13 kata...",
-      "bgPrompt": "Cinematic semi-realistic documentary painting matching sentence 0, rich depth, atmospheric lighting, no text",
+      "bgPrompt": "Unique cinematic historical documentary painting matching sentence 0, rich depth, no text",
       "brollPrompt": "",
       "brollBadge": ""
     }
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Dokumenter & Pinned Comment');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Dokumenter & Ajakan Komen');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR ANTI-GAGAL ===== */
+/* ===== TAHAP 3 & 4: GENERATE BACKGROUND UNIK TIAP ADEGAN + B-ROLL AKURAT ===== */
 async function discoverImageModels() {
   const allModels = await getAvailableModels();
   const genContentImg = [];
@@ -268,16 +263,16 @@ async function discoverImageModels() {
 async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, seedNum) {
   const models = ['flux', 'turbo'];
   for (const m of models) {
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    for (let attempt = 1; attempt <= 4; attempt++) {
       try {
-        const curSeed = seedNum + attempt * 31;
+        const curSeed = seedNum + attempt * 47 + (m === 'turbo' ? 999 : 0);
         const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&enhance=false&seed=${curSeed}`;
         const res = await fetch(url, {
           headers: {
             'User-Agent': `Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/12${attempt}.0.0.0 Safari/537.36`,
             'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
           },
-          signal: AbortSignal.timeout(30000)
+          signal: AbortSignal.timeout(32000)
         });
         if (res.ok) {
           const ctype = res.headers.get('content-type') || '';
@@ -290,7 +285,7 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
           }
         }
       } catch (e) {}
-      await tunggu(1100 * attempt);
+      await tunggu(1600 * attempt);
     }
   }
   return false;
@@ -348,14 +343,14 @@ async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, 
     }
 
     stateFlags.geminiImageEnabled = false;
-    console.log('[Tahap 3 & 4] Beralih otomatis ke AI Image Engine Flux Realism...');
+    console.log('[Tahap 3 & 4] Beralih otomatis ke AI Image Engine Flux/Turbo...');
   }
 
   return await generateWithPollinations(fullPrompt, outImgPath, imgW, imgH, seedNum);
 }
 
 async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
-  CURRENT_STAGE = 'Tahap 3 & 4 - Generate Ilustrasi Adegan';
+  CURRENT_STAGE = 'Tahap 3 & 4 - Generate Background Unik & B-Roll';
   fs.rmSync('gen_assets', { recursive: true, force: true });
   fs.mkdirSync('gen_assets', { recursive: true });
 
@@ -369,10 +364,21 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
     naskah.coverBgPrompt || `Historical documentary painting of ${JUDUL}`,
     coverBgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed, imgModels, stateFlags
   );
-  await tunggu(900);
+  await tunggu(1200);
 
-  const validBgPool = okCoverBg ? [coverBgFile] : [];
+  const validBgPool = [];
   const sceneAssets = [];
+  const cameraAngles = [
+    'dramatic low angle shot',
+    'wide panoramic establishing view',
+    'atmospheric close perspective with warm candlelight',
+    'high aerial bird-eye historical reconstruction',
+    'moody silhouette against misty horizon',
+    'detailed interior historical chamber scene',
+    'dramatic chiaroscuro archival painting',
+    'sweeping historical landscape at dusk',
+    'symbolic warm sunrise over historic monument'
+  ];
 
   for (let i = 0; i < naskah.parts.length; i++) {
     const p = naskah.parts[i];
@@ -380,52 +386,57 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
     const wantsBroll = Boolean(p.useBroll) && !isLast && String(p.brollPrompt || '').trim().length > 5;
 
     const bgFile = `gen_assets/part_${i}_bg.jpg`;
-    console.log(`[Tahap 3 & 4] Part ${i + 1}/${naskah.parts.length} (${wantsBroll ? 'B-Roll + BG' : 'Full BG'}): "${p.vo}"`);
+    const distinctBgPrompt = `${p.bgPrompt || JUDUL}, ${cameraAngles[i % cameraAngles.length]}, scene ${i + 1} variation`;
+    console.log(`[Tahap 3 & 4] Part ${i + 1}/${naskah.parts.length} (${wantsBroll ? 'B-Roll + BG' : 'Unique BG'}): "${p.vo}"`);
 
     const okBg = await generateSingleAiImage(
-      p.bgPrompt || naskah.coverBgPrompt,
-      bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 137, imgModels, stateFlags
+      distinctBgPrompt,
+      bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 313, imgModels, stateFlags
     );
     if (okBg) validBgPool.push(bgFile);
-    await tunggu(950);
+    await tunggu(1400);
 
     let brollUrl = '';
     if (wantsBroll) {
       const brollFile = `gen_assets/part_${i}_broll.jpg`;
       let okBroll = await generateSingleAiImage(
         p.brollPrompt,
-        brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 137 + 53, imgModels, stateFlags
+        brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 313 + 79, imgModels, stateFlags
       );
       if (!okBroll) {
-        // Retry kedua dengan prompt lebih ringkas agar B-Roll terjamin hadir
         okBroll = await generateWithPollinations(
-          `Historical documentary close-up illustration of ${p.brollBadge || JUDUL}, realistic oil painting style, no text`,
-          brollFile, 640, 480, baseSeed + (i + 1) * 211
+          `Close-up historical artifact illustration of ${p.brollBadge || p.brollPrompt}, museum documentary painting, no text`,
+          brollFile, 640, 480, baseSeed + (i + 1) * 521
         );
       }
       if (okBroll) {
         brollUrl = brollFile;
         console.log(`  -> B-Roll berhasil dilukis: ${brollFile}`);
       } else {
-        console.log(`  -> B-Roll skip, otomatis digantikan oleh Full Background.`);
+        console.log(`  -> B-Roll skip, digantikan oleh Background unik.`);
       }
-      await tunggu(950);
+      await tunggu(1400);
     }
 
-    const fallbackBg = validBgPool.length > 0 ? validBgPool[i % validBgPool.length] : '';
+    // Jika gambar ke-i gagal, ambil dari validBgPool (BUKAN cover_bg) agar tidak mengulang cover terus-menerus,
+    // atau kosongkan agar template menggambar latar sinematik prosedural unik sesuai babak!
+    let resolvedBg = '';
+    if (okBg) {
+      resolvedBg = bgFile;
+    } else if (validBgPool.length > 0) {
+      resolvedBg = validBgPool[i % validBgPool.length];
+    }
+
     sceneAssets.push({
       useBroll: Boolean(brollUrl),
-      bgUrl: okBg ? bgFile : fallbackBg,
+      bgUrl: resolvedBg,
       brollUrl
     });
   }
 
-  if (!okCoverBg && validBgPool.length > 0 && fs.existsSync(validBgPool[0])) {
-    fs.copyFileSync(validBgPool[0], coverBgFile);
-  }
-
+  const finalCover = okCoverBg ? coverBgFile : (validBgPool[0] || '');
   return {
-    coverBgUrl: fs.existsSync(coverBgFile) ? coverBgFile : (validBgPool[0] || ''),
+    coverBgUrl: finalCover,
     sceneAssets
   };
 }
@@ -719,7 +730,6 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   fs.writeFileSync('bgm_concat.txt', concatBars.join('\n'), 'utf8');
   execSync(`ffmpeg -y -f concat -safe 0 -i bgm_concat.txt -t ${totalLenSec} -ar 44100 -ac 2 "${bgmTemp}"`, { stdio: 'pipe' });
 
-  // Buat 3 jenis SFX khusus: 1) Sub-bass boom, 2) Whip/Whoosh transisi, 3) Crisp UI pulse
   fs.rmSync('sfx_bank', { recursive: true, force: true });
   fs.mkdirSync('sfx_bank', { recursive: true });
   const sfxBoom = path.join('sfx_bank', 'boom.wav');
@@ -903,14 +913,14 @@ async function uploadKeYouTube(videoPath, data) {
       const aObj = assets.sceneAssets[idx] || {};
       const hasBroll = Boolean(aObj.useBroll && aObj.brollUrl);
       const scKey = p.sceneKey || (idx === naskah.parts.length - 1 ? 'end' : (hasBroll ? `b${(idx % 6) + 1}` : 'char_talk'));
-      const fallbackChap = idx <= 1 ? 'HOOK' : (idx <= 4 ? 'FAKTA' : (idx <= 7 ? 'ANALISIS' : 'REFLEKSI'));
+      const fallbackChap = idx <= 1 ? 'HOOK' : (idx <= 4 ? 'FAKTA' : (idx <= 6 ? 'ANALISIS' : 'REFLEKSI'));
       const trType = p.transition || trCycle[idx % trCycle.length];
       const meta = {
         chapterTag: String(p.chapterTag || fallbackChap).trim().toUpperCase(),
         eraStamp: String(p.eraStamp || '').trim(),
         insightNote: String(p.insightNote || '').trim(),
         useBroll: hasBroll,
-        bgImgUrl: aObj.bgUrl || assets.coverBgUrl || '',
+        bgImgUrl: aObj.bgUrl || '',
         brollImgUrl: hasBroll ? aObj.brollUrl : '',
         brollBadge: hasBroll ? (p.brollBadge || '') : '',
         envAtmosphere: p.envAtmosphere || 'golden_dust',
