@@ -56,7 +56,7 @@ function loadImg(url) {
   });
 }
 
-/* ===== PEMBERSIH LATAR LUAR KARAKTER VIA EDGE FLOOD-FILL (MENJAGA TENGAH KEPALA & WAJAH 100% PADAT TANPA BOLONG) ===== */
+/* ===== PEMBERSIH LATAR LUAR + SEGEL MUTLAK KEPALA & RAMBUT KARAKTER (0% BOLONG) ===== */
 function cleanCharacterPng(img) {
   if (!img || !img.naturalWidth) return null;
   const w = img.naturalWidth;
@@ -71,10 +71,23 @@ function cleanCharacterPng(img) {
   try {
     const imgData = ox.getImageData(0, 0, w, h);
     const d = imgData.data;
+
+    // 1. Cari bounding box dari pixel karakter yang solid (alpha >= 210)
+    let minX = w, maxX = 0, minY = h, maxY = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (d[(y * w + x) * 4 + 3] >= 210) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    // 2. Flood-fill HANYA dari tepi luar gambar (dan berhenti saat menyentuh area dalam kepala/rambut)
     const visited = new Uint8Array(w * h);
     const stack = [];
-
-    // Mulai flood-fill HANYA dari tepi luar gambar yang punya alpha rendah (kotak semi-transparan luar)
     const isOuterTrans = (idx) => d[idx * 4 + 3] < 210;
 
     for (let x = 0; x < w; x++) {
@@ -105,11 +118,49 @@ function cleanCharacterPng(img) {
       }
     }
 
-    // Semua pixel di DALAM tubuh/kepala karakter yang tidak tersentuh tepi luar dikunci padat 100% (anti bolong!)
-    for (let i = 0; i < w * h; i++) {
-      if (!visited[i] && d[i * 4 + 3] > 15) {
-        d[i * 4 + 3] = 255;
+    // 3. Scanline Interior Seal: Setiap celah kosong yang diapit pixel solid secara horizontal MAUPUN vertikal
+    //    dianggap bagian dalam kepala/rambut/tubuh karakter (bukan latar luar) dan ditambal dengan warna sekitar!
+    const charW = Math.max(1, maxX - minX);
+    const charH = Math.max(1, maxY - minY);
+    const coreX0 = Math.floor(minX + charW * 0.22);
+    const coreX1 = Math.ceil(maxX - charW * 0.22);
+    const coreY0 = Math.floor(minY + charH * 0.06);
+    const coreY1 = Math.ceil(maxY - charH * 0.10);
+
+    for (let y = coreY0; y <= coreY1; y++) {
+      let leftSolid = -1, rightSolid = -1;
+      for (let x = minX; x <= maxX; x++) {
+        if (d[(y * w + x) * 4 + 3] >= 210) {
+          if (leftSolid === -1) leftSolid = x;
+          rightSolid = x;
+        }
       }
+      if (leftSolid !== -1 && rightSolid > leftSolid) {
+        const clampL = Math.max(coreX0, leftSolid);
+        const clampR = Math.min(coreX1, rightSolid);
+        for (let x = clampL; x <= clampR; x++) {
+          const p = (y * w + x) * 4;
+          if (d[p + 3] < 255) {
+            // Ambil warna pixel solid terdekat di baris yang sama atau atasnya
+            let sampleP = -1;
+            for (let dx = 1; dx <= 24; dx++) {
+              if (x - dx >= minX && d[(y * w + (x - dx)) * 4 + 3] >= 210) { sampleP = (y * w + (x - dx)) * 4; break; }
+              if (x + dx <= maxX && d[(y * w + (x + dx)) * 4 + 3] >= 210) { sampleP = (y * w + (x + dx)) * 4; break; }
+            }
+            if (sampleP !== -1) {
+              d[p] = d[sampleP];
+              d[p + 1] = d[sampleP + 1];
+              d[p + 2] = d[sampleP + 2];
+              d[p + 3] = 255;
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Pastikan seluruh pixel karakter yang tersisa 100% padat (alpha = 255)
+    for (let i = 0; i < w * h; i++) {
+      if (d[i * 4 + 3] > 20) d[i * 4 + 3] = 255;
     }
 
     ox.putImageData(imgData, 0, 0);
@@ -126,7 +177,7 @@ function buildWhiteSilhouette(cleanCanvas) {
   ox.imageSmoothingEnabled = false;
   ox.drawImage(cleanCanvas, 0, 0);
   ox.globalCompositeOperation = 'source-in';
-  ox.fillStyle = 'rgba(255, 244, 224, 0.32)';
+  ox.fillStyle = 'rgba(255, 244, 224, 0.30)';
   ox.fillRect(0, 0, off.width, off.height);
   return off;
 }
@@ -209,25 +260,33 @@ const BOX = (x, y, w, h, r, f, s, lw = 2) => {
   if (s) X.stroke();
 };
 
-/* ===== RENDER BACKGROUND (OTOMATIS FOKUS PENUH JIKA TANPA B-ROLL, MEREDUP HALUS JIKA B-ROLL AKTIF) ===== */
+/* ===== RENDER BACKGROUND DENGAN VARIASI FRAMING OTOMATIS PER PART ===== */
 function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   const bgImg = BG_IMG_CACHE.get(bgUrl) || null;
   if (bgImg && bgImg.naturalWidth > 0) {
-    const imgRatio = bgImg.naturalWidth / bgImg.naturalHeight;
+    const cropMargin = 0.04;
+    const sx = bgImg.naturalWidth * cropMargin;
+    const sy = bgImg.naturalHeight * cropMargin;
+    const sw = bgImg.naturalWidth * (1 - cropMargin * 2);
+    const sh = bgImg.naturalHeight * (1 - cropMargin * 2);
+
+    const imgRatio = sw / sh;
     const canvasRatio = W / H;
+    // Variasi skala framing tiap part agar tidak pernah terasa statis
+    const partScaleBoost = 1.10 + (li % 3) * 0.04;
     let dw = W, dh = H;
     if (imgRatio > canvasRatio) {
-      dh = H * 1.10;
+      dh = H * partScaleBoost;
       dw = dh * imgRatio;
     } else {
-      dw = W * 1.10;
+      dw = W * partScaleBoost;
       dh = dw / imgRatio;
     }
-    const panX = Math.sin(dt * 0.42 + li) * 16;
-    const panY = Math.cos(dt * 0.32 + li) * 9;
+    const panX = Math.sin(dt * 0.42 + li * 1.3) * 18;
+    const panY = Math.cos(dt * 0.32 + li * 0.9) * 10;
     X.imageSmoothingEnabled = true;
     X.imageSmoothingQuality = 'high';
-    X.drawImage(bgImg, (W - dw) / 2 + panX, (H - dh) / 2 + panY, dw, dh);
+    X.drawImage(bgImg, sx, sy, sw, sh, (W - dw) / 2 + panX, (H - dh) / 2 + panY, dw, dh);
   } else {
     const sky = X.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#141e30');
@@ -236,14 +295,13 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
     X.fillRect(0, 0, W, H);
   }
 
-  // Jika B-Roll sedang tampil, redam latar belakang secara halus agar kartu B-Roll menonjol
   if (hasActiveBroll) {
-    X.fillStyle = 'rgba(6, 10, 18, 0.34)';
+    X.fillStyle = 'rgba(6, 10, 18, 0.36)';
     X.fillRect(0, 0, W, H);
   }
 
   const topVignette = X.createLinearGradient(0, 0, 0, H * 0.25);
-  topVignette.addColorStop(0, 'rgba(6, 10, 18, 0.48)');
+  topVignette.addColorStop(0, 'rgba(6, 10, 18, 0.50)');
   topVignette.addColorStop(1, 'rgba(6, 10, 18, 0)');
   X.fillStyle = topVignette;
   X.fillRect(0, 0, W, H * 0.25);
@@ -270,9 +328,38 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   X.restore();
 }
 
-/* ===== KARAKTER PIXEL ART SOLID & BERSIH (TANPA KOTAK TRANSPARAN & TANPA BOLONG DI KEPALA) ===== */
+function drawEraStampBadge() {
+  if (tm < COVER_HOLD || L.length === 0) return;
+  const row = L[li];
+  if (!row || row[0] === 'end') return;
+  const meta = row[4] || {};
+  const stamp = String(meta.eraStamp || '').trim();
+  if (!stamp) return;
+
+  X.save();
+  X.font = '800 12px "Segoe UI",sans-serif';
+  X.letterSpacing = '1.8px';
+  const txt = stamp.slice(0, 26).toUpperCase();
+  const tw = X.measureText(txt).width + 30;
+  const bx = W / 2 - tw / 2;
+  const by = PORT ? 44 : 26;
+
+  BOX(bx, by, tw, 28, 14, 'rgba(10, 15, 26, 0.68)', 'rgba(245, 158, 11, 0.42)', 1);
+  X.fillStyle = PAL.accent2 || '#f59e0b';
+  X.beginPath();
+  X.arc(bx + 14, by + 14, 3.2, 0, Math.PI * 2);
+  X.fill();
+
+  X.fillStyle = '#f8fafc';
+  X.textAlign = 'center';
+  X.textBaseline = 'middle';
+  X.fillText(txt, W / 2 + 5, by + 14.5);
+  X.restore();
+}
+
+/* ===== KARAKTER PIXEL ART PADAT & BERSIH (0% LUBANG DI KEPALA) ===== */
 function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
-  const isSpeaking = ampS > 0.07 || syllableImpulse > 0.09;
+  const isSpeaking = ampS > 0.06 || syllableImpulse > 0.08;
   const moodMult = mood === 'dramatic' ? 1.18 : (mood === 'ponder' ? 0.72 : (mood === 'warm' ? 1.04 : 1.0));
 
   const breath = Math.sin(tm * 1.65 + li * 0.7) * 2.0;
@@ -311,11 +398,11 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
     }
     X.drawImage(CHAR_CLEAN_CANVAS, 0, 0, srcW, srcH, dx, dy, dw, dh);
 
-    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.45 + syllableImpulse * 0.75) : 0;
-    if (mouthOpen > 0.08) {
-      const pxUnit = Math.max(3, Math.round(dw / 46));
-      const mw = pxUnit * (mouthOpen > 0.52 ? 3 : 2);
-      const mh = pxUnit * (mouthOpen > 0.42 ? 2 : 1);
+    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.55 + syllableImpulse * 0.80) : 0;
+    if (mouthOpen > 0.07) {
+      const pxUnit = Math.max(4, Math.round(dw / 42));
+      const mw = pxUnit * (mouthOpen > 0.48 ? 3 : 2);
+      const mh = pxUnit * (mouthOpen > 0.38 ? 2 : 1);
       const mx = Math.round(-mw / 2);
       const my = Math.round(dy + dh * 0.382);
       X.fillStyle = '#3b181a';
@@ -328,7 +415,6 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0) {
   X.restore();
 }
 
-/* ===== KARTU B-ROLL KONDISIONAL (HANYA MUNCUL JIKA KALIMAT VO MEMANG PUNYA VISUAL OBJEK B-ROLL) ===== */
 function drawBrollDocumentaryCard(img, cx, cy, boxW, boxH, dt, visAlpha = 1.0, badge = '') {
   if (!img || !img.naturalWidth || visAlpha <= 0.02) return;
   const tPop = Math.min(1, Math.max(0, dt / 0.46));
@@ -357,16 +443,21 @@ function drawBrollDocumentaryCard(img, cx, cy, boxW, boxH, dt, visAlpha = 1.0, b
   X.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 16);
   X.clip();
 
+  const cropM = 0.05;
+  const sx = img.naturalWidth * cropM;
+  const sy = img.naturalHeight * cropM;
+  const sw = img.naturalWidth * (1 - cropM * 2);
+  const sh = img.naturalHeight * (1 - cropM * 2);
+
   const innerZoom = 1.02 + Math.min(0.08, dt * 0.022);
-  const iw = img.naturalWidth, ih = img.naturalHeight;
-  const rImg = iw / ih, rBox = boxW / boxH;
+  const rImg = sw / sh, rBox = boxW / boxH;
   let dw = boxW * innerZoom, dh = boxH * innerZoom;
   if (rImg > rBox) dw = dh * rImg;
   else dh = dw / rImg;
 
   X.imageSmoothingEnabled = true;
   X.imageSmoothingQuality = 'high';
-  X.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  X.drawImage(img, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
 
   if (badge) {
     const lblGrad = X.createLinearGradient(0, boxH / 2 - 64, 0, boxH / 2);
@@ -411,7 +502,7 @@ function renderSceneBroll(meta, dt, visAlpha) {
   const focusX = charSide === 'left'
     ? (PORT ? W * 0.54 : W * 0.65)
     : (charSide === 'right' ? (PORT ? W * 0.46 : W * 0.35) : W * 0.5);
-  const focusY = PORT ? H * 0.29 : H * 0.38;
+  const focusY = PORT ? H * 0.30 : H * 0.38;
   const cardW = PORT ? 440 : 400;
   const cardH = PORT ? 330 : 300;
 
@@ -484,7 +575,7 @@ const SCN = {
     drawCharacterHalfBody(W / 2, cy - 8, PORT ? 440 : 310, 'warm', dt);
     BOX(W / 2 - cw / 2, cy, cw, ch, 14, 'rgba(10, 15, 26, 0.86)', 'rgba(255, 255, 255, 0.18)', 1);
     X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Arsip & Literatur Sejarah', W / 2, cy + 22);
+    X.fillStyle = PAL.accent2; X.font = '800 14px "Segoe UI",sans-serif'; X.fillText(TX.src || 'Referensi & Arsip Sejarah', W / 2, cy + 22);
     const srcs = Array.isArray(DATA.src) ? DATA.src : [];
     X.fillStyle = '#ffffff'; X.font = '600 15px "Segoe UI",sans-serif'; X.fillText((srcs[0] || '').slice(0, 44), W / 2, cy + 48);
     X.fillStyle = '#cbd5e1'; X.font = '500 14px "Segoe UI",sans-serif'; X.fillText((srcs[1] || DATA.title || '').slice(0, 44), W / 2, cy + 72);
@@ -575,12 +666,21 @@ function drawSubs() {
   });
 }
 
-function drawWatermark() {
+function drawProgressBarAndWatermark() {
+  // Garis progres dokumenter tipis di tepi paling bawah
+  const prog = Math.min(1, Math.max(0, tm / Math.max(1, LEN)));
+  X.save();
+  X.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  X.fillRect(0, H - 4, W, 4);
+  X.fillStyle = PAL.accent2 || '#f59e0b';
+  X.fillRect(0, H - 4, W * prog, 4);
+  X.restore();
+
   if (!WATERMARK || (tm >= COVER_HOLD && L[li] && L[li][0] === 'end')) return;
   X.save();
   X.fillStyle = 'rgba(248, 250, 252, 0.78)'; X.font = '600 14px "Segoe UI",sans-serif';
   X.textAlign = 'center'; X.textBaseline = 'middle'; X.shadowColor = 'rgba(5,8,17,0.94)'; X.shadowBlur = 6;
-  X.fillText(WATERMARK, W / 2, H - 18);
+  X.fillText(WATERMARK, W / 2, H - 20);
   X.restore();
 }
 
@@ -636,8 +736,9 @@ window.__renderFrameAt = function(tSec) {
   X.restore();
 
   if (tm >= COVER_HOLD) drawSceneTransitionOverlay(trAge);
+  drawEraStampBadge();
   drawSubs();
-  drawWatermark();
+  drawProgressBarAndWatermark();
 };
 
 (async function bootTemplate() {
