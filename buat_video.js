@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — ANTI-PASARAN + MONETIZATION VALUE) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — PREMIUM DOCUMENTARY + MULTI-TRANSITION SFX + PINNED COMMENT) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -156,44 +156,50 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`${namaTahap}: ${lastErrMsg}`);
 }
 
-/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS + INSIGHT CARD MONETISASI ===== */
+/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS + B-ROLL KONDISIONAL + PINNED COMMENT ===== */
 async function tahap2NulisNaskahTerkunci(ttsInfo) {
-  const prompt = `Kamu adalah sejarawan, penulis naskah dokumenter edukasi, dan sutradara visual sinematik.
+  const prompt = `Kamu adalah Documentary Film Director, Historical Researcher, dan Storytelling Specialist.
 Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tugasmu menyusun naskah VO 9 bagian yang mengalir santai seperti bercerita langsung (tidak kaku/robotik) namun kaya nilai edukasi (fakta kronologis nyata, analisis sebab-akibat, dan refleksi) agar 100% layak monetisasi YouTube!
+Tugasmu merancang naskah dokumenter pendek 9 bagian yang mengalir manusiawi, akurat secara sejarah, tidak terasa seperti template berulang, serta memiliki nilai edukasi tinggi agar layak monetisasi YouTube.
 
-ATURAN NASKAH VO (LUWES, MENGALIR & BERBOBOT):
-- Alur 9 bagian:
-  * Part 0-1 (HOOK): Fakta pembuka yang mengejutkan + konteks tahun & tempat nyata.
-  * Part 2-4 (FAKTA): Rangkaian peristiwa penting, tokoh/teknologi, dan bukti sejarahnya.
-  * Part 5-7 (ANALISIS): Analisis kritis mengapa peristiwa itu terjadi, titik balik, dan dampak nyatanya.
-  * Part 8 (REFLEKSI): Kesimpulan bermakna & pelajaran sejarah yang masih relevan hari ini.
-- Gunakan gaya bahasa bertutur yang alami, sisipkan koma (',') dan elipsis ('...') di titik jeda napas agar suara narator ekspresif dan tidak kaku.
-- DILARANG memasukkan CTA/iklan "cek link di bio" atau promosi tools apa pun.
+ATURAN STORYTELLING & RETENTION:
+- Hindari pembukaan klise seperti "Tahukah kamu?" atau sapaan formal. Langsung buka dengan fakta mengejutkan atau situasi krisis nyata!
+- Struktur alur 9 bagian:
+  * Part 0-1 ("HOOK"): Fakta pemicu yang menggugah rasa penasaran + konteks waktu/lokasi akurat.
+  * Part 2-4 ("FAKTA"): Kronologi peristiwa inti, tokoh/teknologi/bukti sejarah nyata.
+  * Part 5-7 ("ANALISIS"): Analisis sebab-akibat, titik balik, dan dampak luasnya terhadap sejarah/manusia.
+  * Part 8 ("REFLEKSI"): Kesimpulan bermakna yang menjawab rasa penasaran awal.
+- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator hidup, ekspresif, dan mengambil napas.
+- DILARANG memasukkan iklan/CTA "cek link di bio" di dalam narasi VO.
 - Panjang tiap bagian 9-13 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
 
-ATURAN VISUAL PER KALIMAT (ANTI-PASARAN):
+ATURAN VISUAL, B-ROLL & TRANSISI PER BAGIAN:
 - Untuk SETIAP part (0 sampai 8):
-  1. **"chapterTag"**: Pilih salah satu babak alur: "HOOK" (part 0-1), "FAKTA" (part 2-4), "ANALISIS" (part 5-7), "REFLEKSI" (part 8).
-  2. **"eraStamp"**: Penanda kronologi & lokasi singkat dalam Bahasa ${BAHASA} (contoh: "1914 • SARAJEVO", "1503 • FLORENCE"). Maksimal 24 karakter!
-  3. **"useBroll"**: Set \`true\` pada **3-4 part** yang menyebut objek/artefak/tokoh/alat/fenomena konkret sebagai kartu B-Roll close-up; set \`false\` pada part lainnya agar Full Background tampil utuh!
-  4. **"insightNote"**: HANYA pada **1 part analisis kunci** (misalnya part 5 atau 6 saat \`useBroll: false\`), isi catatan analisis singkat 1 kalimat (maksimal 58 karakter, contoh: "Faktor Kunci: Isolasi ekonomi memicu krisis berantai") untuk ditampilkan sebagai Kartu Analisis Kritis; di part lain isi \`""\`.
-  5. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up detail objek/fenomena tersebut (Bahasa Inggris, 18-28 kata, tanpa teks); jika \`false\`, isi \`""\`.
-  6. **"brollBadge"**: Jika \`useBroll: true\`, nama singkat objek dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
-  7. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata, BERBEDA-BEDA & SPESIFIK tiap part): Lukisan digital dokumenter sinematik semi-realistis sesuai kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
-  8. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
-  9. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
-  10. **"mood"**: ("dramatic", "ponder", "explain", "warm").
-  11. **"charSide"**: ("left", "center", "right") bervariasi antar-part.
-  12. **"charScale"**: (0.86 sampai 0.92).
+  1. **"chapterTag"**: "HOOK" (part 0-1), "FAKTA" (part 2-4), "ANALISIS" (part 5-7), "REFLEKSI" (part 8).
+  2. **"eraStamp"**: Penanda kronologi & lokasi akurat dalam Bahasa ${BAHASA} (contoh: "1883 • SELAT SUNDA", "1503 • FLORENCE"). Maksimal 24 karakter!
+  3. **"useBroll"**: WAJIB set \`true\` pada **4 part** (misalnya part 1, 3, 5, 6) yang menyebut objek/lokasi/fenomena/artefak konkret agar kartu visual B-Roll muncul mendukung narasi ("Show, Don't Just Tell"); dan set \`false\` pada 5 part sisanya.
+  4. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up atau rekonstruksi objek/lokasi tersebut (Bahasa Inggris, 18-28 kata, sesuai periode sejarah, tanpa teks); jika \`false\`, isi \`""\`.
+  5. **"brollBadge"**: Jika \`useBroll: true\`, label singkat objek/lokasi dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
+  6. **"insightNote"**: HANYA pada **1 part** (misalnya part 4 atau 7 saat \`useBroll: false\`), tulis catatan analisis singkat dalam Bahasa ${BAHASA} (maksimal 72 karakter) untuk Kartu Analisis Historis; di part lain isi \`""\`.
+  7. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata, BERBEDA-BEDA & SPESIFIK tiap part): Lukisan dokumenter sinematik semi-realistis sesuai kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
+  8. **"transition"**: Variasikan antar-part dari pilihan: \`"zoom_punch"\`, \`"whip_left"\`, \`"flash_warm"\`, \`"dissolve"\`.
+  9. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
+  10. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
+  11. **"mood"**: ("dramatic", "ponder", "explain", "warm").
+  12. **"charSide"**: ("left", "center", "right") bervariasi secara alami antar-part.
+  13. **"charScale"**: (0.86 sampai 0.96 — gunakan 0.95 saat momen klimaks agar karakter lebih dekat ke kamera).
+
+ATURAN PINNED COMMENT INTERAKTIF:
+- Buat **"pinnedComment"**: Teks komentar untuk disematkan (pinned) di kolom komentar YouTube dalam Bahasa ${BAHASA} yang natural, hangat, singkat (2 kalimat), dan mengajak penonton me-request topik sejarah berikutnya dengan aturan: **komentar request yang paling banyak mendapatkan LIKE akan dibuatkan videonya di episode berikutnya!**
 
 KELUARKAN HANYA JSON MURNI:
 {
   "videoTitle": "Judul dokumenter sejarah menarik & edukatif",
   "videoDesc": "Deskripsi edukatif sejarah 2 kalimat",
   "videoTags": "#sejarah #faktasejarah #ceritasejarah #dokumenter #edukasi",
+  "pinnedComment": "Teks pinned comment interaktif request topik berdasarkan like terbanyak",
   "sources": ["Referensi Sejarah/Buku Akademik 1", "Arsip & Catatan Sejarah 2"],
   "coverBgPrompt": "Cinematic semi-realistic historical documentary painting of ${JUDUL}, dramatic lighting, rich atmospheric depth, ultra detailed, no text",
   "palette": {
@@ -220,6 +226,7 @@ KELUARKAN HANYA JSON MURNI:
       "mood": "dramatic",
       "charSide": "left",
       "charScale": 0.90,
+      "transition": "zoom_punch",
       "envAtmosphere": "golden_dust",
       "brollStart": 0.05,
       "brollEnd": 0.96,
@@ -231,14 +238,14 @@ KELUARKAN HANYA JSON MURNI:
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Edukatif & Analisis Kritis');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Dokumenter & Pinned Comment');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR GESIT ===== */
+/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR ANTI-GAGAL ===== */
 async function discoverImageModels() {
   const allModels = await getAvailableModels();
   const genContentImg = [];
@@ -263,14 +270,14 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
   for (const m of models) {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const curSeed = seedNum + attempt * 29;
+        const curSeed = seedNum + attempt * 31;
         const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&enhance=false&seed=${curSeed}`;
         const res = await fetch(url, {
           headers: {
             'User-Agent': `Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/12${attempt}.0.0.0 Safari/537.36`,
             'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
           },
-          signal: AbortSignal.timeout(28000)
+          signal: AbortSignal.timeout(30000)
         });
         if (res.ok) {
           const ctype = res.headers.get('content-type') || '';
@@ -385,10 +392,17 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
     let brollUrl = '';
     if (wantsBroll) {
       const brollFile = `gen_assets/part_${i}_broll.jpg`;
-      const okBroll = await generateSingleAiImage(
+      let okBroll = await generateSingleAiImage(
         p.brollPrompt,
         brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 137 + 53, imgModels, stateFlags
       );
+      if (!okBroll) {
+        // Retry kedua dengan prompt lebih ringkas agar B-Roll terjamin hadir
+        okBroll = await generateWithPollinations(
+          `Historical documentary close-up illustration of ${p.brollBadge || JUDUL}, realistic oil painting style, no text`,
+          brollFile, 640, 480, baseSeed + (i + 1) * 211
+        );
+      }
       if (okBroll) {
         brollUrl = brollFile;
         console.log(`  -> B-Roll berhasil dilukis: ${brollFile}`);
@@ -669,7 +683,7 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
   return lineTimings;
 }
 
-/* ===== BACKSOUND DOKUMENTER RILEKS + SFX TRANSISI HALUS ===== */
+/* ===== BACKSOUND DOKUMENTER + SFX SINEMATIK BERLAPIS DI SETIAP TRANSISI ===== */
 function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   const bgmTemp = 'bgm_temp.wav';
   const sfxTemp = 'sfx_temp.wav';
@@ -696,7 +710,7 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
       `[1:a]adelay=160|160,afade=t=in:ss=0.16:d=0.25,afade=t=out:st=${barDur - 0.4}:d=0.4[n1];` +
       `[2:a]adelay=320|320,afade=t=in:ss=0.32:d=0.25,afade=t=out:st=${barDur - 0.4}:d=0.4[n2];` +
       `[3:a]adelay=480|480,afade=t=in:ss=0.48:d=0.25,afade=t=out:st=${barDur - 0.4}:d=0.4[n3];` +
-      `[n0][n1][n2][n3]amix=inputs=4:normalize=0,lowpass=f=980,aecho=0.75:0.65:340:0.32,volume=0.20[out]" ` +
+      `[n0][n1][n2][n3]amix=inputs=4:normalize=0,lowpass=f=980,aecho=0.75:0.65:340:0.32,volume=0.18[out]" ` +
       `-map "[out]" -t ${barDur} -ar 44100 -ac 2 "${barFile}"`,
       { stdio: 'pipe' }
     );
@@ -705,19 +719,31 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   fs.writeFileSync('bgm_concat.txt', concatBars.join('\n'), 'utf8');
   execSync(`ffmpeg -y -f concat -safe 0 -i bgm_concat.txt -t ${totalLenSec} -ar 44100 -ac 2 "${bgmTemp}"`, { stdio: 'pipe' });
 
-  const activeTr = (sceneTimes || []).filter(st => st.t0 > 0.1).slice(0, 18);
-  if (activeTr.length > 0) {
+  // Buat 3 jenis SFX khusus: 1) Sub-bass boom, 2) Whip/Whoosh transisi, 3) Crisp UI pulse
+  fs.rmSync('sfx_bank', { recursive: true, force: true });
+  fs.mkdirSync('sfx_bank', { recursive: true });
+  const sfxBoom = path.join('sfx_bank', 'boom.wav');
+  const sfxWhoosh = path.join('sfx_bank', 'whoosh.wav');
+  const sfxFlash = path.join('sfx_bank', 'flash.wav');
+
+  execSync(`ffmpeg -y -f lavfi -i "aevalsrc='0.75*sin(2*PI*(95-55*t)*t)*exp(-4.2*t)':s=44100:d=0.65" -ar 44100 -ac 2 "${sfxBoom}"`, { stdio: 'pipe' });
+  execSync(`ffmpeg -y -f lavfi -i "anoisesrc=color=pink:duration=0.42:amplitude=0.55" -af "bandpass=f=680:width_type=h:w=540,afade=t=in:ss=0:d=0.12,afade=t=out:st=0.18:d=0.24" -ar 44100 -ac 2 "${sfxWhoosh}"`, { stdio: 'pipe' });
+  execSync(`ffmpeg -y -f lavfi -i "aevalsrc='0.45*sin(2*PI*520*t)*exp(-9*t)+0.35*sin(2*PI*180*t)*exp(-6*t)':s=44100:d=0.38" -ar 44100 -ac 2 "${sfxFlash}"`, { stdio: 'pipe' });
+
+  const trEvents = [{ t0: 0.04, fx: 'zoom_punch' }, ...(sceneTimes || []).filter(st => st.t0 > 0.1)].slice(0, 18);
+  if (trEvents.length > 0) {
     const inputs = [`-f lavfi -i "anullsrc=r=44100:cl=stereo:d=${totalLenSec}"`];
     const filters = [];
-    activeTr.forEach((tr, idx) => {
+    trEvents.forEach((tr, idx) => {
       const delayMs = Math.max(0, Math.round(tr.t0 * 1000));
-      inputs.push(`-f lavfi -i "anoisesrc=color=pink:duration=0.36:amplitude=0.36"`);
+      const fxType = String(tr.fx || 'dissolve');
+      const srcFile = fxType === 'zoom_punch' ? sfxBoom : (fxType === 'flash_warm' ? sfxFlash : sfxWhoosh);
+      const gain = fxType === 'zoom_punch' ? 0.62 : 0.56;
+      inputs.push(`-i "${srcFile}"`);
       const nIdx = idx + 1;
-      filters.push(
-        `[${nIdx}:a]bandpass=f=520:width_type=h:w=460,afade=t=in:ss=0:d=0.10,afade=t=out:st=0.16:d=0.20,volume=0.52,adelay=${delayMs}|${delayMs}[s${idx}]`
-      );
+      filters.push(`[${nIdx}:a]volume=${gain},adelay=${delayMs}|${delayMs}[s${idx}]`);
     });
-    filters.push(`${['[0:a]', ...activeTr.map((_, i) => `[s${i}]`)].join('')}amix=inputs=${activeTr.length + 1}:normalize=0[sfxout]`);
+    filters.push(`${['[0:a]', ...trEvents.map((_, i) => `[s${i}]`)].join('')}amix=inputs=${trEvents.length + 1}:normalize=0[sfxout]`);
     execSync(`ffmpeg -y ${inputs.join(' ')} -filter_complex "${filters.join(';')}" -map "[sfxout]" -ar 44100 -ac 2 "${sfxTemp}"`, { stdio: 'pipe' });
   } else {
     execSync(`ffmpeg -y -f lavfi -i "anullsrc=r=44100:cl=stereo:d=${totalLenSec}" -ar 44100 -ac 2 "${sfxTemp}"`, { stdio: 'pipe' });
@@ -726,13 +752,13 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   const voDelayMs = Math.round(COVER_HOLD_SEC * 1000);
   execSync(
     `ffmpeg -y -i "${voPath}" -i "${bgmTemp}" -i "${sfxTemp}" ` +
-    `-filter_complex "[0:a]adelay=${voDelayMs}|${voDelayMs},apad=whole_dur=${totalLenSec},volume=1.38[vo];[1:a]volume=0.92[bgm];[2:a]volume=0.82[sfx];[vo][bgm][sfx]amix=inputs=3:normalize=0,alimiter=limit=0.96[final]" ` +
+    `-filter_complex "[0:a]adelay=${voDelayMs}|${voDelayMs},apad=whole_dur=${totalLenSec},volume=1.40[vo];[1:a]volume=0.88[bgm];[2:a]volume=0.95[sfx];[vo][bgm][sfx]amix=inputs=3:normalize=0,alimiter=limit=0.96[final]" ` +
     `-map "[final]" -t ${totalLenSec} -ar 44100 -ac 2 "${outWavPath}"`,
     { stdio: 'pipe' }
   );
 }
 
-/* ===== SERVER LOKAL, TELEGRAM & YOUTUBE ===== */
+/* ===== SERVER LOKAL, TELEGRAM, YOUTUBE & AUTO PINNED COMMENT ===== */
 function mulaiServerLokal(dir) {
   const mime = { '.html': 'text/html', '.js': 'application/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
   const server = http.createServer((req, res) => {
@@ -751,7 +777,12 @@ function mulaiServerLokal(dir) {
 async function kirimVideoTelegram(videoPath, data) {
   CURRENT_STAGE = 'Tahap 6 - Kirim Video ke Telegram';
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
-  const caption = `🎬 VIDEO DOKUMENTER SEJARAH SELESAI!\n\n📍 Judul: ${bersihkanMarkdown(data.title)}\n📝 ${bersihkanMarkdown(data.desc)}\n🏷️ ${bersihkanMarkdown(data.tags)}`;
+  const caption =
+    `🎬 VIDEO DOKUMENTER SEJARAH SELESAI!\n\n` +
+    `📍 Judul: ${bersihkanMarkdown(data.title)}\n` +
+    `📝 ${bersihkanMarkdown(data.desc)}\n` +
+    `🏷️ ${bersihkanMarkdown(data.tags)}\n\n` +
+    `📌 Pinned Comment (Siap Sematkan):\n"${bersihkanMarkdown(data.pinnedComment)}"`;
 
   for (let attempt = 1; attempt <= 4; attempt++) {
     try {
@@ -770,14 +801,36 @@ async function kirimVideoTelegram(videoPath, data) {
         console.log('[Tahap 6] Video berhasil terkirim ke Telegram!');
         return;
       }
-      const errTxt = await res.text().catch(() => '');
-      console.warn(`[Tahap 6] Respon Telegram (${res.status}): ${errTxt}`);
     } catch (e) {
       console.warn(`[Tahap 6] Gagal kirim Telegram percobaan ${attempt}: ${e.message}`);
     }
     await tunggu(2000 * attempt);
   }
   await kirimPesanTelegram(`⚠️ Video selesai dirender (${bersihkanMarkdown(data.title)}), namun koneksi ke Telegram terputus saat mengunggah file.`);
+}
+
+async function postPinnedCommentYouTube(accessToken, videoId, commentText) {
+  try {
+    const res = await fetch('https://www.googleapis.com/youtube/v3/commentThreads?part=snippet', {
+      method: 'POST',
+      signal: AbortSignal.timeout(25000),
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        snippet: {
+          videoId,
+          topLevelComment: {
+            snippet: { textOriginal: commentText }
+          }
+        }
+      })
+    });
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
 }
 
 async function uploadKeYouTube(videoPath, data) {
@@ -820,7 +873,11 @@ async function uploadKeYouTube(videoPath, data) {
       });
       const upData = await upRes.json();
       if (upData.id) {
-        await kirimPesanTelegram(`✅ BERHASIL UPLOAD KE YOUTUBE!\nhttps://youtu.be/${upData.id}`);
+        const commented = await postPinnedCommentYouTube(tokenData.access_token, upData.id, data.pinnedComment);
+        const notePin = commented
+          ? `\n💬 Komentar otomatis berhasil diposting (tinggal klik Pin di YT Studio):\n"${bersihkanMarkdown(data.pinnedComment)}"`
+          : `\n📌 Copy teks ini untuk Pinned Comment:\n"${bersihkanMarkdown(data.pinnedComment)}"`;
+        await kirimPesanTelegram(`✅ BERHASIL UPLOAD KE YOUTUBE!\nhttps://youtu.be/${upData.id}${notePin}`);
         return;
       }
     } catch (err) {
@@ -836,16 +893,18 @@ async function uploadKeYouTube(videoPath, data) {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun naskah edukatif & melukis adegan dokumenter...`);
+    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun riset dokumenter & melukis adegan sinematik...`);
 
     const naskah = await tahap2NulisNaskahTerkunci(ttsInfo);
     const assets = await tahap3Dan4GenerateAsetNaskah(naskah, dim);
 
+    const trCycle = ['zoom_punch', 'whip_left', 'flash_warm', 'dissolve'];
     const lines = naskah.parts.map((p, idx) => {
       const aObj = assets.sceneAssets[idx] || {};
       const hasBroll = Boolean(aObj.useBroll && aObj.brollUrl);
       const scKey = p.sceneKey || (idx === naskah.parts.length - 1 ? 'end' : (hasBroll ? `b${(idx % 6) + 1}` : 'char_talk'));
       const fallbackChap = idx <= 1 ? 'HOOK' : (idx <= 4 ? 'FAKTA' : (idx <= 7 ? 'ANALISIS' : 'REFLEKSI'));
+      const trType = p.transition || trCycle[idx % trCycle.length];
       const meta = {
         chapterTag: String(p.chapterTag || fallbackChap).trim().toUpperCase(),
         eraStamp: String(p.eraStamp || '').trim(),
@@ -858,10 +917,10 @@ async function uploadKeYouTube(videoPath, data) {
         brollStart: Number(p.brollStart) || 0.05,
         brollEnd: Number(p.brollEnd) || 0.96,
         mood: p.mood || 'explain',
-        charSide: p.charSide || 'left',
-        charScale: Number(p.charScale) || 0.88
+        charSide: p.charSide || (idx % 3 === 0 ? 'left' : (idx % 3 === 1 ? 'right' : 'center')),
+        charScale: Number(p.charScale) || 0.90
       };
-      return [scKey, 'n', String(p.vo || '').trim(), p.transition || 'dissolve', meta];
+      return [scKey, 'n', String(p.vo || '').trim(), trType, meta];
     });
 
     let title = String(naskah.videoTitle || JUDUL).trim();
@@ -871,10 +930,13 @@ async function uploadKeYouTube(videoPath, data) {
       if (!tags.toLowerCase().includes('#shorts')) tags += ' #Shorts';
     }
 
+    const defaultPin = `Next bahas sejarah atau misteri apa lagi nih? Tulis request kalian di bawah — komentar yang paling banyak LIKE bakal langsung kita buatin videonya! 👇🔥`;
+
     const videoData = {
       title,
       desc: String(naskah.videoDesc || title).trim(),
       tags,
+      pinnedComment: String(naskah.pinnedComment || defaultPin).trim(),
       src: Array.isArray(naskah.sources) && naskah.sources.length ? naskah.sources : [JUDUL, 'Arsip Sejarah'],
       palette: Object.assign({ accent: '#d97706', accent2: '#f59e0b', text: '#ffffff', ambientTint: 'rgba(217, 119, 6, 0.10)' }, naskah.palette || {}),
       tx: Object.assign({ kicker: 'ARSIP & ANALISIS SEJARAH', t1: '', t2: '', watch: 'TELUSURI FAKTA & JEJAK SEJARAHNYA', src: 'Referensi & Arsip Sejarah' }, naskah.tx || {}),
