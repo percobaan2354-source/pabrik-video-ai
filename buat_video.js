@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — ORCHESTRATOR TAHAP 1-6 + GENERATOR KODE SECUKUPNYA) ===== */
+/* ===== FILE 1: buat_video.js (MURNI RUMAH KOSONG — ORCHESTRATOR TAHAP 1-6 + GENERATOR KODE KHUSUS PER JUDUL) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -17,7 +17,7 @@ const YT_CLIENT_SECRET = process.env.YT_CLIENT_SECRET || '';
 const YT_REFRESH_TOKEN = process.env.YT_REFRESH_TOKEN || '';
 
 const COVER_HOLD_SEC = 1.75;
-const PAUSE_BETWEEN_PARTS = 0.34;
+const PAUSE_BETWEEN_PARTS = 0.36;
 
 if (!GEMINI_API_KEY) {
   console.error('ERROR: GEMINI_API_KEY belum diisi di Secrets!');
@@ -62,7 +62,7 @@ function getDimensi(ukuran) {
 function getBahasaConfig(bahasa) {
   const b = (bahasa || 'indonesia').toLowerCase().trim();
   if (b.includes('inggris') || b.includes('english') || b === 'en') return { langCode: 'en-US', gttsLang: 'en', edgeVoice: 'en-US-AndrewMultilingualNeural' };
-  if (b.includes('jepang') || b.includes('japan') || b === 'ja') return { langCode: 'ja-JP', gttsLang: 'ja', edgeVoice: 'ja-JP-KeitaNeural' };
+  if (b.includes('jepang') || b === 'japan' || b === 'ja') return { langCode: 'ja-JP', gttsLang: 'ja', edgeVoice: 'ja-JP-KeitaNeural' };
   if (b.includes('korea') || b === 'ko') return { langCode: 'ko-KR', gttsLang: 'ko', edgeVoice: 'ko-KR-InJoonNeural' };
   if (b.includes('arab') || b === 'ar') return { langCode: 'ar-SA', gttsLang: 'ar', edgeVoice: 'ar-SA-HamedNeural' };
   if (b.includes('malay') || b === 'ms') return { langCode: 'ms-MY', gttsLang: 'ms', edgeVoice: 'ms-MY-OsmanNeural' };
@@ -112,7 +112,7 @@ async function panggilGeminiJSON(promptText, namaTahap) {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(85000),
+          signal: AbortSignal.timeout(95000),
           body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
         });
         const json = await res.json();
@@ -130,146 +130,116 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`Gagal menjalankan ${namaTahap} dari Gemini API.`);
 }
 
-/* ===== TAHAP 2: TULIS NASKAH STORYTELLING SANTAI & MENJIWAI ===== */
+/* ===== TAHAP 2: TULIS NASKAH STORYTELLING SESUAI JUDUL ===== */
 async function tahap2NulisNaskah(ttsInfo) {
-  const prompt = `Kamu adalah pendongeng sejarah (storyteller) YouTube dengan pembawaan SANTAI, RILEKS, HANGAT, dan MENJIWAI seperti manusia asli bercerita.
-Judul Sejarah: "${JUDUL}"
+  const prompt = `Kamu adalah penulis naskah & sutradara film dokumenter sejarah.
+Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
 Tulis naskah VO cerita sejarah lengkap terbagi menjadi 9 bagian berurutan khusus membahas "${JUDUL}".
-ATURAN GAYA BICARA:
-- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator terdengar santai, mengambil napas, dan tidak terburu-buru.
+ATURAN NASKAH:
+- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator santai, manusiawi, mengambil napas, dan sinkron dengan pergantian adegan.
 - DILARANG memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun.
-- Panjang tiap bagian 8-12 kata. Tandai 1-2 kata penting dengan *kata*.
+- Panjang tiap bagian 8-12 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
+- Utamakan akurasi sejarah, alur storytelling yang kuat, dan nilai edukasi.
 
-ATURAN PENENTUAN VISUAL TIAP BAGIAN ("sceneMode"):
-- "char_talk": Karakter utama berbicara santai ke penonton (untuk hook pembuka & refleksi).
-- "full_broll": Gunakan HANYA jika kalimat VO menyebut 2 objek/benda fisik konkret yang bisa digambarkan jadi 2 kartu ikon HD.
-- "bg_drama": Gunakan untuk semua kejadian/peristiwa besar atau aksi non-benda (seperti: gunung meletus, pertempuran/ledakan, kota runtuh, kerumunan protes, badai/tsunami, pasukan menyerbu) — pada mode ini kotak B-Roll ditiadakan dan kejadian itu langsung dianimasikan bergerak hidup seperti film di background!
+ATURAN ADEGAN:
+- "visualType":
+  * "character_focus": Karakter utama bercerita langsung dengan latar lingkungan 3D sesuai konteks VO.
+  * "object_broll": Kalimat VO menyebut benda/artefak/objek fisik konkret yang perlu divisualisasikan secara 3D tanpa kartu stiker.
+  * "event_scene": Kalimat VO menceritakan peristiwa/kejadian besar non-benda (pertempuran, letusan, pelayaran, pembangunan, pergerakan massa) yang dianimasikan penuh di latar.
+- "charMood": suasana reaksi karakter ("dramatic", "ponder", "explain", "warm") yang sinkron dengan isi VO.
+- "charXRatio": angka posisi horizontal karakter antara 0.35 sampai 0.65 agar posisi karakter bervariasi dan tidak selalu di tengah.
+- "charScale": angka skala karakter antara 0.82 sampai 1.12 sesuai kebutuhan ruang adegan (lebih kecil saat event_scene/object_broll agar visual utama leluasa terlihat).
 
 KELUARKAN HANYA JSON MURNI:
 {
-  "videoTitle": "Judul video sejarah YouTube menarik",
+  "videoTitle": "Judul video sejarah menarik & edukatif",
   "videoDesc": "Deskripsi singkat sejarah 2 kalimat",
-  "videoTags": "#sejarah #faktasejarah #ceritasejarah #storytelling #youtube",
+  "videoTags": "#sejarah #faktasejarah #ceritasejarah #dokumenter #youtube",
   "sources": ["Catatan Sejarah Utama", "Arsip & Literatur Sejarah"],
   "parts": [
-    {"part": 0, "role": "hook",  "sceneMode": "char_talk",  "vo": "Kalimat pembuka sejarah 8-12 kata..."},
-    {"part": 1, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat dengan 2 benda konkret 8-12 kata."},
-    {"part": 2, "role": "story", "sceneMode": "bg_drama",   "vo": "Kalimat kejadian dramatis non-benda 8-12 kata."},
-    {"part": 3, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat dengan 2 benda konkret 8-12 kata."},
-    {"part": 4, "role": "story", "sceneMode": "bg_drama",   "vo": "Kalimat kejadian puncak non-benda 8-12 kata."},
-    {"part": 5, "role": "story", "sceneMode": "bg_drama",   "vo": "Kalimat perubahan besar non-benda 8-12 kata."},
-    {"part": 6, "role": "story", "sceneMode": "full_broll", "vo": "Kalimat bukti peninggalan konkret 8-12 kata."},
-    {"part": 7, "role": "moral", "sceneMode": "char_talk",  "vo": "Kalimat refleksi sejarah 8-12 kata."},
-    {"part": 8, "role": "outro", "sceneMode": "outro",      "vo": "Pertanyaan penutup singkat untuk komentar penonton?"}
+    {"part": 0, "role": "hook",  "visualType": "character_focus", "charMood": "dramatic", "charXRatio": 0.50, "charScale": 1.08, "vo": "Kalimat pembuka sejarah 8-12 kata..."},
+    {"part": 1, "role": "story", "visualType": "object_broll",    "charMood": "explain",  "charXRatio": 0.42, "charScale": 0.85, "vo": "Kalimat dengan objek konkret 8-12 kata."},
+    {"part": 2, "role": "story", "visualType": "event_scene",     "charMood": "dramatic", "charXRatio": 0.58, "charScale": 0.84, "vo": "Kalimat kejadian dramatis non-benda 8-12 kata."},
+    {"part": 3, "role": "story", "visualType": "object_broll",    "charMood": "ponder",   "charXRatio": 0.50, "charScale": 0.85, "vo": "Kalimat dengan objek konkret 8-12 kata."},
+    {"part": 4, "role": "story", "visualType": "event_scene",     "charMood": "dramatic", "charXRatio": 0.44, "charScale": 0.82, "vo": "Kalimat kejadian puncak non-benda 8-12 kata."},
+    {"part": 5, "role": "story", "visualType": "event_scene",     "charMood": "explain",  "charXRatio": 0.54, "charScale": 0.86, "vo": "Kalimat dampak peristiwa non-benda 8-12 kata."},
+    {"part": 6, "role": "story", "visualType": "object_broll",    "charMood": "warm",     "charXRatio": 0.48, "charScale": 0.85, "vo": "Kalimat bukti peninggalan konkret 8-12 kata."},
+    {"part": 7, "role": "moral", "visualType": "character_focus", "charMood": "ponder",   "charXRatio": 0.50, "charScale": 1.06, "vo": "Kalimat refleksi sejarah 8-12 kata."},
+    {"part": 8, "role": "outro", "visualType": "outro",           "charMood": "warm",     "charXRatio": 0.50, "charScale": 0.90, "vo": "Pertanyaan penutup singkat untuk komentar penonton?"}
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Tulis Naskah Storytelling');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Tulis Naskah & Struktur Adegan');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: GENERATE KODE FILM BACKGROUND & ASET SECUKUPNYA SESUAI NASKAH VO ===== */
-async function unduhIkonTwemoji(unicodeHex) {
-  const clean = String(unicodeHex || '').toLowerCase().replace(/^u\+/, '').replace(/-fe0f/g, '').trim();
-  if (!/^[0-9a-f]{4,5}$/.test(clean)) return '';
-  for (const url of [
-    `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/${clean}.svg`,
-    `https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/${clean}.svg`
-  ]) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
-      if (res.ok) {
-        const txt = await res.text();
-        if (txt.includes('<svg')) return txt;
-      }
-    } catch (e) {}
-  }
-  return '';
-}
-
-async function tahap3Dan4BangkitkanKodeAdeganSecukupnya(naskah, dim) {
+/* ===== TAHAP 3 & 4: TULIS KODE RENDER VISUAL KHUSUS UNTUK JUDUL INI KE scene_bundle.js ===== */
+async function tahap3Dan4TulisKodeVisualKhusus(naskah, dim) {
   const daftarNaskah = naskah.parts.map(p =>
-    `Part ${p.part} [mode: ${p.sceneMode}]: "${p.vo}"`
+    `Part ${p.part} [${p.visualType} | mood:${p.charMood}]: "${p.vo}"`
   ).join('\n');
 
-  const prompt = `Kamu adalah Director of Photography & Canvas 2D Animator khusus untuk 1 video sejarah ini saja.
-Judul Video: "${JUDUL}"
-Ukuran Kanvas: ${dim.width}x${dim.height}
+  const prompt = `Kamu adalah Senior Technical Artist & Cinematographer yang menulis kode JavaScript Canvas 2D KHUSUS HANYA untuk video "${JUDUL}" (${dim.width}x${dim.height}).
+Ingat: engine utama adalah rumah kosong tanpa preset! Seluruh lingkungan 3D, pergerakan kamera, pencahayaan sinematik, dan objek B-Roll 3D untuk video ini harus kamu tulis langsung di dalam kode JS tiap adegan di bawah ini.
 
-PRINSIP UTAMA:
-Jangan masukkan kode atau aset yang tidak dipakai! Bangkitkan HANYA kode latar dan aset B-Roll yang benar-benar sesuai dengan isi kalimat VO di bawah ini:
+NASKAH VO VIDEO INI:
 ${daftarNaskah}
 
-ATURAN WAJIB UNTUK BACKGROUND SEPERTI FILM ("bgCanvasCode"):
-DILARANG membuat background polos atau hanya 1 lingkaran! Untuk SETIAP Part (dan cover), tulis kode JavaScript Canvas 2D murni (15-35 baris, menggunakan variabel ctx, W, H, tm, dt) yang menggambar ADENGAN FILM LENGKAP BERLAPIS & BERGERAK NYATA sesuai kejadian non-benda di kalimat VO:
-- Contoh 1 (Gunung meletus / ledakan): gambar langit gelap berasap dengan gradasi merah-oranye, siluet gunung berapi besar di tengah bawah, puncak kawah membara, kilatan ledakan ("duar") yang membesar seiring waktu dt (menggunakan Math.min(1, dt/1.2)), bola lava pijar melompat ke udara membentuk parabola, gelombang kejut (shockwave ring) melebar, gumpalan asap tebal mengepul naik, serta efek getaran layar (ctx.translate) saat ledakan terjadi!
-- Contoh 2 (Pertempuran / pasukan menyerbu / kota jatuh): gambar langit malam merah membara, siluet gedung/benteng kota yang hancur berasap di cakrawala, kilatan meriam/bom menyala di kejauhan, sorot lampu pencarian (searchlight) bergerak menyapu langit, hujan percikan api & abu beterbangan tertiup angin, serta siluet pasukan/pesawat melintas!
-- Contoh 3 (Lautan / badai / samudera): gambar langit badai berlapis awan bergerak, ombak laut bertumpuk-tumpuk yang bergelombang naik-turun menggunakan Math.sin(tm*3 + x), kilat petir menyambar sesekali, dan siluet kapal bergoyang di atas ombak!
-- Contoh 4 (Damai / refleksi / outro): gambar langit senja/malam sinematik dengan cahaya aurora/sinar matahari menembus awan, siluet monumen/kota tenang, dan partikel cahaya emas melayang perlahan.
+ATURAN KODE VISUAL TIAP ADEGAN ("sceneCode"):
+Untuk "coverCode" dan setiap Part (0 sampai ${naskah.parts.length - 1}), tulis fungsi body JavaScript Canvas 2D murni (35-65 baris) menggunakan parameter:
+(ctx, W, H, tm, dt, amp, PAL)
+di mana:
+- ctx: CanvasRenderingContext2D
+- W, H: lebar & tinggi kanvas (${dim.width}, ${dim.height})
+- tm: waktu global detik
+- dt: waktu berjalan di adegan ini (detik, mulai 0 saat adegan masuk)
+- amp: amplitudo suara VO (0..1)
+- PAL: objek palet warna dokumenter video ini
 
-TUGASMU:
-1. Untuk Sampul ("cover"):
-   - "kicker": label atas sampul (misal: "KISAH SEJARAH")
-   - "t1", "t2": judul besar 2 baris (maks 2-3 kata per baris)
-   - "watch": teks tombol ajakan tonton
-   - "coverCanvasCode": kode JS Canvas 2D (15-25 baris, memakai ctx, W, H, tm, dt) yang menggambar latar sampul sinematik bergerak sesuai "${JUDUL}".
-   - "st1Label", "st1Unicode", "st2Label", "st2Unicode": 2 ikon Twemoji yang cocok dengan judul.
-2. Untuk SETIAP Part (0 sampai ${naskah.parts.length - 1}):
-   - Buat "bgCanvasCode": kode JS Canvas 2D (15-35 baris, memakai ctx, W, H, tm, dt) yang menggambarkan **kejadian nyata kalimat VO pada part tersebut** secara hidup seperti adegan film! Pastikan sintaks JS valid 100% dan tidak error saat dijalankan.
-   - Jika part tersebut memakai mode "full_broll": isi "broll" dengan 2 objek fisik konkret yang BENAR-BENAR disebut di VO part itu ("obj1Label", "obj1Unicode", "obj2Label", "obj2Unicode", "kicker", "title", "sub"). Pastikan "obj1Label" dan "obj2Label" 100% cocok dengan "obj1Unicode" dan "obj2Unicode" dan tidak kembar! Jika bukan "full_broll", isi "broll": null.
+WAJIB DITERAPKAN DI DALAM KODE JS YANG KAMU TULIS:
+1. **Gerakan Kamera Sinematik Variatif:** Di awal kode tiap part, terapkan transformasi kamera yang berbeda-beda antar-part (misal: slow push-in, gentle pull-out, lateral pan mengikuti arah aksi, atau subtle handheld drift) menggunakan ctx.translate & ctx.scale.
+2. **Lingkungan 3D Multi-Plane Natural (Bukan Polos/Gradasi Sederhana):**
+   - Gambar langit atmosfer natural sesuai era & cuaca peristiwa (jangan neon/mencolok!).
+   - Gambar kedalaman 3 lapis: latar belakang jauh (pegunungan/cakrawala berkabut), latar tengah (arsitektur era tersebut, pepohonan, kapal, atau kejadian nyata sesuai kalimat VO pada part tersebut), dan siluet latar depan (*foreground depth*) yang bergerak dengan kecepatan paralaks berbeda.
+   - Tambahkan pencahayaan sinematik terarah (*directional sun/moon rays*, *ambient haze*) serta partikel alami tipis (debu cahaya, abu halus, atau embun).
+3. **Jika Part bertipe "object_broll" (Penyajian Objek 3D Non-Kartu & Non-Stiker):**
+   - DILARANG menggambar kotak kartu putih atau ikon datar seperti stiker/emoji!
+   - Gambar langsung ilustrasi objek konkret yang disebut di kalimat VO menggunakan Canvas 2D tingkat lanjut (multi-stop linearGradient/radialGradient, perspektif 3D, bevel logam/kayu/batu, highlight tepi, bayangan jatuh terarah ke permukaan adegan, serta komposisi & sudut pandang yang berbeda-beda di tiap part B-Roll), disertai label tipografi dokumenter yang bersih dan menyatu.
+4. **Keamanan & Validitas Kode:**
+   - Pastikan sintaks JavaScript 100% valid, semua tanda kutip aman dalam JSON, dan tidak memanggil variabel atau fungsi eksternal yang tidak didefinisikan di dalam kode itu sendiri.
 
 KELUARKAN HANYA JSON MURNI:
 {
-  "palette": {"accent": "#38bdf8", "accent2": "#facc15", "text": "#ffffff"},
-  "srcLabel": "Sumber Sejarah",
+  "palette": {
+    "accent": "#c27838",
+    "accent2": "#e5a95c",
+    "text": "#f8fafc"
+  },
+  "srcLabel": "Arsip & Catatan Sejarah",
   "cover": {
-    "kicker": "KISAH SEJARAH",
+    "kicker": "DOKUMENTER SEJARAH",
     "t1": "BARIS SATU",
     "t2": "BARIS DUA",
-    "watch": "SIMAK SEJARAHNYA",
-    "coverCanvasCode": "const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0f172a');g.addColorStop(1,'#7f1d1d');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);",
-    "st1Label": "OBJEK 1",
-    "st1Unicode": "1f3db",
-    "st2Label": "OBJEK 2",
-    "st2Unicode": "1f4dc"
+    "watch": "TELUSURI KISAHNYA",
+    "coverCode": "const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#111827');g.addColorStop(1,'#1f2937');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);"
   },
   "scenes": [
     {
       "part": 0,
-      "bgCanvasCode": "const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#090d16');g.addColorStop(1,'#1e293b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);",
-      "broll": null
+      "sceneCode": "const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0f172a');g.addColorStop(1,'#1e293b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);"
     }
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 3 & 4 - Generate Kode Film Background & Aset Secukupnya');
-
-  const cover = hasil.cover || {};
-  cover.sticker1 = await unduhIkonTwemoji(cover.st1Unicode);
-  cover.sticker2 = await unduhIkonTwemoji(cover.st2Unicode);
-
-  const usedUnicodes = new Set();
-  if (Array.isArray(hasil.scenes)) {
-    for (const sc of hasil.scenes) {
-      if (sc && sc.broll) {
-        let u1 = String(sc.broll.obj1Unicode || '1f4dc').toLowerCase();
-        let u2 = String(sc.broll.obj2Unicode || '1f3db').toLowerCase();
-        if (usedUnicodes.has(u1)) u1 = '1f5fa';
-        usedUnicodes.add(u1);
-        if (usedUnicodes.has(u2) || u2 === u1) u2 = '23f3';
-        usedUnicodes.add(u2);
-
-        sc.broll.svg1 = await unduhIkonTwemoji(u1);
-        sc.broll.svg2 = await unduhIkonTwemoji(u2);
-      }
-    }
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 3 & 4 - Tulis Kode Render Khusus ke scene_bundle.js');
+  if (!hasil || !Array.isArray(hasil.scenes)) {
+    throw new Error('Kode visual khusus Tahap 3 & 4 gagal dibangkitkan.');
   }
-
   return hasil;
 }
 
@@ -369,8 +339,6 @@ async function rekamDenganElevenLabs(cleanText, outMp3) {
         const buf = Buffer.from(await res.arrayBuffer());
         if (buf.length > 500) { fs.writeFileSync(outMp3, buf); return true; }
       } else {
-        const errTxt = await res.text().catch(() => '');
-        console.warn(`[ElevenLabs] HTTP ${res.status}: ${errTxt.slice(0, 120)}`);
         if (res.status === 401 || res.status === 403 || res.status === 429) return false;
       }
     } catch (e) {}
@@ -442,8 +410,6 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
   const concatList = [];
   const lineTimings = [];
   let cursorSec = 0;
-
-  // 'auto' akan menguji mesin suara di bagian 1 lalu MENGUNCI 1 mesin suara tersebut untuk seluruh 9 bagian!
   let lockedEngine = 'auto';
 
   for (let i = 0; i < lines.length; i++) {
@@ -459,18 +425,13 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
     let generated = false;
 
     if (lockedEngine === 'auto') {
-      // 1. Jika ada ELEVENLABS_API_KEY, uji dulu di bagian 1. Jika valid -> kunci ke ElevenLabs untuk semua bagian.
       if (ELEVENLABS_API_KEY) {
         if (await rekamDenganElevenLabs(cleanText, partMp3)) {
           generated = true;
           lockedEngine = 'elevenlabs';
           console.log('[VO] Mesin suara dikunci ke ElevenLabs untuk seluruh video.');
-        } else {
-          console.warn('[VO] ElevenLabs gagal/kuota habis di bagian 1, beralih ke suara tunggal cadangan...');
         }
       }
-
-      // 2. Jika belum berhasil, uji Edge-TTS. Jika berhasil -> kunci ke Edge-TTS untuk semua bagian.
       if (!generated) {
         for (let attempt = 1; attempt <= 2; attempt++) {
           if (rekamDenganEdgeTts(partTxt, partMp3, partVtt, ttsInfo.edgeVoice)) {
@@ -482,8 +443,6 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
           await tunggu(900);
         }
       }
-
-      // 3. Jika Edge-TTS juga diblokir IP server, kunci seluruh video ke 1 suara Google TTS (tl=id) dari awal sampai akhir!
       if (!generated) {
         console.warn(`[VO] Mengunci seluruh video ke 1 suara Google TTS (${ttsInfo.gttsLang})...`);
         if (await rekamDenganGoogleTtsKonsisten(cleanText, ttsInfo.gttsLang, partMp3, `p_${i}`)) {
@@ -539,17 +498,17 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
   return lineTimings;
 }
 
-/* ===== BACKSOUND RILEKS + SFX TRANSISI ===== */
+/* ===== BACKSOUND DOKUMENTER RILEKS + SFX TRANSISI HALUS ===== */
 function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   const bgmTemp = 'bgm_temp.wav';
   const sfxTemp = 'sfx_temp.wav';
   const chords = [
-    [261.63, 329.63, 392.00, 493.88],
     [220.00, 261.63, 329.63, 392.00],
     [174.61, 220.00, 261.63, 329.63],
-    [196.00, 246.94, 293.66, 329.63]
+    [196.00, 246.94, 293.66, 349.23],
+    [164.81, 196.00, 246.94, 329.63]
   ];
-  const barDur = 2.4;
+  const barDur = 2.6;
   const numBars = Math.ceil(totalLenSec / barDur);
   fs.rmSync('bgm_bars', { recursive: true, force: true });
   fs.mkdirSync('bgm_bars', { recursive: true });
@@ -558,15 +517,15 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
     const ch = chords[b];
     const barFile = path.join('bgm_bars', `bar_${b}.wav`);
     execSync(
-      `ffmpeg -y -f lavfi -i "aevalsrc='0.28*sin(2*PI*${ch[0]}*t)':s=44100:d=${barDur}" ` +
-      `-f lavfi -i "aevalsrc='0.24*sin(2*PI*${ch[1]}*t)':s=44100:d=${barDur}" ` +
-      `-f lavfi -i "aevalsrc='0.22*sin(2*PI*${ch[2]}*t)':s=44100:d=${barDur}" ` +
-      `-f lavfi -i "aevalsrc='0.20*sin(2*PI*${ch[3]}*t)':s=44100:d=${barDur}" ` +
-      `-filter_complex "[0:a]afade=t=in:ss=0:d=0.2,afade=t=out:st=${barDur - 0.35}:d=0.35[n0];` +
-      `[1:a]adelay=140|140,afade=t=in:ss=0.14:d=0.2,afade=t=out:st=${barDur - 0.35}:d=0.35[n1];` +
-      `[2:a]adelay=280|280,afade=t=in:ss=0.28:d=0.2,afade=t=out:st=${barDur - 0.35}:d=0.35[n2];` +
-      `[3:a]adelay=420|420,afade=t=in:ss=0.42:d=0.2,afade=t=out:st=${barDur - 0.35}:d=0.35[n3];` +
-      `[n0][n1][n2][n3]amix=inputs=4:normalize=0,lowpass=f=1100,aecho=0.7:0.6:300:0.3,volume=0.22[out]" ` +
+      `ffmpeg -y -f lavfi -i "aevalsrc='0.26*sin(2*PI*${ch[0]}*t)':s=44100:d=${barDur}" ` +
+      `-f lavfi -i "aevalsrc='0.22*sin(2*PI*${ch[1]}*t)':s=44100:d=${barDur}" ` +
+      `-f lavfi -i "aevalsrc='0.20*sin(2*PI*${ch[2]}*t)':s=44100:d=${barDur}" ` +
+      `-f lavfi -i "aevalsrc='0.18*sin(2*PI*${ch[3]}*t)':s=44100:d=${barDur}" ` +
+      `-filter_complex "[0:a]afade=t=in:ss=0:d=0.25,afade=t=out:st=${barDur - 0.4}:d=0.4[n0];` +
+      `[1:a]adelay=160|160,afade=t=in:ss=0.16:d=0.25,afade=t=out:st=${barDur - 0.4}:d=0.4[n1];` +
+      `[2:a]adelay=320|320,afade=t=in:ss=0.32:d=0.25,afade=t=out:st=${barDur - 0.4}:d=0.4[n2];` +
+      `[3:a]adelay=480|480,afade=t=in:ss=0.48:d=0.25,afade=t=out:st=${barDur - 0.4}:d=0.4[n3];` +
+      `[n0][n1][n2][n3]amix=inputs=4:normalize=0,lowpass=f=980,aecho=0.75:0.65:340:0.32,volume=0.20[out]" ` +
       `-map "[out]" -t ${barDur} -ar 44100 -ac 2 "${barFile}"`,
       { stdio: 'pipe' }
     );
@@ -581,13 +540,10 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
     const filters = [];
     activeTr.forEach((tr, idx) => {
       const delayMs = Math.max(0, Math.round(tr.t0 * 1000));
-      inputs.push(`-f lavfi -i "anoisesrc=color=pink:duration=0.32:amplitude=0.48"`);
-      inputs.push(`-f lavfi -i "sine=frequency=523.25:duration=0.32"`);
-      const nIdx = idx * 2 + 1, cIdx = idx * 2 + 2;
+      inputs.push(`-f lavfi -i "anoisesrc=color=pink:duration=0.36:amplitude=0.36"`);
+      const nIdx = idx + 1;
       filters.push(
-        `[${nIdx}:a]bandpass=f=680:width_type=h:w=620,afade=t=in:ss=0:d=0.07,afade=t=out:st=0.14:d=0.18,volume=0.72[w${idx}];` +
-        `[${cIdx}:a]afade=t=in:ss=0:d=0.02,afade=t=out:st=0.08:d=0.24,volume=0.09[c${idx}];` +
-        `[w${idx}][c${idx}]amix=inputs=2:normalize=0,adelay=${delayMs}|${delayMs}[s${idx}]`
+        `[${nIdx}:a]bandpass=f=520:width_type=h:w=460,afade=t=in:ss=0:d=0.10,afade=t=out:st=0.16:d=0.20,volume=0.52,adelay=${delayMs}|${delayMs}[s${idx}]`
       );
     });
     filters.push(`${['[0:a]', ...activeTr.map((_, i) => `[s${i}]`)].join('')}amix=inputs=${activeTr.length + 1}:normalize=0[sfxout]`);
@@ -599,7 +555,7 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   const voDelayMs = Math.round(COVER_HOLD_SEC * 1000);
   execSync(
     `ffmpeg -y -i "${voPath}" -i "${bgmTemp}" -i "${sfxTemp}" ` +
-    `-filter_complex "[0:a]adelay=${voDelayMs}|${voDelayMs},apad=whole_dur=${totalLenSec},volume=1.35[vo];[1:a]volume=0.95[bgm];[2:a]volume=1.0[sfx];[vo][bgm][sfx]amix=inputs=3:normalize=0,alimiter=limit=0.96[final]" ` +
+    `-filter_complex "[0:a]adelay=${voDelayMs}|${voDelayMs},apad=whole_dur=${totalLenSec},volume=1.38[vo];[1:a]volume=0.92[bgm];[2:a]volume=0.82[sfx];[vo][bgm][sfx]amix=inputs=3:normalize=0,alimiter=limit=0.96[final]" ` +
     `-map "[final]" -t ${totalLenSec} -ar 44100 -ac 2 "${outWavPath}"`,
     { stdio: 'pipe' }
   );
@@ -623,7 +579,7 @@ function mulaiServerLokal(dir) {
 
 async function kirimVideoTelegram(videoPath, data) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
-  const caption = `🎬 VIDEO SEJARAH SELESAI DIRENDER!\n\n📍 Judul: ${bersihkanMarkdown(data.title)}\n📝 ${bersihkanMarkdown(data.desc)}\n🏷️ ${bersihkanMarkdown(data.tags)}`;
+  const caption = `🎬 VIDEO DOKUMENTER SEJARAH SELESAI!\n\n📍 Judul: ${bersihkanMarkdown(data.title)}\n📝 ${bersihkanMarkdown(data.desc)}\n🏷️ ${bersihkanMarkdown(data.tags)}`;
   const form = new FormData();
   form.append('chat_id', TELEGRAM_CHAT_ID);
   form.append('caption', caption.slice(0, 1024));
@@ -671,48 +627,37 @@ async function uploadKeYouTube(videoPath, data) {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n✍️ Tahap 2-4 — Merakit naskah & adegan film khusus sesuai isi VO...`);
+    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menulis naskah & kode render visual khusus untuk "${JUDUL}"...`);
 
     const naskah = await tahap2NulisNaskah(ttsInfo);
-    const paketAdegan = await tahap3Dan4BangkitkanKodeAdeganSecukupnya(naskah, dim);
+    const paketVisual = await tahap3Dan4TulisKodeVisualKhusus(naskah, dim);
 
     const mapScene = new Map();
-    if (Array.isArray(paketAdegan.scenes)) {
-      paketAdegan.scenes.forEach(s => { if (typeof s.part === 'number') mapScene.set(s.part, s); });
+    if (Array.isArray(paketVisual.scenes)) {
+      paketVisual.scenes.forEach(s => { if (typeof s.part === 'number') mapScene.set(s.part, s.sceneCode || ''); });
     }
 
     const cleanParts = naskah.parts.filter(p => (p.role || '').toLowerCase() !== 'cta');
-    const transTypes = ['curtain_wipe', 'iris_zoom', 'flash_slide', 'curtain_wipe'];
-    const cover = paketAdegan.cover || {};
+    const cover = paketVisual.cover || {};
 
-    const lines = cleanParts.map((p, idx) => {
+    const lines = cleanParts.map((p) => {
       const role = p.role || 'story';
-      const mode = role === 'outro' ? 'outro' : (p.sceneMode || 'char_talk');
-      const sc = role === 'outro' ? 'end' : (mode === 'char_talk' ? 'char_talk' : (mode === 'bg_drama' ? 'bg_drama' : `b${idx}`));
-      const gen = mapScene.get(p.part) || {};
-      const br = (mode === 'full_broll' && gen.broll) ? gen.broll : null;
+      const vType = role === 'outro' ? 'outro' : (p.visualType || 'character_focus');
+      const code = mapScene.get(p.part) || cover.coverCode || '';
 
-      return [
-        sc,
-        'n',
-        String(p.vo || '').trim(),
-        transTypes[idx % transTypes.length],
-        {
-          brollType: br ? 'full_broll' : '',
-          bgCanvasCode: gen.bgCanvasCode || cover.coverCanvasCode || '',
-          kicker: br ? (br.kicker || '') : '',
-          title: br ? (br.title || '') : '',
-          sub: br ? (br.sub || '') : '',
-          badge1: br ? (br.obj1Label || '') : '',
-          badge2: br ? (br.obj2Label || '') : '',
-          svg1: br ? (br.svg1 || '') : '',
-          svg2: br ? (br.svg2 || '') : ''
-        }
-      ];
+      return {
+        role,
+        visualType: vType,
+        vo: String(p.vo || '').trim(),
+        charMood: p.charMood || 'explain',
+        charXRatio: Number(p.charXRatio) || 0.5,
+        charScale: Number(p.charScale) || 1.0,
+        sceneCode: code
+      };
     });
 
     let title = String(naskah.videoTitle || JUDUL).trim();
-    let tags = String(naskah.videoTags || '#sejarah #faktasejarah #ceritasejarah #youtube').trim();
+    let tags = String(naskah.videoTags || '#sejarah #faktasejarah #ceritasejarah #dokumenter #youtube').trim();
     if (dim.aspect === '9/16') {
       if (!title.toLowerCase().includes('#shorts')) title += ' #Shorts';
       if (!tags.toLowerCase().includes('#shorts')) tags += ' #Shorts';
@@ -723,17 +668,15 @@ async function uploadKeYouTube(videoPath, data) {
       desc: String(naskah.videoDesc || title).trim(),
       tags,
       src: Array.isArray(naskah.sources) && naskah.sources.length ? naskah.sources : [JUDUL, 'Arsip Sejarah'],
-      palette: Object.assign({ accent: '#38bdf8', accent2: '#facc15', text: '#ffffff' }, paketAdegan.palette || {}),
+      palette: Object.assign({ accent: '#c27838', accent2: '#e5a95c', text: '#f8fafc' }, paketVisual.palette || {}),
       tx: {
-        kicker: cover.kicker || 'KISAH SEJARAH',
+        kicker: cover.kicker || 'DOKUMENTER SEJARAH',
         t1: cover.t1 || '',
         t2: cover.t2 || '',
-        watch: cover.watch || 'SIMAK SEJARAHNYA',
-        src: paketAdegan.srcLabel || 'Sumber Sejarah'
+        watch: cover.watch || 'TELUSURI KISAHNYA',
+        src: paketVisual.srcLabel || 'Arsip & Catatan Sejarah'
       },
-      coverCanvasCode: cover.coverCanvasCode || '',
-      sticker1: cover.sticker1 || '',
-      sticker2: cover.sticker2 || '',
+      coverCode: cover.coverCode || '',
       lines,
       watermark: WATERMARK_HANDLE,
       width: dim.width,
@@ -743,9 +686,10 @@ async function uploadKeYouTube(videoPath, data) {
       charUrl: cariFileKarakter()
     };
 
-    videoData.lineTimings = await buatAudioPerBagianPresisi(videoData.lines, 'vo.mp3', ttsInfo);
+    const rawLinesForAudio = videoData.lines.map(l => [l.visualType, 'n', l.vo]);
+    videoData.lineTimings = await buatAudioPerBagianPresisi(rawLinesForAudio, 'vo.mp3', ttsInfo);
 
-    // Tulis file job terpisah (rumah kosong template.html tetap utuh & bersih!)
+    // Tulis seluruh kode render khusus video ini ke scene_bundle.js (rumah kosong template.html tetap bersih!)
     const jobJs = `window.VIDEO_JOB = ${JSON.stringify(videoData).replace(/<\/script>/gi, '<\\/script>')};\n`;
     fs.writeFileSync('scene_bundle.js', jobJs, 'utf8');
 
@@ -775,7 +719,7 @@ async function uploadKeYouTube(videoPath, data) {
       await page.screenshot({
         path: path.join('frames', `f_${String(f).padStart(5, '0')}.jpg`),
         type: 'jpeg',
-        quality: 94,
+        quality: 95,
         clip: { x: 0, y: 0, width: dim.width, height: dim.height }
       });
       if (f % 150 === 0) console.log(`Render progress: ${f}/${totalFrames} frame...`);
@@ -788,7 +732,7 @@ async function uploadKeYouTube(videoPath, data) {
     execSync(
       `ffmpeg -y -framerate ${fps} -i frames/f_%05d.jpg -i mixed_audio.wav ` +
       `-vf "scale=${dim.width}:${dim.height}:flags=lanczos,setsar=1" ` +
-      `-c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest output_final.mp4`,
+      `-c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest output_final.mp4`,
       { stdio: 'inherit' }
     );
 
