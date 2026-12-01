@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — FINAL MONETIZATION + ANTI RATE-LIMIT VISUAL) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — ANTI-PASARAN + MONETIZATION VALUE) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -93,7 +93,7 @@ async function kirimPesanTelegram(pesan) {
       });
       if (res.ok) return;
     } catch (e) {}
-    await tunggu(1000 * i);
+    await tunggu(800 * i);
   }
 }
 
@@ -102,7 +102,7 @@ async function getAvailableModels() {
   if (CACHED_MODEL_LIST) return CACHED_MODEL_LIST;
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${GEMINI_API_KEY}`, {
-      signal: AbortSignal.timeout(20000)
+      signal: AbortSignal.timeout(15000)
     });
     const json = await res.json();
     if (Array.isArray(json.models)) {
@@ -126,7 +126,7 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   }
 
   let lastErrMsg = 'Koneksi API Gemini terputus';
-  for (let putaran = 1; putaran <= 4; putaran++) {
+  for (let putaran = 1; putaran <= 3; putaran++) {
     for (const model of models) {
       try {
         console.log(`[${namaTahap}] Putaran ${putaran}: mencoba ${model}...`);
@@ -134,7 +134,7 @@ async function panggilGeminiJSON(promptText, namaTahap) {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(95000),
+          signal: AbortSignal.timeout(60000),
           body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
         });
         const json = await res.json();
@@ -151,41 +151,43 @@ async function panggilGeminiJSON(promptText, namaTahap) {
         lastErrMsg = `${err.message}${err.cause ? ' (' + err.cause.message + ')' : ''}`;
       }
     }
-    await tunggu(3000 * putaran);
+    await tunggu(1500 * putaran);
   }
   throw new Error(`${namaTahap}: ${lastErrMsg}`);
 }
 
-/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS + B-ROLL KONDISIONAL ===== */
+/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS + INSIGHT CARD MONETISASI ===== */
 async function tahap2NulisNaskahTerkunci(ttsInfo) {
   const prompt = `Kamu adalah sejarawan, penulis naskah dokumenter edukasi, dan sutradara visual sinematik.
 Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tugasmu adalah menyusun naskah VO 9 bagian yang bernilai edukasi tinggi (memuat fakta kronologis nyata, analisis sebab-akibat, dampak sejarah, dan refleksi bermakna agar 100% orisinal dan layak monetisasi), serta menentukan B-Roll kondisional per kalimat!
+Tugasmu menyusun naskah VO 9 bagian yang mengalir santai seperti bercerita langsung (tidak kaku/robotik) namun kaya nilai edukasi (fakta kronologis nyata, analisis sebab-akibat, dan refleksi) agar 100% layak monetisasi YouTube!
 
-ATURAN NASKAH VO (BERBOBOT EDUKASI & ANALISIS):
+ATURAN NASKAH VO (LUWES, MENGALIR & BERBOBOT):
 - Alur 9 bagian:
-  * Part 0-1: Hook peristiwa pemicu + konteks tahun/tempat nyata.
-  * Part 2-4: Fakta kunci, taktik/teknologi/keputusan penting, dan analisis mengapa hal itu mengubah jalannya sejarah.
-  * Part 5-7: Titik balik krisis, dampak kemanusiaan/peradaban, dan fakta menarik yang jarang disadari.
-  * Part 8: Kesimpulan reflektif & pelajaran sejarah yang relevan hingga kini.
-- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator santai, tegas, manusiawi, dan mengambil napas.
-- DILARANG memasukkan iklan/CTA "cek link di bio" atau promosi tools apa pun.
+  * Part 0-1 (HOOK): Fakta pembuka yang mengejutkan + konteks tahun & tempat nyata.
+  * Part 2-4 (FAKTA): Rangkaian peristiwa penting, tokoh/teknologi, dan bukti sejarahnya.
+  * Part 5-7 (ANALISIS): Analisis kritis mengapa peristiwa itu terjadi, titik balik, dan dampak nyatanya.
+  * Part 8 (REFLEKSI): Kesimpulan bermakna & pelajaran sejarah yang masih relevan hari ini.
+- Gunakan gaya bahasa bertutur yang alami, sisipkan koma (',') dan elipsis ('...') di titik jeda napas agar suara narator ekspresif dan tidak kaku.
+- DILARANG memasukkan CTA/iklan "cek link di bio" atau promosi tools apa pun.
 - Panjang tiap bagian 9-13 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
 
-ATURAN B-ROLL vs FULL BACKGROUND PER KALIMAT:
+ATURAN VISUAL PER KALIMAT (ANTI-PASARAN):
 - Untuk SETIAP part (0 sampai 8):
-  1. **"eraStamp"**: Penanda kronologi & lokasi singkat dalam Bahasa ${BAHASA} untuk ditampilkan di pojok atas layar (contoh: "1914 • SARAJEVO", "2010 • TANAH KARO", atau "ANALISIS SEJARAH"). Maksimal 24 karakter!
-  2. **"useBroll"**: WAJIB set \`true\` pada **tepat 4 part** (misalnya part 2, 3, 5, 6) yang menyebut objek/artefak/tokoh/alat/fenomena konkret yang kuat divisualkan sebagai kartu B-Roll close-up; dan set \`false\` pada 5 part sisanya (part 0, 1, 4, 7, 8) agar Full Background yang mengambil alih panggung!
-  3. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up detail objek/fenomena tersebut (Bahasa Inggris, 18-28 kata, tanpa teks); jika \`false\`, isi \`""\`.
-  4. **"brollBadge"**: Jika \`useBroll: true\`, nama singkat objek dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
-  5. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata, BERBEDA-BEDA & SPESIFIK tiap part): Lukisan digital dokumenter sinematik semi-realistis yang menggambarkan persis suasana kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
-  6. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
-  7. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
-  8. **"mood"**: ("dramatic", "ponder", "explain", "warm").
-  9. **"charSide"**: ("left", "center", "right") bervariasi antar-part.
-  10. **"charScale"**: (0.86 sampai 0.92).
+  1. **"chapterTag"**: Pilih salah satu babak alur: "HOOK" (part 0-1), "FAKTA" (part 2-4), "ANALISIS" (part 5-7), "REFLEKSI" (part 8).
+  2. **"eraStamp"**: Penanda kronologi & lokasi singkat dalam Bahasa ${BAHASA} (contoh: "1914 • SARAJEVO", "1503 • FLORENCE"). Maksimal 24 karakter!
+  3. **"useBroll"**: Set \`true\` pada **3-4 part** yang menyebut objek/artefak/tokoh/alat/fenomena konkret sebagai kartu B-Roll close-up; set \`false\` pada part lainnya agar Full Background tampil utuh!
+  4. **"insightNote"**: HANYA pada **1 part analisis kunci** (misalnya part 5 atau 6 saat \`useBroll: false\`), isi catatan analisis singkat 1 kalimat (maksimal 58 karakter, contoh: "Faktor Kunci: Isolasi ekonomi memicu krisis berantai") untuk ditampilkan sebagai Kartu Analisis Kritis; di part lain isi \`""\`.
+  5. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up detail objek/fenomena tersebut (Bahasa Inggris, 18-28 kata, tanpa teks); jika \`false\`, isi \`""\`.
+  6. **"brollBadge"**: Jika \`useBroll: true\`, nama singkat objek dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
+  7. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata, BERBEDA-BEDA & SPESIFIK tiap part): Lukisan digital dokumenter sinematik semi-realistis sesuai kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
+  8. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
+  9. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
+  10. **"mood"**: ("dramatic", "ponder", "explain", "warm").
+  11. **"charSide"**: ("left", "center", "right") bervariasi antar-part.
+  12. **"charScale"**: (0.86 sampai 0.92).
 
 KELUARKAN HANYA JSON MURNI:
 {
@@ -210,8 +212,10 @@ KELUARKAN HANYA JSON MURNI:
   "parts": [
     {
       "part": 0,
+      "chapterTag": "HOOK",
       "eraStamp": "TAHUN • LOKASI",
       "useBroll": false,
+      "insightNote": "",
       "sceneKey": "char_talk",
       "mood": "dramatic",
       "charSide": "left",
@@ -227,14 +231,14 @@ KELUARKAN HANYA JSON MURNI:
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Edukatif & B-Roll Kondisional');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Edukatif & Analisis Kritis');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR ANTI RATE-LIMIT ===== */
+/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR GESIT ===== */
 async function discoverImageModels() {
   const allModels = await getAvailableModels();
   const genContentImg = [];
@@ -257,7 +261,7 @@ async function discoverImageModels() {
 async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, seedNum) {
   const models = ['flux', 'turbo'];
   for (const m of models) {
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const curSeed = seedNum + attempt * 29;
         const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&enhance=false&seed=${curSeed}`;
@@ -266,7 +270,7 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
             'User-Agent': `Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/12${attempt}.0.0.0 Safari/537.36`,
             'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
           },
-          signal: AbortSignal.timeout(55000)
+          signal: AbortSignal.timeout(28000)
         });
         if (res.ok) {
           const ctype = res.headers.get('content-type') || '';
@@ -279,7 +283,7 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
           }
         }
       } catch (e) {}
-      await tunggu(2200 * attempt);
+      await tunggu(1100 * attempt);
     }
   }
   return false;
@@ -295,7 +299,7 @@ async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, 
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(35000),
+          signal: AbortSignal.timeout(22000),
           body: JSON.stringify({
             contents: [{ parts: [{ text: fullPrompt }] }],
             generationConfig: { responseModalities: ['IMAGE'] }
@@ -319,7 +323,7 @@ async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, 
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(35000),
+          signal: AbortSignal.timeout(22000),
           body: JSON.stringify({
             instances: [{ prompt: fullPrompt }],
             parameters: { sampleCount: 1, aspectRatio }
@@ -358,7 +362,7 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
     naskah.coverBgPrompt || `Historical documentary painting of ${JUDUL}`,
     coverBgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed, imgModels, stateFlags
   );
-  await tunggu(2000);
+  await tunggu(900);
 
   const validBgPool = okCoverBg ? [coverBgFile] : [];
   const sceneAssets = [];
@@ -376,7 +380,7 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
       bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 137, imgModels, stateFlags
     );
     if (okBg) validBgPool.push(bgFile);
-    await tunggu(2200);
+    await tunggu(950);
 
     let brollUrl = '';
     if (wantsBroll) {
@@ -391,7 +395,7 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
       } else {
         console.log(`  -> B-Roll skip, otomatis digantikan oleh Full Background.`);
       }
-      await tunggu(2200);
+      await tunggu(950);
     }
 
     const fallbackBg = validBgPool.length > 0 ? validBgPool[i % validBgPool.length] : '';
@@ -511,14 +515,14 @@ async function rekamDenganElevenLabs(cleanText, outMp3) {
         if (res.status === 401 || res.status === 403 || res.status === 429) return false;
       }
     } catch (e) {}
-    await tunggu(800);
+    await tunggu(600);
   }
   return false;
 }
 
 function rekamDenganEdgeTts(partTxt, outMp3, outVtt, edgeVoice) {
   try {
-    execSync(`edge-tts --voice "${edgeVoice}" --rate="-11%" --pitch="-1Hz" --file "${partTxt}" --write-media "${outMp3}" --write-subtitles "${outVtt}"`, { stdio: 'pipe', timeout: 25000 });
+    execSync(`edge-tts --voice "${edgeVoice}" --rate="-11%" --pitch="-1Hz" --file "${partTxt}" --write-media "${outMp3}" --write-subtitles "${outVtt}"`, { stdio: 'pipe', timeout: 22000 });
     return fs.existsSync(outMp3) && fs.statSync(outMp3).size > 500;
   } catch (e) {
     return false;
@@ -556,7 +560,7 @@ async function rekamDenganGoogleTtsKonsisten(cleanText, lang, outMp3, prefixId) 
           }
         }
       } catch (e) {}
-      await tunggu(800 * attempt);
+      await tunggu(600 * attempt);
     }
     if (!ok) return false;
     chunkFiles.push(cFile);
@@ -608,7 +612,7 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
             lockedEngine = 'edge';
             break;
           }
-          await tunggu(900);
+          await tunggu(700);
         }
       }
       if (!generated) {
@@ -625,7 +629,7 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
           generated = true;
           break;
         }
-        await tunggu(1200 * attempt);
+        await tunggu(900 * attempt);
       }
     } else if (lockedEngine === 'google') {
       generated = await rekamDenganGoogleTtsKonsisten(cleanText, ttsInfo.gttsLang, partMp3, `p_${i}`);
@@ -657,7 +661,7 @@ async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
       cursorSec += PAUSE_BETWEEN_PARTS;
     }
 
-    await tunggu(300);
+    await tunggu(200);
   }
 
   fs.writeFileSync('vo_concat.txt', concatList.join('\n'), 'utf8');
@@ -771,7 +775,7 @@ async function kirimVideoTelegram(videoPath, data) {
     } catch (e) {
       console.warn(`[Tahap 6] Gagal kirim Telegram percobaan ${attempt}: ${e.message}`);
     }
-    await tunggu(3000 * attempt);
+    await tunggu(2000 * attempt);
   }
   await kirimPesanTelegram(`⚠️ Video selesai dirender (${bersihkanMarkdown(data.title)}), namun koneksi ke Telegram terputus saat mengunggah file.`);
 }
@@ -822,7 +826,7 @@ async function uploadKeYouTube(videoPath, data) {
     } catch (err) {
       console.warn(`[YouTube] Percobaan ${attempt} gagal: ${err.message}`);
     }
-    await tunggu(3000 * attempt);
+    await tunggu(2000 * attempt);
   }
 }
 
@@ -841,8 +845,11 @@ async function uploadKeYouTube(videoPath, data) {
       const aObj = assets.sceneAssets[idx] || {};
       const hasBroll = Boolean(aObj.useBroll && aObj.brollUrl);
       const scKey = p.sceneKey || (idx === naskah.parts.length - 1 ? 'end' : (hasBroll ? `b${(idx % 6) + 1}` : 'char_talk'));
+      const fallbackChap = idx <= 1 ? 'HOOK' : (idx <= 4 ? 'FAKTA' : (idx <= 7 ? 'ANALISIS' : 'REFLEKSI'));
       const meta = {
+        chapterTag: String(p.chapterTag || fallbackChap).trim().toUpperCase(),
         eraStamp: String(p.eraStamp || '').trim(),
+        insightNote: String(p.insightNote || '').trim(),
         useBroll: hasBroll,
         bgImgUrl: aObj.bgUrl || assets.coverBgUrl || '',
         brollImgUrl: hasBroll ? aObj.brollUrl : '',
@@ -912,7 +919,7 @@ async function uploadKeYouTube(videoPath, data) {
       await page.screenshot({
         path: path.join('frames', `f_${String(f).padStart(5, '0')}.jpg`),
         type: 'jpeg',
-        quality: 95,
+        quality: 88,
         clip: { x: 0, y: 0, width: dim.width, height: dim.height }
       });
       if (f % 150 === 0) console.log(`Render progress: ${f}/${totalFrames} frame...`);
