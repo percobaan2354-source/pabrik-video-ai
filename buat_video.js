@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — MONETIZATION-SAFE DOCUMENTARY + B-ROLL KONDISIONAL) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — FINAL MONETIZATION + ANTI RATE-LIMIT VISUAL) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -156,7 +156,7 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`${namaTahap}: ${lastErrMsg}`);
 }
 
-/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS (LOLOS MONETISASI) + B-ROLL KONDISIONAL ===== */
+/* ===== TAHAP 2: NASKAH EDUKATIF ANALITIS + B-ROLL KONDISIONAL ===== */
 async function tahap2NulisNaskahTerkunci(ttsInfo) {
   const prompt = `Kamu adalah sejarawan, penulis naskah dokumenter edukasi, dan sutradara visual sinematik.
 Judul: "${JUDUL}"
@@ -176,11 +176,11 @@ ATURAN NASKAH VO (BERBOBOT EDUKASI & ANALISIS):
 
 ATURAN B-ROLL vs FULL BACKGROUND PER KALIMAT:
 - Untuk SETIAP part (0 sampai 8):
-  1. **"eraStamp"**: Penanda kronologi & lokasi singkat dalam Bahasa ${BAHASA} untuk ditampilkan di pojok atas layar (contoh: "1914 • SARAJEVO", "ABAD KE-14 • TROWULAN", atau "DAMPAK SEJARAH"). Maksimal 24 karakter!
-  2. **"useBroll"**: Set \`true\` HANYA pada 4-5 part yang kalimatnya menyebut objek/artefak/tokoh/senjata/teknologi konkret yang kuat divisualkan sebagai B-Roll close-up; set \`false\` pada part suasana luas/naratif/penutup agar Full Background yang mengambil alih!
+  1. **"eraStamp"**: Penanda kronologi & lokasi singkat dalam Bahasa ${BAHASA} untuk ditampilkan di pojok atas layar (contoh: "1914 • SARAJEVO", "2010 • TANAH KARO", atau "ANALISIS SEJARAH"). Maksimal 24 karakter!
+  2. **"useBroll"**: WAJIB set \`true\` pada **tepat 4 part** (misalnya part 2, 3, 5, 6) yang menyebut objek/artefak/tokoh/alat/fenomena konkret yang kuat divisualkan sebagai kartu B-Roll close-up; dan set \`false\` pada 5 part sisanya (part 0, 1, 4, 7, 8) agar Full Background yang mengambil alih panggung!
   3. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up detail objek/fenomena tersebut (Bahasa Inggris, 18-28 kata, tanpa teks); jika \`false\`, isi \`""\`.
   4. **"brollBadge"**: Jika \`useBroll: true\`, nama singkat objek dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
-  5. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata): Lukisan digital dokumenter sinematik semi-realistis yang menggambarkan persis suasana kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
+  5. **"bgPrompt"**: Wajib diisi untuk SEMUA part (Bahasa Inggris, 18-30 kata, BERBEDA-BEDA & SPESIFIK tiap part): Lukisan digital dokumenter sinematik semi-realistis yang menggambarkan persis suasana kalimat "vo" part tersebut, pencahayaan dramatis, tanpa teks/tulisan.
   6. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
   7. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
   8. **"mood"**: ("dramatic", "ponder", "explain", "warm").
@@ -234,7 +234,7 @@ KELUARKAN HANYA JSON MURNI:
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR ===== */
+/* ===== TAHAP 3 & 4: DUAL AI IMAGE GENERATOR ANTI RATE-LIMIT ===== */
 async function discoverImageModels() {
   const allModels = await getAvailableModels();
   const genContentImg = [];
@@ -257,25 +257,29 @@ async function discoverImageModels() {
 async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, seedNum) {
   const models = ['flux', 'turbo'];
   for (const m of models) {
-    for (let attempt = 1; attempt <= 4; attempt++) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
       try {
-        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&seed=${seedNum + attempt * 17}`;
+        const curSeed = seedNum + attempt * 29;
+        const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&enhance=false&seed=${curSeed}`;
         const res = await fetch(url, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-          signal: AbortSignal.timeout(50000)
+          headers: {
+            'User-Agent': `Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/12${attempt}.0.0.0 Safari/537.36`,
+            'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
+          },
+          signal: AbortSignal.timeout(55000)
         });
         if (res.ok) {
           const ctype = res.headers.get('content-type') || '';
           if (ctype.includes('image')) {
             const buf = Buffer.from(await res.arrayBuffer());
-            if (buf.length > 5000) {
+            if (buf.length > 6500) {
               fs.writeFileSync(outFilePath, buf);
               return true;
             }
           }
         }
       } catch (e) {}
-      await tunggu(1400 * attempt);
+      await tunggu(2200 * attempt);
     }
   }
   return false;
@@ -354,9 +358,9 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
     naskah.coverBgPrompt || `Historical documentary painting of ${JUDUL}`,
     coverBgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed, imgModels, stateFlags
   );
-  await tunggu(800);
+  await tunggu(2000);
 
-  let lastValidBg = okCoverBg ? coverBgFile : '';
+  const validBgPool = okCoverBg ? [coverBgFile] : [];
   const sceneAssets = [];
 
   for (let i = 0; i < naskah.parts.length; i++) {
@@ -369,40 +373,41 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
 
     const okBg = await generateSingleAiImage(
       p.bgPrompt || naskah.coverBgPrompt,
-      bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 100, imgModels, stateFlags
+      bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 137, imgModels, stateFlags
     );
-    if (okBg) lastValidBg = bgFile;
-    await tunggu(900);
+    if (okBg) validBgPool.push(bgFile);
+    await tunggu(2200);
 
     let brollUrl = '';
     if (wantsBroll) {
       const brollFile = `gen_assets/part_${i}_broll.jpg`;
       const okBroll = await generateSingleAiImage(
         p.brollPrompt,
-        brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 100 + 41, imgModels, stateFlags
+        brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 137 + 53, imgModels, stateFlags
       );
       if (okBroll) {
         brollUrl = brollFile;
         console.log(`  -> B-Roll berhasil dilukis: ${brollFile}`);
       } else {
-        console.log(`  -> B-Roll gagal/skip, otomatis digantikan oleh Full Background.`);
+        console.log(`  -> B-Roll skip, otomatis digantikan oleh Full Background.`);
       }
-      await tunggu(900);
+      await tunggu(2200);
     }
 
+    const fallbackBg = validBgPool.length > 0 ? validBgPool[i % validBgPool.length] : '';
     sceneAssets.push({
       useBroll: Boolean(brollUrl),
-      bgUrl: okBg ? bgFile : lastValidBg,
+      bgUrl: okBg ? bgFile : fallbackBg,
       brollUrl
     });
   }
 
-  if (!okCoverBg && lastValidBg && fs.existsSync(lastValidBg)) {
-    fs.copyFileSync(lastValidBg, coverBgFile);
+  if (!okCoverBg && validBgPool.length > 0 && fs.existsSync(validBgPool[0])) {
+    fs.copyFileSync(validBgPool[0], coverBgFile);
   }
 
   return {
-    coverBgUrl: fs.existsSync(coverBgFile) ? coverBgFile : lastValidBg,
+    coverBgUrl: fs.existsSync(coverBgFile) ? coverBgFile : (validBgPool[0] || ''),
     sceneAssets
   };
 }
