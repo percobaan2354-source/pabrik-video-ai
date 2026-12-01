@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — B-ROLL KONDISIONAL CERDAS + ANTI RATE-LIMIT) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — ANTI FETCH FAILED + AUTO-RETRY TELEGRAM/YOUTUBE) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -18,6 +18,7 @@ const YT_REFRESH_TOKEN = process.env.YT_REFRESH_TOKEN || '';
 
 const COVER_HOLD_SEC = 1.75;
 const PAUSE_BETWEEN_PARTS = 0.36;
+let CURRENT_STAGE = 'Tahap 1 - Inisialisasi';
 
 if (!GEMINI_API_KEY) {
   console.error('ERROR: GEMINI_API_KEY belum diisi di Secrets!');
@@ -26,6 +27,7 @@ if (!GEMINI_API_KEY) {
 
 /* ===== TAHAP 1: TERIMA PERINTAH & JUDUL DARI TELEGRAM ===== */
 function tahap1TerimaJudul() {
+  CURRENT_STAGE = 'Tahap 1 - Terima Perintah';
   const dariArgv = process.argv.slice(2).join(' ');
   const dariEnv = process.env.INPUT_JUDUL || process.env.JUDUL || process.env.TOPIC || process.env.TEXT || process.env.PROMPT || '';
   let teks = (dariEnv || dariArgv || '').trim();
@@ -81,20 +83,27 @@ const bersihkanMarkdown = (str) => String(str || '').replace(/[_*`\[\]]/g, '');
 
 async function kirimPesanTelegram(pesan) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
-  try {
-    await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: bersihkanMarkdown(pesan) })
-    });
-  } catch (e) {}
+  for (let i = 1; i <= 3; i++) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: bersihkanMarkdown(pesan) })
+      });
+      if (res.ok) return;
+    } catch (e) {}
+    await tunggu(1000 * i);
+  }
 }
 
 let CACHED_MODEL_LIST = null;
 async function getAvailableModels() {
   if (CACHED_MODEL_LIST) return CACHED_MODEL_LIST;
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${GEMINI_API_KEY}`);
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${GEMINI_API_KEY}`, {
+      signal: AbortSignal.timeout(20000)
+    });
     const json = await res.json();
     if (Array.isArray(json.models)) {
       CACHED_MODEL_LIST = json.models;
@@ -105,6 +114,7 @@ async function getAvailableModels() {
 }
 
 async function panggilGeminiJSON(promptText, namaTahap) {
+  CURRENT_STAGE = namaTahap;
   let models = ['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-2.0-flash', 'gemini-flash-latest'];
   const allModels = await getAvailableModels();
   if (allModels.length > 0) {
@@ -115,7 +125,8 @@ async function panggilGeminiJSON(promptText, namaTahap) {
     if (valid.length > 0) models = [...new Set([...models, ...valid])];
   }
 
-  for (let putaran = 1; putaran <= 3; putaran++) {
+  let lastErrMsg = 'Koneksi API Gemini terputus';
+  for (let putaran = 1; putaran <= 4; putaran++) {
     for (const model of models) {
       try {
         console.log(`[${namaTahap}] Putaran ${putaran}: mencoba ${model}...`);
@@ -133,12 +144,16 @@ async function panggilGeminiJSON(promptText, namaTahap) {
           const akhir = raw.lastIndexOf('}');
           if (awal !== -1 && akhir !== -1) raw = raw.slice(awal, akhir + 1);
           return JSON.parse(raw);
+        } else if (json.error) {
+          lastErrMsg = json.error.message || JSON.stringify(json.error);
         }
-      } catch (err) {}
+      } catch (err) {
+        lastErrMsg = `${err.message}${err.cause ? ' (' + err.cause.message + ')' : ''}`;
+      }
     }
-    await tunggu(2500);
+    await tunggu(3000 * putaran);
   }
-  throw new Error(`Gagal menjalankan ${namaTahap} dari Gemini API.`);
+  throw new Error(`${namaTahap}: ${lastErrMsg}`);
 }
 
 /* ===== TAHAP 2: TULIS NASKAH + KEPUTUSAN B-ROLL vs BACKGROUND PENUH PER KALIMAT ===== */
@@ -321,6 +336,7 @@ async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, 
 }
 
 async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
+  CURRENT_STAGE = 'Tahap 3 & 4 - Generate Ilustrasi Adegan';
   fs.rmSync('gen_assets', { recursive: true, force: true });
   fs.mkdirSync('gen_assets', { recursive: true });
 
@@ -377,7 +393,9 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
     });
   }
 
-  if (!okCoverBg && lastValidBg) fs.copyFileSync(lastValidBg, coverBgFile);
+  if (!okCoverBg && lastValidBg && fs.existsSync(lastValidBg)) {
+    fs.copyFileSync(lastValidBg, coverBgFile);
+  }
 
   return {
     coverBgUrl: fs.existsSync(coverBgFile) ? coverBgFile : lastValidBg,
@@ -546,6 +564,7 @@ async function rekamDenganGoogleTtsKonsisten(cleanText, lang, outMp3, prefixId) 
 }
 
 async function buatAudioPerBagianPresisi(lines, outPath, ttsInfo) {
+  CURRENT_STAGE = 'Tahap 4B - Rekam Suara Narator';
   fs.rmSync('vo_parts', { recursive: true, force: true });
   fs.mkdirSync('vo_parts', { recursive: true });
 
@@ -700,7 +719,7 @@ function mixAudioWithBgmAndSfx(voPath, sceneTimes, totalLenSec, outWavPath) {
   );
 }
 
-/* ===== SERVER LOKAL, TELEGRAM & YOUTUBE ===== */
+/* ===== SERVER LOKAL, TELEGRAM & YOUTUBE (DENGAN AUTO-RETRY ANTI FETCH FAILED) ===== */
 function mulaiServerLokal(dir) {
   const mime = { '.html': 'text/html', '.js': 'application/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
   const server = http.createServer((req, res) => {
@@ -717,47 +736,85 @@ function mulaiServerLokal(dir) {
 }
 
 async function kirimVideoTelegram(videoPath, data) {
+  CURRENT_STAGE = 'Tahap 6 - Kirim Video ke Telegram';
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   const caption = `🎬 VIDEO DOKUMENTER SEJARAH SELESAI!\n\n📍 Judul: ${bersihkanMarkdown(data.title)}\n📝 ${bersihkanMarkdown(data.desc)}\n🏷️ ${bersihkanMarkdown(data.tags)}`;
-  const form = new FormData();
-  form.append('chat_id', TELEGRAM_CHAT_ID);
-  form.append('caption', caption.slice(0, 1024));
-  form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'video_sejarah.mp4');
-  await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo`, { method: 'POST', body: form });
+
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      console.log(`[Tahap 6] Mengirim video ke Telegram (percobaan ${attempt}/4)...`);
+      const form = new FormData();
+      form.append('chat_id', TELEGRAM_CHAT_ID);
+      form.append('caption', caption.slice(0, 1024));
+      form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'video_sejarah.mp4');
+
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(90000),
+        body: form
+      });
+      if (res.ok) {
+        console.log('[Tahap 6] Video berhasil terkirim ke Telegram!');
+        return;
+      }
+      const errTxt = await res.text().catch(() => '');
+      console.warn(`[Tahap 6] Respon Telegram (${res.status}): ${errTxt}`);
+    } catch (e) {
+      console.warn(`[Tahap 6] Gagal kirim Telegram percobaan ${attempt}: ${e.message}`);
+    }
+    await tunggu(3000 * attempt);
+  }
+  await kirimPesanTelegram(`⚠️ Video selesai dirender (${bersihkanMarkdown(data.title)}), namun koneksi ke Telegram terputus saat mengunggah file.`);
 }
 
 async function uploadKeYouTube(videoPath, data) {
+  CURRENT_STAGE = 'Tahap 6 - Upload ke YouTube';
   if (!YT_CLIENT_ID || !YT_CLIENT_SECRET || !YT_REFRESH_TOKEN) return;
-  try {
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: YT_CLIENT_ID, client_secret: YT_CLIENT_SECRET, refresh_token: YT_REFRESH_TOKEN, grant_type: 'refresh_token' })
-    });
-    const tokenData = await tokenRes.json();
-    if (!tokenData.access_token) return;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(25000),
+        body: new URLSearchParams({ client_id: YT_CLIENT_ID, client_secret: YT_CLIENT_SECRET, refresh_token: YT_REFRESH_TOKEN, grant_type: 'refresh_token' })
+      });
+      const tokenData = await tokenRes.json();
+      if (!tokenData.access_token) return;
 
-    const fileSize = fs.statSync(videoPath).size;
-    const initRes = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${tokenData.access_token}`,
-        'Content-Type': 'application/json',
-        'X-Upload-Content-Length': fileSize,
-        'X-Upload-Content-Type': 'video/mp4'
-      },
-      body: JSON.stringify({
-        snippet: { title: data.title.slice(0, 100), description: `${data.desc}\n\n${data.tags}`, tags: data.tags.replace(/#/g, '').split(/\s+/).filter(Boolean), categoryId: '27' },
-        status: { privacyStatus: 'public', selfDeclaredMadeForKids: false }
-      })
-    });
-    const uploadUrl = initRes.headers.get('location');
-    if (!uploadUrl) return;
+      const fileSize = fs.statSync(videoPath).size;
+      const initRes = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
+        method: 'POST',
+        signal: AbortSignal.timeout(30000),
+        headers: {
+          'Authorization': `Bearer ${tokenData.access_token}`,
+          'Content-Type': 'application/json',
+          'X-Upload-Content-Length': fileSize,
+          'X-Upload-Content-Type': 'video/mp4'
+        },
+        body: JSON.stringify({
+          snippet: { title: data.title.slice(0, 100), description: `${data.desc}\n\n${data.tags}`, tags: data.tags.replace(/#/g, '').split(/\s+/).filter(Boolean), categoryId: '27' },
+          status: { privacyStatus: 'public', selfDeclaredMadeForKids: false }
+        })
+      });
+      const uploadUrl = initRes.headers.get('location');
+      if (!uploadUrl) return;
 
-    const upRes = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Length': fileSize, 'Content-Type': 'video/mp4' }, body: fs.readFileSync(videoPath) });
-    const upData = await upRes.json();
-    if (upData.id) await kirimPesanTelegram(`✅ BERHASIL UPLOAD KE YOUTUBE!\nhttps://youtu.be/${upData.id}`);
-  } catch (err) {}
+      const upRes = await fetch(uploadUrl, {
+        method: 'PUT',
+        signal: AbortSignal.timeout(120000),
+        headers: { 'Content-Length': fileSize, 'Content-Type': 'video/mp4' },
+        body: fs.readFileSync(videoPath)
+      });
+      const upData = await upRes.json();
+      if (upData.id) {
+        await kirimPesanTelegram(`✅ BERHASIL UPLOAD KE YOUTUBE!\nhttps://youtu.be/${upData.id}`);
+        return;
+      }
+    } catch (err) {
+      console.warn(`[YouTube] Percobaan ${attempt} gagal: ${err.message}`);
+    }
+    await tunggu(3000 * attempt);
+  }
 }
 
 /* ===== EKSEKUSI UTAMA TAHAP 1 -> 2 -> 3 & 4 -> 5 -> 6 ===== */
@@ -816,6 +873,7 @@ async function uploadKeYouTube(videoPath, data) {
 
     videoData.lineTimings = await buatAudioPerBagianPresisi(videoData.lines, 'vo.mp3', ttsInfo);
 
+    CURRENT_STAGE = 'Tahap 5 - Render Video MP4';
     const jobJs = `window.VIDEO_JOB = ${JSON.stringify(videoData).replace(/<\/script>/gi, '<\\/script>')};\n`;
     fs.writeFileSync('scene_bundle.js', jobJs, 'utf8');
 
@@ -824,7 +882,6 @@ async function uploadKeYouTube(videoPath, data) {
       .replace('__ASPECT__', () => dim.aspect);
     fs.writeFileSync('render_job.html', tpl, 'utf8');
 
-    // Tahap 5: Render Video
     const { server, port } = await mulaiServerLokal(process.cwd());
     const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] });
     const page = await browser.newPage({ viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1 });
@@ -862,14 +919,14 @@ async function uploadKeYouTube(videoPath, data) {
       { stdio: 'inherit' }
     );
 
-    // Tahap 6: Kirim Telegram & Upload YouTube
     await kirimVideoTelegram('output_final.mp4', videoData);
     await uploadKeYouTube('output_final.mp4', videoData);
 
     console.log('=== TAHAP 1-6 SELESAI 100%! ===');
   } catch (err) {
-    console.error('TERJADI ERROR:', err);
-    await kirimPesanTelegram(`❌ GAGAL RENDER VIDEO!\nError: ${err.message}`);
+    console.error(`TERJADI ERROR PADA [${CURRENT_STAGE}]:`, err);
+    const detailCause = err.cause ? ` (${err.cause.message || err.cause})` : '';
+    await kirimPesanTelegram(`❌ GAGAL RENDER VIDEO!\nTahap: ${CURRENT_STAGE}\nError: ${err.message}${detailCause}`);
     process.exit(1);
   }
 })();
