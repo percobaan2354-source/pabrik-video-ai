@@ -27,6 +27,34 @@ jobs:
       - name: Ambil file pabrik dari repository
         uses: actions/checkout@v4
 
+      - name: Cek Gembok Upload (Blokir jika video lama belum selesai di-upload)
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - << 'EOF'
+          import os, json, urllib.request
+
+          if os.path.exists("upload_lock.json"):
+              data = json.load(open("upload_lock.json", "r", encoding="utf-8"))
+              if data.get("locked"):
+                  belum = [k.upper() for k, v in data.get("platforms", {}).items() if not v]
+                  if belum:
+                      judul = data.get("title", "-")
+                      msg = (
+                          f"🔒 *DIBLOKIR! SISTEM TERKUNCI*\n\n"
+                          f"Video sebelumnya (*{judul}*) belum selesai di-upload ke:\n"
+                          f"❌ *{', '.join(belum)}*\n\n"
+                          f"Upload dulu, lalu buka kunci lewat workflow *Konfirmasi Upload* di GitHub Actions!"
+                      )
+                      url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
+                      payload = json.dumps({"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": msg, "parse_mode": "Markdown"}).encode()
+                      req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+                      try: urllib.request.urlopen(req, timeout=15)
+                      except Exception: pass
+                      raise SystemExit("TERKUNCI: Selesaikan upload 5 platform terlebih dahulu!")
+          EOF
+
       - name: Siapkan Node.js
         uses: actions/setup-node@v4
         with:
@@ -39,7 +67,7 @@ jobs:
 
       - name: Install mesin suara, FFmpeg, dan browser render
         run: |
-          pip install edge-tts requests
+          pip install edge-tts
           sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
           npm install
           npx playwright install chromium
@@ -59,54 +87,45 @@ jobs:
           node -e 'const fs=require("fs");let h=fs.readFileSync("template.html","utf8");h=h.replace(/__PIXABAY_API_KEY__/g,process.env.PIXABAY_API_KEY||"");fs.writeFileSync("template.html",h);'
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1280x24" node buat_video.js
 
-      - name: Upload otomatis ke YouTube via Upload-Post
+      - name: Kunci Sistem & Kirim Checklist 5 Platform ke Telegram
         env:
-          UPLOAD_POST_API_KEY: ${{ secrets.UPLOAD_POST_API_KEY }}
-          UPLOAD_POST_USER: ${{ secrets.UPLOAD_POST_USER }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           INPUT_JUDUL: ${{ github.event.inputs.judul }}
         run: |
           python3 - << 'EOF'
-          import os, glob, json, requests
+          import os, json, urllib.request
 
-          mp4_files = sorted(glob.glob("**/*.mp4", recursive=True), key=os.path.getmtime, reverse=True)
-          if not mp4_files:
-              raise RuntimeError("File video .mp4 hasil render tidak ditemukan!")
-          video_path = mp4_files[0]
-          print(f"Mengunggah file: {video_path}")
+          judul = os.environ.get("INPUT_JUDUL", "Video Baru").strip()
+          lock_data = {
+              "locked": True,
+              "title": judul,
+              "platforms": {
+                  "yt": False,
+                  "tiktok": False,
+                  "ig": False,
+                  "fb": False,
+                  "threads": False
+              }
+          }
+          with open("upload_lock.json", "w", encoding="utf-8") as f:
+              json.dump(lock_data, f, indent=2)
 
-          raw_title = os.environ.get("INPUT_JUDUL", "Fakta Sejarah Menarik").strip()
-          desc = f"{raw_title}\n\n#Shorts #Sejarah #FaktaUnik"
-
-          if os.path.exists("scene_bundle.js"):
-              try:
-                  txt = open("scene_bundle.js", "r", encoding="utf-8").read()
-                  json_str = txt[txt.find("{"):txt.rfind("}")+1]
-                  data = json.loads(json_str)
-                  if data.get("title"):
-                      raw_title = str(data["title"]).strip()
-                  srcs = data.get("src") or []
-                  if srcs:
-                      desc = f"{raw_title}\n\nReferensi:\n- " + "\n- ".join(srcs) + "\n\n#Shorts #Sejarah #Edukasi"
-              except Exception as e:
-                  print("Info parsing scene_bundle:", e)
-
-          clean_title = raw_title.replace("<", "").replace(">", "")[:95]
-
-          with open(video_path, "rb") as f:
-              res = requests.post(
-                  "https://api.upload-post.com/api/upload",
-                  headers={"Authorization": f"Apikey {os.environ['UPLOAD_POST_API_KEY']}"},
-                  data={
-                      "user": os.environ["UPLOAD_POST_USER"],
-                      "platform[]": "youtube",
-                      "title": clean_title,
-                      "description": desc,
-                      "privacyStatus": "public"
-                  },
-                  files={"video": (os.path.basename(video_path), f, "video/mp4")},
-                  timeout=180
-              )
-          print("Status HTTP:", res.status_code)
-          print("Respon Upload-Post:", res.text)
-          res.raise_for_status()
+          msg = (
+              f"🔒 *SISTEM TERKUNCI OTOMATIS*\n\n"
+              f"Video: *{judul}*\n"
+              f"Wajib upload ke 5 platform sebelum bisa buat video baru:\n"
+              f"⬜ YT Shorts\n⬜ TikTok\n⬜ IG Reels\n⬜ FB Reels\n⬜ Threads\n\n"
+              f"Kalau sudah upload, buka tab *Actions -> Konfirmasi Upload (Buka Kunci)* di GitHub!"
+          )
+          url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
+          payload = json.dumps({"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": msg, "parse_mode": "Markdown"}).encode()
+          req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+          try: urllib.request.urlopen(req, timeout=15)
+          except Exception: pass
           EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add upload_lock.json
+          git commit -m "Lock upload checklist" || true
+          git push
