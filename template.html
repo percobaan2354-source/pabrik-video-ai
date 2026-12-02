@@ -41,7 +41,9 @@ const TX = DATA.tx || {};
 const COVER_HOLD = Number(DATA.coverHold) || 1.75;
 
 let tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
-let CHAR_CLEAN_CANVAS = null, CHAR_WHITE_SIL = null, CHAR_3D_DEPTH_SIL = null, CHAR_3D_SHADE_SIL = null;
+let CHAR_CLEAN_CANVAS = null;
+let CHAR_3D_RELIEF = null;
+let MOUTH_ANCHOR = { nx: 0.505, ny: 0.282, nw: 0.065, nh: 0.022, skin: '#ecc2ad', eyeY: 0.232, leftEyeX: 0.435, rightEyeX: 0.568 };
 const BG_IMG_CACHE = new Map();
 const BROLL_IMG_CACHE = new Map();
 
@@ -56,7 +58,7 @@ function loadImg(url) {
   });
 }
 
-/* ===== PEMBERSIH LATAR LUAR + SEGEL TOTAL RAMBUT & KERAH HOODIE (0% BOLONG) ===== */
+/* ===== PEMBERSIH KARAKTER 100% BERSIH (0% HITAM DI BELAKANG, 0% BOLONG) + DETEKSI PRESISI BIBIR & MATA ===== */
 function cleanCharacterPng(img) {
   if (!img || !img.naturalWidth) return null;
   const w = img.naturalWidth;
@@ -72,7 +74,7 @@ function cleanCharacterPng(img) {
     const imgData = ox.getImageData(0, 0, w, h);
     const d = imgData.data;
 
-    // 1. Bersihkan latar luar dari 4 tepi kanvas
+    // 1. Hapus latar luar dari 4 tepi kanvas sampai bertemu garis tepi karakter
     const visited = new Uint8Array(w * h);
     const stack = [];
     const isOuterTrans = (idx) => d[idx * 4 + 3] < 210;
@@ -109,7 +111,7 @@ function cleanCharacterPng(img) {
       if (d[i * 4 + 3] > 20) d[i * 4 + 3] = 255;
     }
 
-    // 2. Segel rambut & poni atas (X: 24%-76%, Y: 6%-35%)
+    // 2. Segel rambut & poni atas agar tidak ada celah transparan
     const xStart = Math.floor(w * 0.24);
     const xEnd = Math.ceil(w * 0.76);
     const yStart = Math.floor(h * 0.06);
@@ -128,10 +130,7 @@ function cleanCharacterPng(img) {
         for (let y = topHairY; y <= botHeadY; y++) {
           const p = (y * w + x) * 4;
           if (d[p + 3] < 255) {
-            d[p] = 18;
-            d[p + 1] = 17;
-            d[p + 2] = 22;
-            d[p + 3] = 255;
+            d[p] = 18; d[p + 1] = 17; d[p + 2] = 22; d[p + 3] = 255;
           }
         }
       }
@@ -152,16 +151,13 @@ function cleanCharacterPng(img) {
         for (let x = leftHairX; x <= rightHairX; x++) {
           const p = (y * w + x) * 4;
           if (d[p + 3] < 255) {
-            d[p] = 18;
-            d[p + 1] = 17;
-            d[p + 2] = 22;
-            d[p + 3] = 255;
+            d[p] = 18; d[p + 1] = 17; d[p + 2] = 22; d[p + 3] = 255;
           }
         }
       }
     }
 
-    // 3. Segel lubang kecil di kerah / tali hoodie bagian dada atas (Y: 32%-58%, X: 26%-74%)
+    // 3. Segel celah kecil di kerah hoodie / dada atas
     const bodyX0 = Math.floor(w * 0.26);
     const bodyX1 = Math.ceil(w * 0.74);
     const bodyY0 = Math.floor(h * 0.32);
@@ -179,13 +175,51 @@ function cleanCharacterPng(img) {
         for (let x = lx; x <= rx; x++) {
           const p = (y * w + x) * 4;
           if (d[p + 3] < 255) {
-            d[p] = 20;
-            d[p + 1] = 21;
-            d[p + 2] = 27;
-            d[p + 3] = 255;
+            d[p] = 20; d[p + 1] = 21; d[p + 2] = 27; d[p + 3] = 255;
           }
         }
       }
+    }
+
+    // 4. Deteksi otomatis koordinat garis bibir asli & warna kulit wajah sekitar bibir
+    const mx0 = Math.floor(w * 0.44);
+    const mx1 = Math.ceil(w * 0.56);
+    const my0 = Math.floor(h * 0.255);
+    const my1 = Math.ceil(h * 0.305);
+    let sumX = 0, sumY = 0, cnt = 0, minMX = mx1, maxMX = mx0, minMY = my1, maxMY = my0;
+    let skinR = 236, skinG = 194, skinB = 173, skinCnt = 0, sR = 0, sG = 0, sB = 0;
+
+    for (let y = my0; y <= my1; y++) {
+      for (let x = mx0; x <= mx1; x++) {
+        const p = (y * w + x) * 4;
+        if (d[p + 3] === 255) {
+          const lum = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+          // Piksel garis bibir lebih gelap daripada kulit pipi/dagu
+          if (lum < 155 && d[p] > d[p + 2]) {
+            sumX += x; sumY += y; cnt++;
+            if (x < minMX) minMX = x;
+            if (x > maxMX) maxMX = x;
+            if (y < minMY) minMY = y;
+            if (y > maxMY) maxMY = y;
+          } else if (lum >= 175) {
+            sR += d[p]; sG += d[p + 1]; sB += d[p + 2]; skinCnt++;
+          }
+        }
+      }
+    }
+    if (skinCnt > 0) {
+      skinR = Math.round(sR / skinCnt);
+      skinG = Math.round(sG / skinCnt);
+      skinB = Math.round(sB / skinCnt);
+    }
+    if (cnt > 0) {
+      MOUTH_ANCHOR = {
+        nx: (sumX / cnt) / w,
+        ny: (sumY / cnt) / h,
+        nw: Math.max(0.055, (maxMX - minMX + 2) / w),
+        nh: Math.max(0.016, (maxMY - minMY + 2) / h),
+        skin: `rgb(${skinR}, ${skinG}, ${skinB})`
+      };
     }
 
     ox.putImageData(imgData, 0, 0);
@@ -193,17 +227,37 @@ function cleanCharacterPng(img) {
   return off;
 }
 
-function buildTintedSilhouette(cleanCanvas, fillStyle) {
+/* ===== LAYER RELIEF 3D VOLUMETRIC LIGHTING DI DALAM TUBUH KARAKTER (0% NODA LUAR) ===== */
+function buildInternal3DRelief(cleanCanvas) {
   if (!cleanCanvas || !cleanCanvas.width) return null;
+  const w = cleanCanvas.width;
+  const h = cleanCanvas.height;
   const off = document.createElement('canvas');
-  off.width = cleanCanvas.width;
-  off.height = cleanCanvas.height;
+  off.width = w;
+  off.height = h;
   const ox = off.getContext('2d');
   ox.imageSmoothingEnabled = false;
   ox.drawImage(cleanCanvas, 0, 0);
-  ox.globalCompositeOperation = 'source-in';
-  ox.fillStyle = fillStyle;
-  ox.fillRect(0, 0, off.width, off.height);
+
+  // Kunci ke dalam bentuk asli karakter dengan source-atop (100% di dalam siluet, 0% bocor keluar!)
+  ox.globalCompositeOperation = 'source-atop';
+
+  // Pencahayaan 3D Volumetric dari atas-kiri ke kanan-bawah
+  const volGrad = ox.createLinearGradient(w * 0.25, 0, w * 0.78, h * 0.55);
+  volGrad.addColorStop(0, 'rgba(255, 244, 214, 0.20)');
+  volGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
+  volGrad.addColorStop(0.80, 'rgba(10, 14, 26, 0.16)');
+  volGrad.addColorStop(1, 'rgba(6, 10, 20, 0.34)');
+  ox.fillStyle = volGrad;
+  ox.fillRect(0, 0, w, h);
+
+  // Highlight 3D di tengah dahi, hidung & bahu
+  const specGrad = ox.createRadialGradient(w * 0.48, h * 0.23, w * 0.02, w * 0.48, h * 0.26, w * 0.28);
+  specGrad.addColorStop(0, 'rgba(255, 250, 235, 0.16)');
+  specGrad.addColorStop(1, 'rgba(255, 250, 235, 0)');
+  ox.fillStyle = specGrad;
+  ox.fillRect(0, 0, w, h);
+
   return off;
 }
 
@@ -358,7 +412,6 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
     drawProceduralDocumentaryBackdrop(li, dt);
   }
 
-  // Lapisan kedalaman ruang 3D (Atmospheric Depth Fog + Volumetric Light Beam)
   const beamGrad = X.createLinearGradient(W * 0.15, 0, W * 0.85, H * 0.72);
   beamGrad.addColorStop(0, 'rgba(255, 243, 199, 0.07)');
   beamGrad.addColorStop(0.5, 'rgba(245, 158, 11, 0.03)');
@@ -384,7 +437,6 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   X.fillStyle = botVignette;
   X.fillRect(0, H * 0.56, W, H * 0.44);
 
-  // Partikel 3D Foreground & Background (2 lapisan ukuran berbeda)
   X.save();
   const isAsh = atmosphere === 'ember_ash';
   for (let i = 0; i < 24; i++) {
@@ -489,7 +541,7 @@ function drawEditorialHudAndInsight(dt) {
   }
 }
 
-/* ===== KARAKTER 3D VOXEL EXTRUSION + PERSPECTIVE TILT + RIM LIGHT + PRESISI BIBIR ===== */
+/* ===== KARAKTER 3D LIVING RIG (0% SILUET HITAM BELAKANG + 3D PERSPECTIVE + MULUT NATURAL PRESISI) ===== */
 function getCharXBySide(side) {
   if (side === 'left') return PORT ? W * 0.31 : W * 0.24;
   if (side === 'right') return PORT ? W * 0.69 : W * 0.76;
@@ -506,7 +558,7 @@ function getSmoothedCharacterTransform(dt) {
   const targetScale = curRow[0] === 'end' ? 0.84 : (Number(curMeta.charScale) || 0.90);
 
   if (li === 0) {
-    const yaw0 = ((targetX - W / 2) / (W / 2)) * -0.55;
+    const yaw0 = ((targetX - W / 2) / (W / 2)) * -0.45;
     return { x: targetX, scale: targetScale, yaw3d: yaw0 };
   }
   const prevRow = L[li - 1] || [];
@@ -518,28 +570,29 @@ function getSmoothedCharacterTransform(dt) {
   const easeSlide = 1 - Math.pow(1 - slideT, 3);
   const curX = prevX + (targetX - prevX) * easeSlide;
   const curScale = prevScale + (targetScale - prevScale) * easeSlide;
-  const yaw3d = ((curX - W / 2) / (W / 2)) * -0.65 + Math.sin(tm * 1.4) * 0.22;
+  const yaw3d = ((curX - W / 2) / (W / 2)) * -0.55 + Math.sin(tm * 1.6) * 0.24;
   return { x: curX, scale: curScale, yaw3d };
 }
 
 function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0, yaw3d = 0) {
   const isSpeaking = ampS > 0.06 || syllableImpulse > 0.08;
-  const moodMult = mood === 'dramatic' ? 1.24 : (mood === 'ponder' ? 0.78 : (mood === 'warm' ? 1.08 : 1.04));
+  const moodMult = mood === 'dramatic' ? 1.28 : (mood === 'ponder' ? 0.82 : (mood === 'warm' ? 1.10 : 1.06));
 
-  const breath = Math.sin(tm * 1.85 + li * 0.7) * 2.5;
-  const speechNod = isSpeaking ? (-syllableImpulse * (6.2 * moodMult) - ampS * 2.6) : 0;
+  // Gerakan 3D organik: napas dada, anggukan bicara, ayunan bahu 3D, kemiringan kepala
+  const breath = Math.sin(tm * 2.1 + li * 0.7) * 3.0;
+  const speechNod = isSpeaking ? (-syllableImpulse * (7.2 * moodMult) - ampS * 3.2) : 0;
   const gestureSwayX = isSpeaking
-    ? (Math.sin(tm * 2.1 + li * 1.1) * 6.5 + Math.cos(tm * 3.1) * 2.4) * moodMult
-    : Math.sin(tm * 0.95 + li) * 2.2;
+    ? (Math.sin(tm * 2.4 + li * 1.1) * 8.0 + Math.cos(tm * 3.4) * 3.0) * moodMult
+    : Math.sin(tm * 1.05 + li) * 2.8;
   const headTilt = isSpeaking
-    ? Math.sin(tm * 2.2 + li * 0.5) * (0.025 * moodMult) + (syllableImpulse - 0.18) * 0.018 * (mood === 'ponder' ? -1 : 1)
-    : (mood === 'ponder' ? -0.018 : Math.sin(tm * 0.8) * 0.008);
+    ? Math.sin(tm * 2.5 + li * 0.5) * (0.032 * moodMult) + (syllableImpulse - 0.16) * 0.022 * (mood === 'ponder' ? -1 : 1)
+    : (mood === 'ponder' ? -0.022 : Math.sin(tm * 0.9) * 0.011);
 
-  // Efek 3D Foreshortening (perspektif saat menoleh kiri-kanan & maju saat menekankan kata)
-  const dynamicYaw = yaw3d + Math.sin(tm * 1.5 + li) * 0.18;
-  const perspectiveXScale = 1 - Math.min(0.055, Math.abs(dynamicYaw) * 0.045);
-  const zLeanZoom = 1 + (isSpeaking ? syllableImpulse * 0.032 : 0) + Math.sin(tm * 1.85) * 0.005;
-  const sx = perspectiveXScale / Math.sqrt(zLeanZoom);
+  // Efek 3D Foreshortening & Forward Lean (condong 3D mendekati kamera saat menekankan kata)
+  const dynamicYaw = yaw3d + Math.sin(tm * 1.7 + li) * 0.20;
+  const perspectiveXScale = 1 - Math.min(0.065, Math.abs(dynamicYaw) * 0.05);
+  const zLeanZoom = 1 + (isSpeaking ? syllableImpulse * 0.038 + ampS * 0.014 : 0) + Math.sin(tm * 2.1) * 0.006;
+  const sx = perspectiveXScale;
   const sy = zLeanZoom;
 
   X.save();
@@ -560,63 +613,57 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0, ya
     const dx = -dw / 2;
     const dy = -dh + 20;
 
-    // 1. Bayangan Ruang 3D di belakang karakter
-    X.save();
-    X.shadowColor = 'rgba(2, 6, 18, 0.78)';
-    X.shadowBlur = 34;
-    X.shadowOffsetX = -dynamicYaw * 16;
-    X.shadowOffsetY = 14;
-    if (CHAR_3D_DEPTH_SIL) {
-      X.drawImage(CHAR_3D_DEPTH_SIL, 0, 0, srcW, srcH, dx, dy, dw, dh);
-    }
-    X.restore();
-
+    // 1. Gambar karakter bersih (0% siluet/bayangan hitam di belakang karakter!)
     X.imageSmoothingEnabled = false;
-
-    // 2. 3D Voxel Extrusion Layers (8 lapisan ketebalan samping dinamis)
-    const extrudeDirX = dynamicYaw >= 0 ? -1 : 1;
-    const extrudeDepth = Math.max(4, Math.round(Math.abs(dynamicYaw) * 12) + 5);
-    if (CHAR_3D_DEPTH_SIL && CHAR_3D_SHADE_SIL) {
-      for (let layer = extrudeDepth; layer >= 1; layer--) {
-        const ox = extrudeDirX * layer * 1.45;
-        const oy = layer * 0.55;
-        const silLayer = layer > extrudeDepth * 0.5 ? CHAR_3D_DEPTH_SIL : CHAR_3D_SHADE_SIL;
-        X.drawImage(silLayer, 0, 0, srcW, srcH, dx + ox, dy + oy, dw, dh);
-      }
-    }
-
-    // 3. 3D Rim Light hangat di sisi berlawanan dengan ketebalan voxel
-    if (CHAR_WHITE_SIL) {
-      X.drawImage(CHAR_WHITE_SIL, 0, 0, srcW, srcH, dx - extrudeDirX * 2.2, dy - 1.5, dw, dh);
-    }
-
-    // 4. Lapisan Utama Karakter 3D-Pop
     X.drawImage(CHAR_CLEAN_CANVAS, 0, 0, srcW, srcH, dx, dy, dw, dh);
 
-    // 5. Animasi Mulut Bicara Presisi di Posisi Bibir Asli
-    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.65 + syllableImpulse * 0.85) : 0;
-    if (mouthOpen > 0.08) {
-      const pxUnit = Math.max(4, Math.round(dw / 42));
-      const baseMouthW = Math.round(pxUnit * 2.4);
-      const baseMouthH = Math.max(4, Math.round(pxUnit * 0.95));
-      const baseMouthX = Math.round(dw * 0.015 - baseMouthW / 2);
-      const baseMouthY = Math.round(dy + dh * 0.580 - baseMouthH / 2);
+    // 2. Overlay Pencahayaan Volumetric 3D di DALAM siluet karakter (bikin bervolume 3D, tidak gepeng)
+    if (CHAR_3D_RELIEF) {
+      X.save();
+      X.globalAlpha = 0.88 + Math.sin(tm * 1.8) * 0.10;
+      X.drawImage(CHAR_3D_RELIEF, 0, 0, srcW, srcH, dx, dy, dw, dh);
+      X.restore();
+    }
 
-      // Tutup garis mulut diam dengan warna kulit wajah terlebih dahulu agar tidak dobel
-      X.fillStyle = '#e7b9a4';
-      X.fillRect(baseMouthX - 2, baseMouthY - 2, baseMouthW + 4, baseMouthH + 4);
+    // 3. Animasi Mulut Bicara Natural & Presisi di Titik Bibir Asli
+    const mouthNormX = dx + dw * MOUTH_ANCHOR.nx;
+    const mouthNormY = dy + dh * (MOUTH_ANCHOR.ny / 0.48);
+    const mouthSpanW = Math.max(12, Math.round(dw * MOUTH_ANCHOR.nw));
+    const mouthSpanH = Math.max(5, Math.round(dh * (MOUTH_ANCHOR.nh / 0.48)));
 
-      // Gambar bukaan mulut dinamis sesuai volume suara
-      const mw = Math.round(pxUnit * (mouthOpen > 0.55 ? 2.3 : (mouthOpen > 0.28 ? 1.9 : 1.5)));
-      const mh = Math.max(3, Math.round(pxUnit * (0.35 + mouthOpen * 0.70)));
-      const mx = Math.round(dw * 0.015 - mw / 2);
-      const my = Math.round(dy + dh * 0.580 - mh / 2);
-      X.fillStyle = '#3b181a';
-      X.fillRect(mx, my, mw, mh);
+    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.75 + syllableImpulse * 0.90) : 0;
+    if (mouthOpen > 0.09) {
+      // Hapus garis bibir diam bawaan dengan warna kulit wajah yang terdeteksi otomatis
+      X.fillStyle = MOUTH_ANCHOR.skin;
+      X.fillRect(
+        Math.round(mouthNormX - mouthSpanW * 0.56),
+        Math.round(mouthNormY - mouthSpanH * 0.65),
+        Math.round(mouthSpanW * 1.12),
+        Math.round(mouthSpanH * 1.45)
+      );
 
-      if (mouthOpen > 0.45) {
-        X.fillStyle = '#c96f6f';
-        X.fillRect(mx + 2, my + Math.ceil(mh * 0.55), Math.max(2, mw - 4), Math.max(2, Math.floor(mh * 0.40)));
+      // Bentuk mulut bicara dinamis mengikuti bentuk gelombang suara (halus & tidak kaku)
+      const visemeWave = Math.sin(tm * 19 + syllableImpulse * 8);
+      const wFactor = mouthOpen > 0.55 ? (visemeWave > 0 ? 0.86 : 0.68) : 0.78;
+      const hFactor = 0.42 + mouthOpen * 0.88;
+
+      const mw = Math.max(8, Math.round(mouthSpanW * wFactor));
+      const mh = Math.max(4, Math.round(mouthSpanH * hFactor));
+      const mx = Math.round(mouthNormX - mw / 2);
+      const my = Math.round(mouthNormY - mh * 0.35);
+
+      // Rongga mulut gelap lembut
+      X.fillStyle = '#331417';
+      X.beginPath();
+      X.roundRect(mx, my, mw, mh, Math.min(4, Math.floor(mh / 2)));
+      X.fill();
+
+      // Aksen lidah / bibir bawah lembut saat terbuka lebar
+      if (mouthOpen > 0.38 && mh >= 6) {
+        X.fillStyle = '#b9585c';
+        X.beginPath();
+        X.roundRect(mx + 2, my + Math.ceil(mh * 0.52), Math.max(4, mw - 4), Math.max(2, Math.floor(mh * 0.42)), 2);
+        X.fill();
       }
     }
     X.imageSmoothingEnabled = true;
@@ -644,13 +691,10 @@ function drawBrollDocumentaryCard(img, cx, cy, boxW, boxH, dt, visAlpha = 1.0, b
   X.rotate(tilt);
   X.scale(scale * perspX, scale);
 
-  // Bevel 3D tebal di belakang kartu
-  BOX(-boxW / 2 - 4, -boxH / 2 + 4, boxW + 14, boxH + 14, 22, 'rgba(2, 6, 18, 0.85)', null, 0);
-
-  X.shadowColor = 'rgba(2, 6, 14, 0.82)';
-  X.shadowBlur = 36;
+  X.shadowColor = 'rgba(2, 6, 14, 0.78)';
+  X.shadowBlur = 32;
   X.shadowOffsetX = 0;
-  X.shadowOffsetY = 18;
+  X.shadowOffsetY = 16;
   BOX(-boxW / 2 - 6, -boxH / 2 - 6, boxW + 12, boxH + 12, 22, 'rgba(15, 23, 42, 0.86)', 'rgba(245, 158, 11, 0.42)', 1.6);
   X.shadowColor = 'transparent';
 
@@ -985,9 +1029,7 @@ window.__renderFrameAt = function(tSec) {
     const rawChar = await loadImg(DATA.charUrl);
     if (rawChar) {
       CHAR_CLEAN_CANVAS = cleanCharacterPng(rawChar);
-      CHAR_WHITE_SIL = buildTintedSilhouette(CHAR_CLEAN_CANVAS, 'rgba(255, 232, 185, 0.42)');
-      CHAR_3D_DEPTH_SIL = buildTintedSilhouette(CHAR_CLEAN_CANVAS, 'rgba(8, 11, 20, 0.92)');
-      CHAR_3D_SHADE_SIL = buildTintedSilhouette(CHAR_CLEAN_CANVAS, 'rgba(28, 34, 52, 0.85)');
+      CHAR_3D_RELIEF = buildInternal3DRelief(CHAR_CLEAN_CANVAS);
     }
 
     const imgPromises = [];
