@@ -1,11 +1,11 @@
 {
-  "locked": true,
+  "locked": false,
   "title": "Insiden Dogger Bank 1904: Ketika Armada Rusia Salah Menyerang Kapal Nelayan Inggris",
   "platforms": {
     "yt": true,
     "tiktok": true,
     "ig": true,
     "fb": true,
-    "threads": false
+    "threads": true
   }
 }
