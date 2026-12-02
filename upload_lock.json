@@ -5,7 +5,7 @@
     "yt": true,
     "tiktok": true,
     "ig": true,
-    "fb": false,
+    "fb": true,
     "threads": false
   }
 }
