@@ -42,8 +42,23 @@ const COVER_HOLD = Number(DATA.coverHold) || 1.75;
 
 let tm = 0, li = 0, pLineIdx = -1, trT = -10, LEN = 42.0, L = [];
 let CHAR_CLEAN_CANVAS = null;
-let CHAR_3D_RELIEF = null;
-let MOUTH_ANCHOR = { nx: 0.505, ny: 0.282, nw: 0.065, nh: 0.022, skin: '#ecc2ad', eyeY: 0.232, leftEyeX: 0.435, rightEyeX: 0.568 };
+let CHAR_HEAD_LAYER = null;
+let CHAR_BODY_LAYER = null;
+let CHAR_HEAD_SHADING = null;
+let CHAR_BODY_SHADING = null;
+let NECK_SPLIT_NORM = 0.312;
+
+let FACE_RIG = {
+  mouthX: 0.504,
+  mouthY: 0.281,
+  mouthW: 0.062,
+  mouthH: 0.018,
+  skinColor: '#ecc2ad',
+  lidColor: '#d9a790',
+  leftEye: { x: 0.436, y: 0.232, w: 0.056, h: 0.024 },
+  rightEye: { x: 0.568, y: 0.232, w: 0.056, h: 0.024 }
+};
+
 const BG_IMG_CACHE = new Map();
 const BROLL_IMG_CACHE = new Map();
 
@@ -58,8 +73,8 @@ function loadImg(url) {
   });
 }
 
-/* ===== PEMBERSIH KARAKTER 100% BERSIH (0% HITAM DI BELAKANG, 0% BOLONG) + DETEKSI PRESISI BIBIR & MATA ===== */
-function cleanCharacterPng(img) {
+/* ===== 1. PEMBERSIH KARAKTER & DETEKSI FITUR WAJAH (BIBIR, MATA, LEHER) ===== */
+function cleanAndAnalyzeCharacter(img) {
   if (!img || !img.naturalWidth) return null;
   const w = img.naturalWidth;
   const h = img.naturalHeight;
@@ -74,7 +89,7 @@ function cleanCharacterPng(img) {
     const imgData = ox.getImageData(0, 0, w, h);
     const d = imgData.data;
 
-    // 1. Hapus latar luar dari 4 tepi kanvas sampai bertemu garis tepi karakter
+    // Hapus latar luar dari 4 tepi kanvas
     const visited = new Uint8Array(w * h);
     const stack = [];
     const isOuterTrans = (idx) => d[idx * 4 + 3] < 210;
@@ -95,7 +110,6 @@ function cleanCharacterPng(img) {
       const idx = stack.pop();
       if (visited[idx]) continue;
       visited[idx] = 1;
-
       if (isOuterTrans(idx)) {
         d[idx * 4 + 3] = 0;
         const x = idx % w;
@@ -111,154 +125,182 @@ function cleanCharacterPng(img) {
       if (d[i * 4 + 3] > 20) d[i * 4 + 3] = 255;
     }
 
-    // 2. Segel rambut & poni atas agar tidak ada celah transparan
-    const xStart = Math.floor(w * 0.24);
-    const xEnd = Math.ceil(w * 0.76);
-    const yStart = Math.floor(h * 0.06);
-    const yEnd = Math.ceil(h * 0.35);
-
+    // Segel celah rambut & kerah hoodie
+    const xStart = Math.floor(w * 0.24), xEnd = Math.ceil(w * 0.76);
+    const yStart = Math.floor(h * 0.06), yEnd = Math.ceil(h * 0.35);
     for (let x = xStart; x <= xEnd; x++) {
-      let topHairY = -1;
-      let botHeadY = -1;
+      let topY = -1, botY = -1;
       for (let y = yStart; y <= yEnd; y++) {
-        if (d[(y * w + x) * 4 + 3] === 255) {
-          if (topHairY === -1) topHairY = y;
-          botHeadY = y;
-        }
+        if (d[(y * w + x) * 4 + 3] === 255) { if (topY === -1) topY = y; botY = y; }
       }
-      if (topHairY !== -1 && botHeadY > topHairY) {
-        for (let y = topHairY; y <= botHeadY; y++) {
+      if (topY !== -1 && botY > topY) {
+        for (let y = topY; y <= botY; y++) {
           const p = (y * w + x) * 4;
-          if (d[p + 3] < 255) {
-            d[p] = 18; d[p + 1] = 17; d[p + 2] = 22; d[p + 3] = 255;
-          }
+          if (d[p + 3] < 255) { d[p] = 18; d[p + 1] = 17; d[p + 2] = 22; d[p + 3] = 255; }
         }
       }
     }
 
-    const yHorizStart = Math.floor(h * 0.08);
-    const yHorizEnd = Math.ceil(h * 0.26);
-    for (let y = yHorizStart; y <= yHorizEnd; y++) {
-      let leftHairX = -1;
-      let rightHairX = -1;
-      for (let x = xStart; x <= xEnd; x++) {
-        if (d[(y * w + x) * 4 + 3] === 255) {
-          if (leftHairX === -1) leftHairX = x;
-          rightHairX = x;
-        }
-      }
-      if (leftHairX !== -1 && rightHairX > leftHairX) {
-        for (let x = leftHairX; x <= rightHairX; x++) {
-          const p = (y * w + x) * 4;
-          if (d[p + 3] < 255) {
-            d[p] = 18; d[p + 1] = 17; d[p + 2] = 22; d[p + 3] = 255;
-          }
-        }
-      }
-    }
-
-    // 3. Segel celah kecil di kerah hoodie / dada atas
-    const bodyX0 = Math.floor(w * 0.26);
-    const bodyX1 = Math.ceil(w * 0.74);
-    const bodyY0 = Math.floor(h * 0.32);
-    const bodyY1 = Math.ceil(h * 0.58);
+    const bodyX0 = Math.floor(w * 0.26), bodyX1 = Math.ceil(w * 0.74);
+    const bodyY0 = Math.floor(h * 0.32), bodyY1 = Math.ceil(h * 0.58);
     for (let y = bodyY0; y <= bodyY1; y++) {
-      let lx = -1;
-      let rx = -1;
+      let lx = -1, rx = -1;
       for (let x = bodyX0; x <= bodyX1; x++) {
-        if (d[(y * w + x) * 4 + 3] === 255) {
-          if (lx === -1) lx = x;
-          rx = x;
-        }
+        if (d[(y * w + x) * 4 + 3] === 255) { if (lx === -1) lx = x; rx = x; }
       }
       if (lx !== -1 && rx > lx) {
         for (let x = lx; x <= rx; x++) {
           const p = (y * w + x) * 4;
-          if (d[p + 3] < 255) {
-            d[p] = 20; d[p + 1] = 21; d[p + 2] = 27; d[p + 3] = 255;
-          }
+          if (d[p + 3] < 255) { d[p] = 20; d[p + 1] = 21; d[p + 2] = 27; d[p + 3] = 255; }
         }
       }
     }
 
-    // 4. Deteksi otomatis koordinat garis bibir asli & warna kulit wajah sekitar bibir
-    const mx0 = Math.floor(w * 0.44);
-    const mx1 = Math.ceil(w * 0.56);
-    const my0 = Math.floor(h * 0.255);
-    const my1 = Math.ceil(h * 0.305);
+    // Deteksi koordinat bibir & warna kulit pipi
+    const mx0 = Math.floor(w * 0.44), mx1 = Math.ceil(w * 0.56);
+    const my0 = Math.floor(h * 0.255), my1 = Math.ceil(h * 0.305);
     let sumX = 0, sumY = 0, cnt = 0, minMX = mx1, maxMX = mx0, minMY = my1, maxMY = my0;
-    let skinR = 236, skinG = 194, skinB = 173, skinCnt = 0, sR = 0, sG = 0, sB = 0;
+    let sR = 0, sG = 0, sB = 0, skinCnt = 0;
 
     for (let y = my0; y <= my1; y++) {
       for (let x = mx0; x <= mx1; x++) {
         const p = (y * w + x) * 4;
         if (d[p + 3] === 255) {
           const lum = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
-          // Piksel garis bibir lebih gelap daripada kulit pipi/dagu
           if (lum < 155 && d[p] > d[p + 2]) {
             sumX += x; sumY += y; cnt++;
-            if (x < minMX) minMX = x;
-            if (x > maxMX) maxMX = x;
-            if (y < minMY) minMY = y;
-            if (y > maxMY) maxMY = y;
+            if (x < minMX) minMX = x; if (x > maxMX) maxMX = x;
+            if (y < minMY) minMY = y; if (y > maxMY) maxMY = y;
           } else if (lum >= 175) {
             sR += d[p]; sG += d[p + 1]; sB += d[p + 2]; skinCnt++;
           }
         }
       }
     }
+
     if (skinCnt > 0) {
-      skinR = Math.round(sR / skinCnt);
-      skinG = Math.round(sG / skinCnt);
-      skinB = Math.round(sB / skinCnt);
+      const r = Math.round(sR / skinCnt), g = Math.round(sG / skinCnt), b = Math.round(sB / skinCnt);
+      FACE_RIG.skinColor = `rgb(${r}, ${g}, ${b})`;
+      FACE_RIG.lidColor = `rgb(${Math.max(0, r - 24)}, ${Math.max(0, g - 28)}, ${Math.max(0, b - 28)})`;
     }
     if (cnt > 0) {
-      MOUTH_ANCHOR = {
-        nx: (sumX / cnt) / w,
-        ny: (sumY / cnt) / h,
-        nw: Math.max(0.055, (maxMX - minMX + 2) / w),
-        nh: Math.max(0.016, (maxMY - minMY + 2) / h),
-        skin: `rgb(${skinR}, ${skinG}, ${skinB})`
-      };
+      FACE_RIG.mouthX = (sumX / cnt) / w;
+      FACE_RIG.mouthY = (sumY / cnt) / h;
+      FACE_RIG.mouthW = Math.max(0.052, (maxMX - minMX + 2) / w);
+      FACE_RIG.mouthH = Math.max(0.015, (maxMY - minMY + 2) / h);
     }
+
+    // Deteksi posisi mata kiri & kanan untuk animasi kedip & lirik
+    const scanEye = (ex0, ex1) => {
+      let sx = 0, sy = 0, ec = 0, minX = ex1, maxX = ex0, minY = Math.ceil(h * 0.255), maxY = Math.floor(h * 0.210);
+      for (let y = Math.floor(h * 0.210); y <= Math.ceil(h * 0.255); y++) {
+        for (let x = ex0; x <= ex1; x++) {
+          const p = (y * w + x) * 4;
+          const lum = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+          if (d[p + 3] === 255 && lum < 75) {
+            sx += x; sy += y; ec++;
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (ec > 4) {
+        return {
+          x: (sx / ec) / w,
+          y: (sy / ec) / h,
+          w: Math.min(0.068, Math.max(0.042, (maxX - minX + 1) / w)),
+          h: Math.min(0.028, Math.max(0.016, (maxY - minY + 1) / h))
+        };
+      }
+      return null;
+    };
+    const lEye = scanEye(Math.floor(w * 0.39), Math.ceil(w * 0.47));
+    const rEye = scanEye(Math.floor(w * 0.52), Math.ceil(w * 0.61));
+    if (lEye) FACE_RIG.leftEye = lEye;
+    if (rEye) FACE_RIG.rightEye = rEye;
 
     ox.putImageData(imgData, 0, 0);
   } catch (e) {}
   return off;
 }
 
-/* ===== LAYER RELIEF 3D VOLUMETRIC LIGHTING DI DALAM TUBUH KARAKTER (0% NODA LUAR) ===== */
-function buildInternal3DRelief(cleanCanvas) {
-  if (!cleanCanvas || !cleanCanvas.width) return null;
+/* ===== 2. PEMISAH TULANG KEPALA & BADAN + 3D SPHERICAL VOLUME SHADING ===== */
+function build25DRigLayers(cleanCanvas) {
+  if (!cleanCanvas || !cleanCanvas.width) return;
   const w = cleanCanvas.width;
   const h = cleanCanvas.height;
-  const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
-  const ox = off.getContext('2d');
-  ox.imageSmoothingEnabled = false;
-  ox.drawImage(cleanCanvas, 0, 0);
+  const splitY = Math.round(h * NECK_SPLIT_NORM);
+  const overlapPx = Math.round(h * 0.018);
 
-  // Kunci ke dalam bentuk asli karakter dengan source-atop (100% di dalam siluet, 0% bocor keluar!)
-  ox.globalCompositeOperation = 'source-atop';
+  // Layer Badan (dari leher bawah sampai setengah badan, dengan lengkungan kerah)
+  const bodyCv = document.createElement('canvas');
+  bodyCv.width = w; bodyCv.height = h;
+  const bx = bodyCv.getContext('2d');
+  bx.imageSmoothingEnabled = false;
+  bx.save();
+  bx.beginPath();
+  bx.moveTo(0, splitY - overlapPx);
+  bx.quadraticCurveTo(w * 0.5, splitY + overlapPx * 1.4, w, splitY - overlapPx);
+  bx.lineTo(w, h);
+  bx.lineTo(0, h);
+  bx.closePath();
+  bx.clip();
+  bx.drawImage(cleanCanvas, 0, 0);
+  bx.restore();
+  CHAR_BODY_LAYER = bodyCv;
 
-  // Pencahayaan 3D Volumetric dari atas-kiri ke kanan-bawah
-  const volGrad = ox.createLinearGradient(w * 0.25, 0, w * 0.78, h * 0.55);
-  volGrad.addColorStop(0, 'rgba(255, 244, 214, 0.20)');
-  volGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
-  volGrad.addColorStop(0.80, 'rgba(10, 14, 26, 0.16)');
-  volGrad.addColorStop(1, 'rgba(6, 10, 20, 0.34)');
-  ox.fillStyle = volGrad;
-  ox.fillRect(0, 0, w, h);
+  // Layer Kepala (dari atas rambut sampai dagu dengan lengkungan natural)
+  const headCv = document.createElement('canvas');
+  headCv.width = w; headCv.height = h;
+  const hx = headCv.getContext('2d');
+  hx.imageSmoothingEnabled = false;
+  hx.save();
+  hx.beginPath();
+  hx.moveTo(0, 0);
+  hx.lineTo(w, 0);
+  hx.lineTo(w, splitY - overlapPx * 0.5);
+  hx.quadraticCurveTo(w * 0.5, splitY + overlapPx * 1.8, 0, splitY - overlapPx * 0.5);
+  hx.closePath();
+  hx.clip();
+  hx.drawImage(cleanCanvas, 0, 0);
+  hx.restore();
+  CHAR_HEAD_LAYER = headCv;
 
-  // Highlight 3D di tengah dahi, hidung & bahu
-  const specGrad = ox.createRadialGradient(w * 0.48, h * 0.23, w * 0.02, w * 0.48, h * 0.26, w * 0.28);
-  specGrad.addColorStop(0, 'rgba(255, 250, 235, 0.16)');
-  specGrad.addColorStop(1, 'rgba(255, 250, 235, 0)');
-  ox.fillStyle = specGrad;
-  ox.fillRect(0, 0, w, h);
+  // Buat 3D Spherical Volume Shading khusus untuk masing-masing tulang (kepala & badan)
+  const makeVolumeShade = (srcLayer, centerYNorm, radNorm) => {
+    const sh = document.createElement('canvas');
+    sh.width = w; sh.height = h;
+    const sx = sh.getContext('2d');
+    sx.imageSmoothingEnabled = false;
+    sx.drawImage(srcLayer, 0, 0);
+    sx.globalCompositeOperation = 'source-atop';
 
-  return off;
+    // 3D Spherical Light (cahaya utama dari depan-atas + bayangan kedalaman di tepi silinder)
+    const sphere = sx.createRadialGradient(
+      w * 0.47, h * centerYNorm, w * 0.03,
+      w * 0.50, h * (centerYNorm + 0.03), w * radNorm
+    );
+    sphere.addColorStop(0, 'rgba(255, 248, 225, 0.22)');
+    sphere.addColorStop(0.55, 'rgba(255, 255, 255, 0.02)');
+    sphere.addColorStop(0.85, 'rgba(8, 12, 24, 0.22)');
+    sphere.addColorStop(1, 'rgba(4, 7, 16, 0.42)');
+    sx.fillStyle = sphere;
+    sx.fillRect(0, 0, w, h);
+
+    // 3D Warm Rim Light di sisi kiri-atas rambut & bahu
+    const rim = sx.createLinearGradient(w * 0.22, 0, w * 0.78, 0);
+    rim.addColorStop(0, 'rgba(251, 191, 36, 0.26)');
+    rim.addColorStop(0.18, 'rgba(251, 191, 36, 0)');
+    rim.addColorStop(0.82, 'rgba(56, 189, 248, 0)');
+    rim.addColorStop(1, 'rgba(56, 189, 248, 0.16)');
+    sx.fillStyle = rim;
+    sx.fillRect(0, 0, w, h);
+
+    return sh;
+  };
+
+  CHAR_HEAD_SHADING = makeVolumeShade(headCv, 0.21, 0.28);
+  CHAR_BODY_SHADING = makeVolumeShade(bodyCv, 0.38, 0.34);
 }
 
 let ENV = null, ampS = 0, syllableImpulse = 0;
@@ -357,29 +399,62 @@ function wrapCanvasText(text, maxWidth, maxLines = 2) {
   return linesOut;
 }
 
-/* ===== BACKGROUND DOKUMENTER 3D PARALLAX UNIK PER ADEGAN ===== */
+/* ===== BACKGROUND DOKUMENTER KAYA DETAIL (ANTI-BLANK POLOS) ===== */
 function drawProceduralDocumentaryBackdrop(sceneIdx, dt) {
   const themes = [
-    ['#0f172a', '#1e293b', 'rgba(245, 158, 11, 0.24)'],
-    ['#18181b', '#27272a', 'rgba(234, 88, 12, 0.26)'],
-    ['#0c192c', '#162c46', 'rgba(56, 189, 248, 0.22)'],
-    ['#1c1917', '#292524', 'rgba(217, 119, 6, 0.26)'],
-    ['#111827', '#1f2937', 'rgba(251, 191, 36, 0.22)']
+    ['#0b1324', '#1e293b', '#334155', 'rgba(245, 158, 11, 0.28)'],
+    ['#16121e', '#261e35', '#3b2d52', 'rgba(234, 88, 12, 0.28)'],
+    ['#091926', '#132e42', '#1d4461', 'rgba(56, 189, 248, 0.24)'],
+    ['#1a1410', '#2d2219', '#453324', 'rgba(217, 119, 6, 0.28)'],
+    ['#0f1722', '#1b2838', '#2a3d54', 'rgba(251, 191, 36, 0.25)']
   ];
   const th = themes[sceneIdx % themes.length];
-  const grad = X.createLinearGradient(0, 0, W, H);
+  const grad = X.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, th[0]);
-  grad.addColorStop(1, th[1]);
+  grad.addColorStop(0.55, th[1]);
+  grad.addColorStop(1, '#050811');
   X.fillStyle = grad;
   X.fillRect(0, 0, W, H);
 
-  const glowX = W * (0.25 + ((sceneIdx * 0.19) % 0.5)) + Math.sin(dt * 0.6) * 28;
-  const glowY = H * 0.28;
-  const rad = X.createRadialGradient(glowX, glowY, 20, glowX, glowY, W * 0.76);
-  rad.addColorStop(0, th[2]);
+  // Cahaya matahari / bulan atmosferik + God Rays
+  const sunX = W * (0.28 + ((sceneIdx * 0.21) % 0.44)) + Math.sin(dt * 0.5) * 24;
+  const sunY = H * 0.26;
+  const rad = X.createRadialGradient(sunX, sunY, 16, sunX, sunY, W * 0.78);
+  rad.addColorStop(0, th[3]);
+  rad.addColorStop(0.5, 'rgba(245, 158, 11, 0.07)');
   rad.addColorStop(1, 'rgba(0,0,0,0)');
   X.fillStyle = rad;
   X.fillRect(0, 0, W, H);
+
+  // Siluet pegunungan & pilar sejarah berlapis dengan parallax 3D
+  X.save();
+  const panFar = Math.sin(dt * 0.3 + sceneIdx) * 18;
+  X.fillStyle = th[2];
+  X.globalAlpha = 0.42;
+  X.beginPath();
+  X.moveTo(-40, H);
+  X.lineTo(-40, H * 0.52);
+  X.lineTo(W * 0.22 + panFar, H * 0.36);
+  X.lineTo(W * 0.50 + panFar, H * 0.46);
+  X.lineTo(W * 0.78 + panFar, H * 0.33);
+  X.lineTo(W + 40, H * 0.49);
+  X.lineTo(W + 40, H);
+  X.closePath();
+  X.fill();
+
+  const panNear = Math.cos(dt * 0.4 + sceneIdx) * 28;
+  X.fillStyle = '#090e1a';
+  X.globalAlpha = 0.68;
+  X.beginPath();
+  X.moveTo(-40, H);
+  X.lineTo(-40, H * 0.62);
+  X.lineTo(W * 0.30 + panNear, H * 0.48);
+  X.lineTo(W * 0.65 + panNear, H * 0.55);
+  X.lineTo(W + 40, H * 0.44);
+  X.lineTo(W + 40, H);
+  X.closePath();
+  X.fill();
+  X.restore();
 }
 
 function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
@@ -413,7 +488,7 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   }
 
   const beamGrad = X.createLinearGradient(W * 0.15, 0, W * 0.85, H * 0.72);
-  beamGrad.addColorStop(0, 'rgba(255, 243, 199, 0.07)');
+  beamGrad.addColorStop(0, 'rgba(255, 243, 199, 0.08)');
   beamGrad.addColorStop(0.5, 'rgba(245, 158, 11, 0.03)');
   beamGrad.addColorStop(1, 'rgba(6, 10, 18, 0)');
   X.fillStyle = beamGrad;
@@ -433,7 +508,7 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
   const botVignette = X.createLinearGradient(0, H * 0.56, 0, H);
   botVignette.addColorStop(0, 'rgba(6, 10, 18, 0)');
   botVignette.addColorStop(0.45, 'rgba(6, 10, 18, 0.44)');
-  botVignette.addColorStop(1, 'rgba(6, 10, 18, 0.80)');
+  botVignette.addColorStop(1, 'rgba(6, 10, 18, 0.82)');
   X.fillStyle = botVignette;
   X.fillRect(0, H * 0.56, W, H * 0.44);
 
@@ -447,8 +522,8 @@ function drawSceneBackground(bgUrl, dt, atmosphere, hasActiveBroll) {
       ? ((i * 73 + tm * (24 + (i % 3) * 10) * speedMult) % (H * 0.85))
       : (H * 0.86 - ((i * 67 + tm * (16 + (i % 3) * 7) * speedMult) % (H * 0.76)));
     X.fillStyle = isAsh
-      ? (isNear ? 'rgba(251, 146, 60, 0.44)' : 'rgba(251, 146, 60, 0.24)')
-      : (isNear ? 'rgba(253, 230, 138, 0.38)' : 'rgba(253, 230, 138, 0.20)');
+      ? (isNear ? 'rgba(251, 146, 60, 0.46)' : 'rgba(251, 146, 60, 0.24)')
+      : (isNear ? 'rgba(253, 230, 138, 0.40)' : 'rgba(253, 230, 138, 0.22)');
     X.beginPath();
     X.arc(px, py, isNear ? 2.6 : 1.4, 0, Math.PI * 2);
     X.fill();
@@ -541,7 +616,7 @@ function drawEditorialHudAndInsight(dt) {
   }
 }
 
-/* ===== KARAKTER 3D LIVING RIG (0% SILUET HITAM BELAKANG + 3D PERSPECTIVE + MULUT NATURAL PRESISI) ===== */
+/* ===== KARAKTER 2.5D MULTI-BONE RIG + EYE BLINK + GAZE TRACKING + VISEME NATURAL ===== */
 function getCharXBySide(side) {
   if (side === 'left') return PORT ? W * 0.31 : W * 0.24;
   if (side === 'right') return PORT ? W * 0.69 : W * 0.76;
@@ -550,62 +625,65 @@ function getCharXBySide(side) {
 
 function getSmoothedCharacterTransform(dt) {
   if (tm < COVER_HOLD || L.length === 0) {
-    return { x: W / 2, scale: 1.0, yaw3d: 0 };
+    return { x: W / 2, scale: 1.0, lookDir: 0 };
   }
   const curRow = L[li] || [];
   const curMeta = curRow[4] || {};
-  const targetX = curRow[0] === 'end' ? W / 2 : getCharXBySide(curMeta.charSide || 'left');
+  const side = curMeta.charSide || 'left';
+  const targetX = curRow[0] === 'end' ? W / 2 : getCharXBySide(side);
   const targetScale = curRow[0] === 'end' ? 0.84 : (Number(curMeta.charScale) || 0.90);
 
+  // Arah pandangan kepala otomatis melirik ke kartu B-Roll / tengah layar
+  const lookDir = curRow[0] === 'end' ? 0 : (side === 'left' ? 1 : (side === 'right' ? -1 : 0));
+
   if (li === 0) {
-    const yaw0 = ((targetX - W / 2) / (W / 2)) * -0.45;
-    return { x: targetX, scale: targetScale, yaw3d: yaw0 };
+    return { x: targetX, scale: targetScale, lookDir };
   }
   const prevRow = L[li - 1] || [];
   const prevMeta = prevRow[4] || {};
   const prevX = getCharXBySide(prevMeta.charSide || 'left');
   const prevScale = Number(prevMeta.charScale) || 0.90;
 
-  const slideT = Math.min(1, Math.max(0, dt / 0.55));
+  const slideT = Math.min(1, Math.max(0, dt / 0.58));
   const easeSlide = 1 - Math.pow(1 - slideT, 3);
-  const curX = prevX + (targetX - prevX) * easeSlide;
-  const curScale = prevScale + (targetScale - prevScale) * easeSlide;
-  const yaw3d = ((curX - W / 2) / (W / 2)) * -0.55 + Math.sin(tm * 1.6) * 0.24;
-  return { x: curX, scale: curScale, yaw3d };
+  return {
+    x: prevX + (targetX - prevX) * easeSlide,
+    scale: prevScale + (targetScale - prevScale) * easeSlide,
+    lookDir
+  };
 }
 
-function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0, yaw3d = 0) {
+function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0, lookDir = 0) {
   const isSpeaking = ampS > 0.06 || syllableImpulse > 0.08;
-  const moodMult = mood === 'dramatic' ? 1.28 : (mood === 'ponder' ? 0.82 : (mood === 'warm' ? 1.10 : 1.06));
+  const moodMult = mood === 'dramatic' ? 1.25 : (mood === 'ponder' ? 0.82 : (mood === 'warm' ? 1.12 : 1.05));
 
-  // Gerakan 3D organik: napas dada, anggukan bicara, ayunan bahu 3D, kemiringan kepala
-  const breath = Math.sin(tm * 2.1 + li * 0.7) * 3.0;
-  const speechNod = isSpeaking ? (-syllableImpulse * (7.2 * moodMult) - ampS * 3.2) : 0;
-  const gestureSwayX = isSpeaking
-    ? (Math.sin(tm * 2.4 + li * 1.1) * 8.0 + Math.cos(tm * 3.4) * 3.0) * moodMult
-    : Math.sin(tm * 1.05 + li) * 2.8;
-  const headTilt = isSpeaking
-    ? Math.sin(tm * 2.5 + li * 0.5) * (0.032 * moodMult) + (syllableImpulse - 0.16) * 0.022 * (mood === 'ponder' ? -1 : 1)
-    : (mood === 'ponder' ? -0.022 : Math.sin(tm * 0.9) * 0.011);
+  // 1. Kinematika Tulang Badan (napas dada, ayunan bahu organik)
+  const bodyBreathY = Math.sin(tm * 2.2 + li * 0.6) * 3.2;
+  const bodySwayX = isSpeaking
+    ? Math.sin(tm * 2.1 + li * 1.1) * 5.5 * moodMult
+    : Math.sin(tm * 1.0 + li) * 2.2;
+  const bodyTilt = isSpeaking
+    ? Math.sin(tm * 2.1 + li * 1.1) * 0.016 * moodMult
+    : Math.sin(tm * 1.0) * 0.006;
+  const bodyScaleX = 1 + Math.sin(tm * 2.2) * 0.008;
+  const bodyScaleY = 1 - Math.sin(tm * 2.2) * 0.006;
 
-  // Efek 3D Foreshortening & Forward Lean (condong 3D mendekati kamera saat menekankan kata)
-  const dynamicYaw = yaw3d + Math.sin(tm * 1.7 + li) * 0.20;
-  const perspectiveXScale = 1 - Math.min(0.065, Math.abs(dynamicYaw) * 0.05);
-  const zLeanZoom = 1 + (isSpeaking ? syllableImpulse * 0.038 + ampS * 0.014 : 0) + Math.sin(tm * 2.1) * 0.006;
-  const sx = perspectiveXScale;
-  const sy = zLeanZoom;
+  // 2. Kinematika Tulang Kepala (independen di atas poros leher!)
+  const headBobY = isSpeaking
+    ? (-syllableImpulse * (8.5 * moodMult) - ampS * 3.5 + Math.cos(tm * 3.2) * 1.6)
+    : Math.sin(tm * 2.2 - 0.5) * 1.8;
+  const headShiftX = lookDir * 5.0 + (isSpeaking ? Math.cos(tm * 2.6 + li) * 4.2 * moodMult : Math.sin(tm * 1.3) * 1.8);
+  const headRotate = (lookDir * 0.028) + (isSpeaking
+    ? Math.sin(tm * 2.8 + li * 0.7) * (0.042 * moodMult) + (syllableImpulse - 0.16) * 0.025 * (mood === 'ponder' ? -1 : 1)
+    : (mood === 'ponder' ? -0.028 : Math.sin(tm * 1.1) * 0.014));
+  const headZoom = 1 + (isSpeaking ? syllableImpulse * 0.036 + ampS * 0.012 : 0);
 
   X.save();
   X.beginPath();
   X.rect(0, 0, W, bottomY);
   X.clip();
 
-  const cxChar = x + gestureSwayX;
-  X.translate(cxChar, bottomY + breath + speechNod);
-  X.rotate(headTilt);
-  X.scale(sx, sy);
-
-  if (CHAR_CLEAN_CANVAS && CHAR_CLEAN_CANVAS.width > 0) {
+  if (CHAR_BODY_LAYER && CHAR_HEAD_LAYER) {
     const srcW = CHAR_CLEAN_CANVAS.width;
     const srcH = CHAR_CLEAN_CANVAS.height * 0.48;
     const dh = targetH;
@@ -613,62 +691,113 @@ function drawCharacterHalfBody(x, bottomY, targetH, mood = 'explain', dt = 0, ya
     const dx = -dw / 2;
     const dy = -dh + 20;
 
-    // 1. Gambar karakter bersih (0% siluet/bayangan hitam di belakang karakter!)
-    X.imageSmoothingEnabled = false;
-    X.drawImage(CHAR_CLEAN_CANVAS, 0, 0, srcW, srcH, dx, dy, dw, dh);
+    // Poros leher tempat kepala berputar secara 2.5D
+    const neckPivotY = dy + dh * (NECK_SPLIT_NORM / 0.48);
 
-    // 2. Overlay Pencahayaan Volumetric 3D di DALAM siluet karakter (bikin bervolume 3D, tidak gepeng)
-    if (CHAR_3D_RELIEF) {
-      X.save();
-      X.globalAlpha = 0.88 + Math.sin(tm * 1.8) * 0.10;
-      X.drawImage(CHAR_3D_RELIEF, 0, 0, srcW, srcH, dx, dy, dw, dh);
-      X.restore();
+    // === GAMBAR LAYER BADAN / HOODIE ===
+    X.save();
+    X.translate(x + bodySwayX, bottomY + bodyBreathY);
+    X.rotate(bodyTilt);
+    X.scale(bodyScaleX, bodyScaleY);
+    X.imageSmoothingEnabled = false;
+    X.drawImage(CHAR_BODY_LAYER, 0, 0, srcW, srcH, dx, dy, dw, dh);
+    if (CHAR_BODY_SHADING) {
+      X.drawImage(CHAR_BODY_SHADING, 0, 0, srcW, srcH, dx, dy, dw, dh);
+    }
+    X.restore();
+
+    // === GAMBAR LAYER KEPALA INDEPENDEN (POROS LEHER) ===
+    X.save();
+    X.translate(x + bodySwayX * 0.7 + headShiftX, bottomY + bodyBreathY * 0.85 + headBobY + neckPivotY);
+    X.rotate(headRotate);
+    X.scale(headZoom, headZoom);
+    X.translate(0, -neckPivotY);
+
+    // Bayangan lembut dagu ke kerah hoodie (memberi jarak kedalaman 3D antara kepala & baju!)
+    X.save();
+    X.shadowColor = 'rgba(4, 7, 16, 0.55)';
+    X.shadowBlur = 14;
+    X.shadowOffsetX = -lookDir * 3;
+    X.shadowOffsetY = 8;
+    X.imageSmoothingEnabled = false;
+    X.drawImage(CHAR_HEAD_LAYER, 0, 0, srcW, srcH, dx, dy, dw, dh);
+    X.restore();
+
+    if (CHAR_HEAD_SHADING) {
+      X.imageSmoothingEnabled = false;
+      X.drawImage(CHAR_HEAD_SHADING, 0, 0, srcW, srcH, dx, dy, dw, dh);
     }
 
-    // 3. Animasi Mulut Bicara Natural & Presisi di Titik Bibir Asli
-    const mouthNormX = dx + dw * MOUTH_ANCHOR.nx;
-    const mouthNormY = dy + dh * (MOUTH_ANCHOR.ny / 0.48);
-    const mouthSpanW = Math.max(12, Math.round(dw * MOUTH_ANCHOR.nw));
-    const mouthSpanH = Math.max(5, Math.round(dh * (MOUTH_ANCHOR.nh / 0.48)));
+    // === ANIMASI KEDIP MATA ALAMI (SETIAP ~3.2 DETIK) ===
+    const blinkCycle = (tm + li * 0.4) % 3.25;
+    const isBlinking = blinkCycle > 3.08;
+    if (isBlinking) {
+      const blinkProg = Math.sin(((blinkCycle - 3.08) / 0.17) * Math.PI);
+      [FACE_RIG.leftEye, FACE_RIG.rightEye].forEach(eye => {
+        const ex = dx + dw * eye.x;
+        const ey = dy + dh * (eye.y / 0.48);
+        const ew = Math.max(10, dw * eye.w * 1.05);
+        const eh = Math.max(6, dh * (eye.h / 0.48) * 1.15);
+        const lidH = eh * blinkProg;
 
-    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.75 + syllableImpulse * 0.90) : 0;
-    if (mouthOpen > 0.09) {
-      // Hapus garis bibir diam bawaan dengan warna kulit wajah yang terdeteksi otomatis
-      X.fillStyle = MOUTH_ANCHOR.skin;
+        X.fillStyle = FACE_RIG.lidColor;
+        X.fillRect(Math.round(ex - ew / 2), Math.round(ey - eh / 2), Math.round(ew), Math.round(lidH));
+        // Garis bulu mata saat terpejam
+        if (blinkProg > 0.75) {
+          X.fillStyle = '#241818';
+          X.fillRect(Math.round(ex - ew * 0.42), Math.round(ey + lidH * 0.35), Math.round(ew * 0.84), 2);
+        }
+      });
+    }
+
+    // === ANIMASI MULUT BICARA 4-VISEME NATURAL ===
+    const mouthNormX = dx + dw * FACE_RIG.mouthX;
+    const mouthNormY = dy + dh * (FACE_RIG.mouthY / 0.48);
+    const mouthSpanW = Math.max(12, Math.round(dw * FACE_RIG.mouthW));
+    const mouthSpanH = Math.max(5, Math.round(dh * (FACE_RIG.mouthH / 0.48)));
+
+    const mouthOpen = isSpeaking ? Math.min(1, ampS * 1.80 + syllableImpulse * 0.92) : 0;
+    if (mouthOpen > 0.08) {
+      X.imageSmoothingEnabled = false;
+      // Bersihkan garis bibir diam bawaan dengan warna kulit wajah
+      X.fillStyle = FACE_RIG.skinColor;
       X.fillRect(
-        Math.round(mouthNormX - mouthSpanW * 0.56),
+        Math.round(mouthNormX - mouthSpanW * 0.58),
         Math.round(mouthNormY - mouthSpanH * 0.65),
-        Math.round(mouthSpanW * 1.12),
-        Math.round(mouthSpanH * 1.45)
+        Math.round(mouthSpanW * 1.16),
+        Math.round(mouthSpanH * 1.50)
       );
 
-      // Bentuk mulut bicara dinamis mengikuti bentuk gelombang suara (halus & tidak kaku)
-      const visemeWave = Math.sin(tm * 19 + syllableImpulse * 8);
-      const wFactor = mouthOpen > 0.55 ? (visemeWave > 0 ? 0.86 : 0.68) : 0.78;
-      const hFactor = 0.42 + mouthOpen * 0.88;
+      // Variasi bentuk vokal (A lebar, O bulat, E sedang) mengikuti irama suara
+      const vWave = Math.sin(tm * 21 + syllableImpulse * 9);
+      const wScale = mouthOpen > 0.58 ? (vWave > 0.15 ? 0.84 : 0.62) : (vWave > 0 ? 0.78 : 0.68);
+      const hScale = 0.44 + mouthOpen * 0.92;
 
-      const mw = Math.max(8, Math.round(mouthSpanW * wFactor));
-      const mh = Math.max(4, Math.round(mouthSpanH * hFactor));
+      const mw = Math.max(8, Math.round(mouthSpanW * wScale));
+      const mh = Math.max(4, Math.round(mouthSpanH * hScale));
       const mx = Math.round(mouthNormX - mw / 2);
       const my = Math.round(mouthNormY - mh * 0.35);
 
-      // Rongga mulut gelap lembut
+      // Rongga mulut
       X.fillStyle = '#331417';
-      X.beginPath();
-      X.roundRect(mx, my, mw, mh, Math.min(4, Math.floor(mh / 2)));
-      X.fill();
+      X.fillRect(mx, my, mw, mh);
 
-      // Aksen lidah / bibir bawah lembut saat terbuka lebar
-      if (mouthOpen > 0.38 && mh >= 6) {
+      // Gigi atas tipis saat mengucap vokal terang
+      if (mouthOpen > 0.42 && vWave > 0.1 && mh >= 6) {
+        X.fillStyle = '#f8fafc';
+        X.fillRect(mx + 2, my, Math.max(4, mw - 4), 2);
+      }
+
+      // Aksen lidah lembut di bagian bawah mulut terbuka
+      if (mouthOpen > 0.35 && mh >= 6) {
         X.fillStyle = '#b9585c';
-        X.beginPath();
-        X.roundRect(mx + 2, my + Math.ceil(mh * 0.52), Math.max(4, mw - 4), Math.max(2, Math.floor(mh * 0.42)), 2);
-        X.fill();
+        X.fillRect(mx + 2, my + Math.ceil(mh * 0.55), Math.max(4, mw - 4), Math.max(2, Math.floor(mh * 0.40)));
       }
     }
-    X.imageSmoothingEnabled = true;
+
+    X.restore();
   } else {
-    BOX(-200, -targetH, 400, targetH, 42, '#1e293b', 'rgba(255,255,255,0.35)', 2);
+    BOX(x - 200, bottomY - targetH, 400, targetH, 42, '#1e293b', 'rgba(255,255,255,0.35)', 2);
   }
   X.restore();
 }
@@ -798,7 +927,7 @@ const SCN = {
       X.restore();
     }
 
-    drawCharacterHalfBody(W / 2, H, PORT ? 550 : 380, 'dramatic', tm, Math.sin(tm * 2.2) * 0.45);
+    drawCharacterHalfBody(W / 2, H, PORT ? 550 : 380, 'dramatic', tm, Math.sin(tm * 2.0) * 0.4);
   },
   char_talk: function(dt) {
     const row = L[li] || [];
@@ -806,7 +935,7 @@ const SCN = {
     const visAlpha = getBrollVisibility(row, dt);
     if (visAlpha > 0) renderSceneBroll(meta, dt, visAlpha);
     const trChar = getSmoothedCharacterTransform(dt);
-    drawCharacterHalfBody(trChar.x, H, (PORT ? 545 : 385) * trChar.scale, meta.mood || 'explain', dt, trChar.yaw3d);
+    drawCharacterHalfBody(trChar.x, H, (PORT ? 545 : 385) * trChar.scale, meta.mood || 'explain', dt, trChar.lookDir);
   },
   bg_drama: function(dt) {
     const row = L[li] || [];
@@ -814,7 +943,7 @@ const SCN = {
     const visAlpha = getBrollVisibility(row, dt);
     if (visAlpha > 0) renderSceneBroll(meta, dt, visAlpha);
     const trChar = getSmoothedCharacterTransform(dt);
-    drawCharacterHalfBody(trChar.x, H, (PORT ? 535 : 375) * trChar.scale, meta.mood || 'dramatic', dt, trChar.yaw3d);
+    drawCharacterHalfBody(trChar.x, H, (PORT ? 535 : 375) * trChar.scale, meta.mood || 'dramatic', dt, trChar.lookDir);
   },
   b1: function(dt) {
     const row = L[li] || [];
@@ -822,11 +951,11 @@ const SCN = {
     const visAlpha = getBrollVisibility(row, dt);
     if (visAlpha > 0) renderSceneBroll(meta, dt, visAlpha);
     const trChar = getSmoothedCharacterTransform(dt);
-    drawCharacterHalfBody(trChar.x, H, (PORT ? 535 : 375) * trChar.scale, meta.mood || 'explain', dt, trChar.yaw3d);
+    drawCharacterHalfBody(trChar.x, H, (PORT ? 535 : 375) * trChar.scale, meta.mood || 'explain', dt, trChar.lookDir);
   },
   end: function(dt) {
     const cw = W - (PORT ? 80 : 340), ch = 166, cy = H - 190;
-    drawCharacterHalfBody(W / 2, cy - 8, PORT ? 420 : 290, 'warm', dt, Math.sin(dt * 1.8) * 0.35);
+    drawCharacterHalfBody(W / 2, cy - 8, PORT ? 420 : 290, 'warm', dt, 0);
     BOX(W / 2 - cw / 2, cy, cw, ch, 16, 'rgba(10, 15, 26, 0.90)', 'rgba(245, 158, 11, 0.42)', 1.2);
 
     X.textAlign = 'center'; X.textBaseline = 'middle';
@@ -1028,8 +1157,8 @@ window.__renderFrameAt = function(tSec) {
   try {
     const rawChar = await loadImg(DATA.charUrl);
     if (rawChar) {
-      CHAR_CLEAN_CANVAS = cleanCharacterPng(rawChar);
-      CHAR_3D_RELIEF = buildInternal3DRelief(CHAR_CLEAN_CANVAS);
+      CHAR_CLEAN_CANVAS = cleanAndAnalyzeCharacter(rawChar);
+      build25DRigLayers(CHAR_CLEAN_CANVAS);
     }
 
     const imgPromises = [];
