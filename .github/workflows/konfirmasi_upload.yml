@@ -1,0 +1,88 @@
+name: Konfirmasi Upload (Buka Kunci)
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Pilih platform yang SUDAH selesai di-upload'
+        required: true
+        type: choice
+        options:
+          - yt
+          - tiktok
+          - ig
+          - fb
+          - threads
+          - SEMUA
+
+jobs:
+  update-lock:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Ambil repo
+        uses: actions/checkout@v4
+
+      - name: Update Checklist & Pengingat Telegram
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EVENT_NAME: ${{ github.event_name }}
+          PILIH_PLATFORM: ${{ github.event.inputs.platform }}
+        run: |
+          python3 - << 'EOF'
+          import os, json, urllib.request
+
+          if not os.path.exists("upload_lock.json"):
+              print("Belum ada file lock.")
+              raise SystemExit(0)
+
+          data = json.load(open("upload_lock.json", "r", encoding="utf-8"))
+          if not data.get("locked"):
+              print("Sistem sudah terbuka.")
+              raise SystemExit(0)
+
+          plats = data.get("platforms", {})
+          event_name = os.environ.get("EVENT_NAME", "")
+          pilihan = os.environ.get("PILIH_PLATFORM", "")
+
+          if event_name == "workflow_dispatch" and pilihan:
+              if pilihan == "SEMUA":
+                  for k in plats: plats[k] = True
+              elif pilihan in plats:
+                  plats[pilihan] = True
+
+          belum = [k.upper() for k, v in plats.items() if not v]
+          judul = data.get("title", "-")
+
+          if not belum:
+              data["locked"] = False
+              msg = f"🔓 *GEMBOK TERBUKA!*\n\nSemua 5 platform untuk video *{judul}* sudah selesai di-upload. Pabrik siap produksi video baru!"
+          else:
+              status_list = "\n".join([f"{'✅' if v else '⬜'} {k.upper()}" for k, v in plats.items()])
+              header = "⏰ *PENGINGAT UPLOAD BERULANG*" if event_name == "schedule" else "📝 *CHECKLIST DIPERBARUI*"
+              msg = (
+                  f"{header}\n\n"
+                  f"Video: *{judul}*\n"
+                  f"{status_list}\n\n"
+                  f"🔒 Sistem masih terkunci sampai semua 5 platform selesai!"
+              )
+
+          with open("upload_lock.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+
+          url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage"
+          payload = json.dumps({"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": msg, "parse_mode": "Markdown"}).encode()
+          req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+          try: urllib.request.urlopen(req, timeout=15)
+          except Exception: pass
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add upload_lock.json
+          git commit -m "Update upload lock status" || true
+          git push
