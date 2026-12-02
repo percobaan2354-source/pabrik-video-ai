@@ -4,7 +4,7 @@
   "platforms": {
     "yt": true,
     "tiktok": true,
-    "ig": false,
+    "ig": true,
     "fb": false,
     "threads": false
   }
