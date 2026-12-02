@@ -1,4 +1,4 @@
-/* ===== FILE 1: buat_video.js (RUMAH KOSONG — UNIQUE BG PER SCENE + CLOSING COMMENT CTA + ANTI-TYPO) ===== */
+/* ===== FILE 1: buat_video.js (RUMAH KOSONG — 3D READY + ACCURATE ARTIFACT B-ROLL + MONETIZATION SAFE) ===== */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -156,37 +156,37 @@ async function panggilGeminiJSON(promptText, namaTahap) {
   throw new Error(`${namaTahap}: ${lastErrMsg}`);
 }
 
-/* ===== TAHAP 2: NASKAH DOKUMENTER + BACKGROUND BERBEDA TIAP SCENE + AJAKAN KOMEN ===== */
+/* ===== TAHAP 2: NASKAH DOKUMENTER ANTI-PASARAN + OBJEK B-ROLL MURNI + AJAKAN KOMEN ===== */
 async function tahap2NulisNaskahTerkunci(ttsInfo) {
-  const prompt = `Kamu adalah Documentary Film Director, Historical Researcher, dan Storytelling Specialist.
+  const prompt = `Kamu adalah Senior Documentary Film Director, Historical Researcher, dan Storytelling Specialist.
 Judul: "${JUDUL}"
 Bahasa: ${BAHASA} (${ttsInfo.langCode})
 
-Tugasmu merancang naskah dokumenter pendek 9 bagian yang mengalir manusiawi, akurat secara sejarah, ejaan Bahasa ${BAHASA} 100% baku tanpa typo (contoh: "pertumpahan darah", bukan "pertumbuhan darah"), dan memiliki ajakan komentar interaktif di bagian penutup!
+Tugasmu merancang naskah dokumenter pendek 9 bagian yang mengalir manusiawi, akurat secara sejarah, ejaan Bahasa ${BAHASA} 100% baku tanpa typo, unik untuk topik ini (anti-template), dan memiliki ajakan komentar interaktif di bagian penutup!
 
-ATURAN STORYTELLING & ALUR 9 BAGIAN:
-- Part 0-1 ("HOOK"): Fakta pembuka mengejutkan tanpa basa-basi klise ("Tahukah kamu?"), langsung ke peristiwa nyata.
-- Part 2-4 ("FAKTA"): Kronologi peristiwa penting, tokoh, lokasi, dan bukti sejarahnya.
-- Part 5-6 ("ANALISIS"): Analisis sebab-akibat, titik balik, dan dampak nyatanya.
-- Part 7 ("REFLEKSI"): Kesimpulan bermakna & pelajaran sejarah yang menjawab rasa penasaran awal.
-- Part 8 ("CLOSING" - WAJIB AJAKAN KOMEN): Ajakan santai & natural kepada penonton untuk menulis request topik sejarah berikutnya di kolom komentar—dengan aturan komentar dengan *like* terbanyak akan langsung dibuatkan videonya di episode selanjutnya! (Contoh gaya: "Next bahas sejarah apa lagi nih? Tulis di *komentar*, like terbanyak langsung kita buatin!")
-- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator ekspresif.
+ATURAN STORYTELLING & RETENTION (9 BAGIAN):
+- Part 0-1 ("HOOK"): Langsung buka dengan fakta mengejutkan atau situasi krisis nyata tanpa basa-basi klise ("Tahukah kamu?").
+- Part 2-4 ("FAKTA"): Kronologi peristiwa penting, lokasi, teknologi/benda, dan bukti sejarah yang terverifikasi.
+- Part 5-6 ("ANALISIS"): Analisis sebab-akibat, titik balik, dan dampak luasnya terhadap sejarah/manusia.
+- Part 7 ("REFLEKSI"): Kesimpulan bermakna & warisan sejarah yang menjawab rasa penasaran awal.
+- Part 8 ("CLOSING" - WAJIB AJAKAN KOMEN): Ajakan santai & natural kepada penonton untuk menulis request topik sejarah berikutnya di kolom komentar—dengan aturan komentar dengan *like* terbanyak akan langsung dibuatkan videonya di episode selanjutnya! (Contoh: "Next bahas sejarah apa lagi nih? Tulis di *komentar*, like terbanyak langsung kita buatin!")
+- Sisipkan tanda koma (',') dan elipsis ('...') secara alami agar intonasi narator hidup dan mengambil napas.
 - Panjang tiap bagian 9-13 kata. Tandai maksimal 1 kata kunci terpenting per kalimat dengan *kata*.
 
-ATURAN VISUAL & BACKGROUND (WAJIB BERBEDA TIAP PART):
+ATURAN VISUAL, BACKGROUND UNIK & B-ROLL OBJEK MURNI:
 - Untuk SETIAP part (0 sampai 8):
   1. **"chapterTag"**: "HOOK" (part 0-1), "FAKTA" (part 2-4), "ANALISIS" (part 5-6), "REFLEKSI" (part 7-8).
-  2. **"eraStamp"**: Penanda kronologi & lokasi akurat dalam Bahasa ${BAHASA} (contoh: "1651 • BELANDA", "1986 • SCILLY"). Maksimal 24 karakter!
-  3. **"bgPrompt"**: WAJIB BERBEDA TOTAL ANTAR-PART (jangan mengulang subjek/sudut kamera yang sama!). Deskripsikan latar sinematik spesifik sesuai kalimat "vo" part tersebut (Bahasa Inggris, 18-28 kata, misal: part 0 peta laut kuno, part 1 kapal perang di kabut, part 2 ruang sidang dewan Eropa, part 3 surat perjanjian lilin merah, part 4 arsip perpustakaan berdebu, dst., tanpa teks).
-  4. **"useBroll"**: Set \`true\` pada **3-4 part** (misalnya part 1, 3, 5, 6) yang menyebut objek/dokumen/tokoh/artefak konkret; set \`false\` pada part lainnya.
-  5. **"brollPrompt"**: Jika \`useBroll: true\`, tulis deskripsi close-up objek sejarah yang AKURAT sesuai narasi (Bahasa Inggris, 18-26 kata, misal jika membahas perjanjian damai maka gambarkan "ancient parchment peace treaty with red wax seal on wooden desk", JANGAN gambar pemandangan acak!); jika \`false\`, isi \`""\`.
-  6. **"brollBadge"**: Jika \`useBroll: true\`, label singkat objek dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
+  2. **"eraStamp"**: Penanda kronologi & lokasi akurat dalam Bahasa ${BAHASA} (contoh: "1944 • PULAU LUBANG", "1883 • SELAT SUNDA"). Maksimal 24 karakter!
+  3. **"bgPrompt"**: WAJIB BERBEDA TOTAL ANTAR-PART (komposisi, lokasi, waktu, pencahayaan berbeda di setiap part!). Deskripsikan lingkungan/suasana sejarah spesifik sesuai kalimat "vo" part tersebut (Bahasa Inggris, 18-28 kata, tanpa teks).
+  4. **"useBroll"**: Set \`true\` pada **4 part** (misalnya part 1, 3, 5, 6) yang membahas objek, artefak, dokumen, senjata, peta, atau alat sejarah konkret; set \`false\` pada 5 part sisanya.
+  5. **"brollPrompt"**: Jika \`useBroll: true\`, WAJIB deskripsikan **OBJEK / ARTEFAK / DOKUMEN / LOKASI** secara makro & detail (Bahasa Inggris, 18-26 kata). **DILARANG menyebut nama orang atau manusia di brollPrompt** agar AI tidak menggambar wajah potret nyasar! (Contoh benar: "antique Japanese Type 99 rifle resting on mossy jungle rock, dramatic museum lighting, macro photography"). Jika \`false\`, isi \`""\`.
+  6. **"brollBadge"**: Jika \`useBroll: true\`, label singkat objek/bukti sejarah dalam Bahasa ${BAHASA} (2-3 kata); jika \`false\`, isi \`""\`.
   7. **"insightNote"**: HANYA pada **1 part** (misalnya part 4 saat \`useBroll: false\`), isi catatan analisis singkat dalam Bahasa ${BAHASA} (maksimal 68 karakter); di part lain isi \`""\`.
   8. **"transition"**: Variasikan antar-part: \`"zoom_punch"\`, \`"whip_left"\`, \`"flash_warm"\`, \`"dissolve"\`.
   9. **"envAtmosphere"**: ("ember_ash", "golden_dust", "morning_mist", "night_fireflies").
   10. **"sceneKey"**: ("char_talk", "b1".."b6", "bg_drama", dan "end" khusus part 8).
   11. **"mood"**: ("dramatic", "ponder", "explain", "warm").
-  12. **"charSide"**: ("left", "center", "right") bervariasi antar-part.
+  12. **"charSide"**: ("left", "center", "right") bervariasi secara dinamis antar-part.
   13. **"charScale"**: (0.86 sampai 0.96).
 
 KELUARKAN HANYA JSON MURNI:
@@ -233,14 +233,14 @@ KELUARKAN HANYA JSON MURNI:
   ]
 }`;
 
-  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Dokumenter & Ajakan Komen');
+  const hasil = await panggilGeminiJSON(prompt, 'Tahap 2 - Naskah Dokumenter 3D & B-Roll');
   if (!hasil || !Array.isArray(hasil.parts) || hasil.parts.length < 7) {
     throw new Error('Naskah Tahap 2 tidak lengkap.');
   }
   return hasil;
 }
 
-/* ===== TAHAP 3 & 4: GENERATE BACKGROUND UNIK TIAP ADEGAN + B-ROLL AKURAT ===== */
+/* ===== TAHAP 3 & 4: GENERATE BACKGROUND UNIK TIAP ADEGAN + B-ROLL OBJEK ANTI-PORTRAIT ===== */
 async function discoverImageModels() {
   const allModels = await getAvailableModels();
   const genContentImg = [];
@@ -265,7 +265,7 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
   for (const m of models) {
     for (let attempt = 1; attempt <= 4; attempt++) {
       try {
-        const curSeed = seedNum + attempt * 47 + (m === 'turbo' ? 999 : 0);
+        const curSeed = seedNum + attempt * 53 + (m === 'turbo' ? 1337 : 0);
         const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(fullPrompt)}?width=${imgW}&height=${imgH}&model=${m}&nologo=true&enhance=false&seed=${curSeed}`;
         const res = await fetch(url, {
           headers: {
@@ -291,8 +291,11 @@ async function generateWithPollinations(fullPrompt, outFilePath, imgW, imgH, see
   return false;
 }
 
-async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, imgH, seedNum, imgModels, stateFlags) {
-  const fullPrompt = `${promptText}, masterpiece historical documentary painting, semi-realistic digital illustration, rich natural textures, cinematic lighting, atmospheric depth, sharp focus, strictly NO text, NO letters, NO watermark`;
+async function generateSingleAiImage(promptText, outImgPath, aspectRatio, imgW, imgH, seedNum, imgModels, stateFlags, isArtifactBroll = false) {
+  const antiPortrait = isArtifactBroll
+    ? ', still life historical object macro shot, strictly NO human face, NO portrait, NO person'
+    : '';
+  const fullPrompt = `${promptText}${antiPortrait}, masterpiece historical documentary painting, semi-realistic digital illustration, rich natural textures, cinematic lighting, atmospheric depth, sharp focus, strictly NO text, NO letters, NO watermark`;
 
   if (stateFlags.geminiImageEnabled) {
     for (const model of imgModels.finalGen) {
@@ -362,15 +365,15 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
   console.log('[Tahap 3 & 4] Melukis Background Cover utama...');
   const okCoverBg = await generateSingleAiImage(
     naskah.coverBgPrompt || `Historical documentary painting of ${JUDUL}`,
-    coverBgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed, imgModels, stateFlags
+    coverBgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed, imgModels, stateFlags, false
   );
   await tunggu(1200);
 
   const validBgPool = [];
   const sceneAssets = [];
   const cameraAngles = [
-    'dramatic low angle shot',
-    'wide panoramic establishing view',
+    'dramatic low angle wide shot',
+    'panoramic historical environment view',
     'atmospheric close perspective with warm candlelight',
     'high aerial bird-eye historical reconstruction',
     'moody silhouette against misty horizon',
@@ -386,12 +389,12 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
     const wantsBroll = Boolean(p.useBroll) && !isLast && String(p.brollPrompt || '').trim().length > 5;
 
     const bgFile = `gen_assets/part_${i}_bg.jpg`;
-    const distinctBgPrompt = `${p.bgPrompt || JUDUL}, ${cameraAngles[i % cameraAngles.length]}, scene ${i + 1} variation`;
+    const distinctBgPrompt = `${p.bgPrompt || JUDUL}, ${cameraAngles[i % cameraAngles.length]}, unique composition ${i + 1}`;
     console.log(`[Tahap 3 & 4] Part ${i + 1}/${naskah.parts.length} (${wantsBroll ? 'B-Roll + BG' : 'Unique BG'}): "${p.vo}"`);
 
     const okBg = await generateSingleAiImage(
       distinctBgPrompt,
-      bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 313, imgModels, stateFlags
+      bgFile, dim.imgRatio, dim.bgW, dim.bgH, baseSeed + (i + 1) * 337, imgModels, stateFlags, false
     );
     if (okBg) validBgPool.push(bgFile);
     await tunggu(1400);
@@ -401,25 +404,21 @@ async function tahap3Dan4GenerateAsetNaskah(naskah, dim) {
       const brollFile = `gen_assets/part_${i}_broll.jpg`;
       let okBroll = await generateSingleAiImage(
         p.brollPrompt,
-        brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 313 + 79, imgModels, stateFlags
+        brollFile, '4:3', 640, 480, baseSeed + (i + 1) * 337 + 89, imgModels, stateFlags, true
       );
       if (!okBroll) {
         okBroll = await generateWithPollinations(
-          `Close-up historical artifact illustration of ${p.brollBadge || p.brollPrompt}, museum documentary painting, no text`,
-          brollFile, 640, 480, baseSeed + (i + 1) * 521
+          `Detailed historical artifact still-life illustration of ${p.brollPrompt}, museum lighting, NO human face, NO portrait, NO text`,
+          brollFile, 640, 480, baseSeed + (i + 1) * 541
         );
       }
       if (okBroll) {
         brollUrl = brollFile;
         console.log(`  -> B-Roll berhasil dilukis: ${brollFile}`);
-      } else {
-        console.log(`  -> B-Roll skip, digantikan oleh Background unik.`);
       }
       await tunggu(1400);
     }
 
-    // Jika gambar ke-i gagal, ambil dari validBgPool (BUKAN cover_bg) agar tidak mengulang cover terus-menerus,
-    // atau kosongkan agar template menggambar latar sinematik prosedural unik sesuai babak!
     let resolvedBg = '';
     if (okBg) {
       resolvedBg = bgFile;
@@ -788,7 +787,7 @@ async function kirimVideoTelegram(videoPath, data) {
   CURRENT_STAGE = 'Tahap 6 - Kirim Video ke Telegram';
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   const caption =
-    `🎬 VIDEO DOKUMENTER SEJARAH SELESAI!\n\n` +
+    `🎬 VIDEO DOKUMENTER 3D SELESAI!\n\n` +
     `📍 Judul: ${bersihkanMarkdown(data.title)}\n` +
     `📝 ${bersihkanMarkdown(data.desc)}\n` +
     `🏷️ ${bersihkanMarkdown(data.tags)}\n\n` +
@@ -800,7 +799,7 @@ async function kirimVideoTelegram(videoPath, data) {
       const form = new FormData();
       form.append('chat_id', TELEGRAM_CHAT_ID);
       form.append('caption', caption.slice(0, 1024));
-      form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'video_sejarah.mp4');
+      form.append('video', new Blob([fs.readFileSync(videoPath)], { type: 'video/mp4' }), 'video_sejarah_3d.mp4');
 
       const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo`, {
         method: 'POST',
@@ -903,7 +902,7 @@ async function uploadKeYouTube(videoPath, data) {
     const dim = getDimensi(UKURAN);
     const ttsInfo = getBahasaConfig(BAHASA);
 
-    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun riset dokumenter & melukis adegan sinematik...`);
+    await kirimPesanTelegram(`🔔 TAHAP 1 — Perintah diterima: ${JUDUL}\n🎬 Tahap 2-4 — Menyusun riset dokumenter & menyiapkan aset 3D sinematik...`);
 
     const naskah = await tahap2NulisNaskahTerkunci(ttsInfo);
     const assets = await tahap3Dan4GenerateAsetNaskah(naskah, dim);
@@ -962,7 +961,7 @@ async function uploadKeYouTube(videoPath, data) {
 
     videoData.lineTimings = await buatAudioPerBagianPresisi(videoData.lines, 'vo.mp3', ttsInfo);
 
-    CURRENT_STAGE = 'Tahap 5 - Render Video MP4';
+    CURRENT_STAGE = 'Tahap 5 - Render Video 3D MP4';
     const jobJs = `window.VIDEO_JOB = ${JSON.stringify(videoData).replace(/<\/script>/gi, '<\\/script>')};\n`;
     fs.writeFileSync('scene_bundle.js', jobJs, 'utf8');
 
