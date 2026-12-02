@@ -39,7 +39,7 @@ jobs:
 
       - name: Install mesin suara, FFmpeg, dan browser render
         run: |
-          pip install edge-tts
+          pip install edge-tts requests
           sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
           npm install
           npx playwright install chromium
@@ -58,3 +58,55 @@ jobs:
         run: |
           node -e 'const fs=require("fs");let h=fs.readFileSync("template.html","utf8");h=h.replace(/__PIXABAY_API_KEY__/g,process.env.PIXABAY_API_KEY||"");fs.writeFileSync("template.html",h);'
           xvfb-run --auto-servernum --server-args="-screen 0 1280x1280x24" node buat_video.js
+
+      - name: Upload otomatis ke YouTube via Upload-Post
+        env:
+          UPLOAD_POST_API_KEY: ${{ secrets.UPLOAD_POST_API_KEY }}
+          UPLOAD_POST_USER: ${{ secrets.UPLOAD_POST_USER }}
+          INPUT_JUDUL: ${{ github.event.inputs.judul }}
+        run: |
+          python3 - << 'EOF'
+          import os, glob, json, requests
+
+          mp4_files = sorted(glob.glob("**/*.mp4", recursive=True), key=os.path.getmtime, reverse=True)
+          if not mp4_files:
+              raise RuntimeError("File video .mp4 hasil render tidak ditemukan!")
+          video_path = mp4_files[0]
+          print(f"Mengunggah file: {video_path}")
+
+          raw_title = os.environ.get("INPUT_JUDUL", "Fakta Sejarah Menarik").strip()
+          desc = f"{raw_title}\n\n#Shorts #Sejarah #FaktaUnik"
+
+          if os.path.exists("scene_bundle.js"):
+              try:
+                  txt = open("scene_bundle.js", "r", encoding="utf-8").read()
+                  json_str = txt[txt.find("{"):txt.rfind("}")+1]
+                  data = json.loads(json_str)
+                  if data.get("title"):
+                      raw_title = str(data["title"]).strip()
+                  srcs = data.get("src") or []
+                  if srcs:
+                      desc = f"{raw_title}\n\nReferensi:\n- " + "\n- ".join(srcs) + "\n\n#Shorts #Sejarah #Edukasi"
+              except Exception as e:
+                  print("Info parsing scene_bundle:", e)
+
+          clean_title = raw_title.replace("<", "").replace(">", "")[:95]
+
+          with open(video_path, "rb") as f:
+              res = requests.post(
+                  "https://api.upload-post.com/api/upload",
+                  headers={"Authorization": f"Apikey {os.environ['UPLOAD_POST_API_KEY']}"},
+                  data={
+                      "user": os.environ["UPLOAD_POST_USER"],
+                      "platform[]": "youtube",
+                      "title": clean_title,
+                      "description": desc,
+                      "privacyStatus": "public"
+                  },
+                  files={"video": (os.path.basename(video_path), f, "video/mp4")},
+                  timeout=180
+              )
+          print("Status HTTP:", res.status_code)
+          print("Respon Upload-Post:", res.text)
+          res.raise_for_status()
+          EOF
