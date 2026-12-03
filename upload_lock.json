@@ -1,11 +1,11 @@
 {
-  "locked": true,
+  "locked": false,
   "title": "Banjir Sirup Boston 1919: Ketika Tangki Molase Pecah dan Menghancurkan Sebagian Kota",
   "platforms": {
-    "yt": false,
-    "tiktok": false,
-    "ig": false,
-    "fb": false,
-    "threads": false
+    "yt": true,
+    "tiktok": true,
+    "ig": true,
+    "fb": true,
+    "threads": true
   }
 }
