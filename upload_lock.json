@@ -1,11 +1,11 @@
 {
-  "locked": false,
-  "title": "Banjir Sirup Boston 1919: Ketika Tangki Molase Pecah dan Menghancurkan Sebagian Kota",
+  "locked": true,
+  "title": "Kota yang Menghilang dari Peta: Kisah Hilangnya Koloni Roanoke pada 1587",
   "platforms": {
-    "yt": true,
-    "tiktok": true,
-    "ig": true,
-    "fb": true,
-    "threads": true
+    "yt": false,
+    "tiktok": false,
+    "ig": false,
+    "fb": false,
+    "threads": false
   }
 }
