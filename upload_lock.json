@@ -1,11 +1,11 @@
 {
-  "locked": true,
+  "locked": false,
   "title": "Kota yang Menghilang dari Peta: Kisah Hilangnya Koloni Roanoke pada 1587",
   "platforms": {
-    "yt": false,
-    "tiktok": false,
-    "ig": false,
-    "fb": false,
-    "threads": false
+    "yt": true,
+    "tiktok": true,
+    "ig": true,
+    "fb": true,
+    "threads": true
   }
 }
