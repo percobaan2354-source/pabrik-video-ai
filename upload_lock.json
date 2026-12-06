@@ -1,11 +1,11 @@
 {
-  "locked": true,
+  "locked": false,
   "title": "Kekaisaran yang Pernah Menganggap Seekor Kucing sebagai Ancaman: Kisah Kucing dalam Sejarah Mesir Kuno",
   "platforms": {
-    "yt": false,
-    "tiktok": false,
-    "ig": false,
-    "fb": false,
-    "threads": false
+    "yt": true,
+    "tiktok": true,
+    "ig": true,
+    "fb": true,
+    "threads": true
   }
 }
