@@ -1,11 +1,11 @@
 {
-  "locked": true,
+  "locked": false,
   "title": "Pemberontakan Kapal De Zeven Provinci\u00ebn 1933: Ketika Para Pelaut Mengambil Alih Kapal Perang Belanda",
   "platforms": {
-    "yt": false,
-    "tiktok": false,
-    "ig": false,
-    "fb": false,
-    "threads": false
+    "yt": true,
+    "tiktok": true,
+    "ig": true,
+    "fb": true,
+    "threads": true
   }
 }
