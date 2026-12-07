@@ -1,11 +1,11 @@
 {
-  "locked": false,
-  "title": "Pemberontakan Kapal De Zeven Provinci\u00ebn 1933: Ketika Para Pelaut Mengambil Alih Kapal Perang Belanda",
+  "locked": true,
+  "title": "Thomas Dias 1684: Perjalanan Orang Eropa Menembus Pedalaman Minangkabau",
   "platforms": {
-    "yt": true,
-    "tiktok": true,
-    "ig": true,
-    "fb": true,
-    "threads": true
+    "yt": false,
+    "tiktok": false,
+    "ig": false,
+    "fb": false,
+    "threads": false
   }
 }
