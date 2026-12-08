@@ -1,11 +1,11 @@
 {
-  "locked": false,
-  "title": "Thomas Dias 1684: Perjalanan Orang Eropa Menembus Pedalaman Minangkabau",
+  "locked": true,
+  "title": "Batik Lasem Pernah Diperdagangkan ke Puluhan Kota di Nusantara, Begini Jaringan Bisnisnya pada 1900-an",
   "platforms": {
-    "yt": true,
-    "tiktok": true,
-    "ig": true,
-    "fb": true,
-    "threads": true
+    "yt": false,
+    "tiktok": false,
+    "ig": false,
+    "fb": false,
+    "threads": false
   }
 }
