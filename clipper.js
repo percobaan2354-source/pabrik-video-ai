@@ -8,6 +8,7 @@ const TELEGRAM_CHAT_ID = (process.env.TELEGRAM_CHAT_ID || '').trim();
 const RAW_INPUT_URL    = (process.env.INPUT_URL || '').trim();
 const RAW_INPUT_FONT   = (process.env.INPUT_FONT || '').trim();
 const YOUTUBE_COOKIES  = (process.env.YOUTUBE_COOKIES || '').trim();
+const RULES_IMAGE_URL  = (process.env.RULES_IMAGE_URL || '').trim();
 
 // Konfigurasi katalog font yang terpasang di server Ubuntu
 const KATALOG_FONT = {
@@ -21,7 +22,7 @@ const KATALOG_FONT = {
 
 // Parsing input URL & Font (mendukung format "@bot /clip montserrat https://youtu.be/xxx", "https://youtu.be/xxx | anton", atau INPUT_FONT)
 function parseInputUrlDanFont(rawUrl, rawFont) {
-  let urlBersih = rawUrl
+  let urlBersih = (rawUrl || '')
     .replace(/^@[a-zA-Z0-9_]+\s+/i, '')
     .replace(/^\/clip\s+/i, '')
     .trim();
@@ -53,13 +54,11 @@ function parseInputUrlDanFont(rawUrl, rawFont) {
   };
 }
 
-const { videoUrl: VIDEO_URL, fontKey: FONT_KEY, fontConfig: FONT_CONFIG } = parseInputUrlDanFont(RAW_INPUT_URL, RAW_INPUT_FONT);
-
-async function kirimPesan(teks, replyMarkup = null) {
-  if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) return;
+async function kirimPesan(teks, replyMarkup = null, targetChatId = TELEGRAM_CHAT_ID) {
+  if (!TELEGRAM_TOKEN || !targetChatId) return;
   try {
     const payload = {
-      chat_id: TELEGRAM_CHAT_ID,
+      chat_id: targetChatId,
       text: teks.slice(0, 4000)
     };
     if (replyMarkup) payload.reply_markup = replyMarkup;
@@ -74,11 +73,11 @@ async function kirimPesan(teks, replyMarkup = null) {
   }
 }
 
-async function kirimVideo(filePath, caption) {
+async function kirimVideo(filePath, caption, targetChatId = TELEGRAM_CHAT_ID) {
   const url = `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendVideo`;
   const form = new FormData();
   const blob = new Blob([fs.readFileSync(filePath)], { type: 'video/mp4' });
-  form.append('chat_id', TELEGRAM_CHAT_ID);
+  form.append('chat_id', targetChatId);
   form.append('video', blob, path.basename(filePath));
   form.append('caption', caption.slice(0, 1000));
   form.append('supports_streaming', 'true');
@@ -86,6 +85,23 @@ async function kirimVideo(filePath, caption) {
   const res = await fetch(url, { method: 'POST', body: form });
   const json = await res.json();
   if (!json.ok) throw new Error('Gagal kirim video: ' + JSON.stringify(json));
+}
+
+// Helper untuk mendapatkan URL download file dari Telegram berdasarkan file_id
+async function dapatkanUrlFileTelegram(fileId) {
+  const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/getFile?file_id=${fileId}`);
+  const json = await res.json();
+  if (!json.ok || !json.result || !json.result.file_path) {
+    throw new Error('Gagal mengambil info file dari Telegram (pastikan ukuran file video maksimal 20MB): ' + JSON.stringify(json));
+  }
+  return `https://api.telegram.org/file/bot${TELEGRAM_TOKEN}/${json.result.file_path}`;
+}
+
+async function unduhFileLangsung(fileUrl, outputPath) {
+  const res = await fetch(fileUrl);
+  if (!res.ok) throw new Error(`Gagal mengunduh file (${res.status} ${res.statusText})`);
+  const arrayBuffer = await res.arrayBuffer();
+  fs.writeFileSync(outputPath, Buffer.from(arrayBuffer));
 }
 
 function bersihkanSubtitleVTT(vttText) {
@@ -142,6 +158,77 @@ function detikKeHHMMSS(totalDetik) {
   return `${String(jam).padStart(2, '0')}:${String(menit).padStart(2, '0')}:${String(detik).padStart(2, '0')}`;
 }
 
+// FITUR BARU: Ekstrak dan pahami aturan campaign dari screenshot rules via Gemini Vision
+async function ekstrakRulesDariGambar(imageUrl) {
+  if (!imageUrl) return null;
+
+  const imgRes = await fetch(imageUrl);
+  const arrayBuffer = await imgRes.arrayBuffer();
+  const base64Image = Buffer.from(arrayBuffer).toString('base64');
+  const mimeType = imgRes.headers.get('content-type') || 'image/jpeg';
+
+  const prompt = `Kamu adalah Quality Control (QC) Campaign Clipper yang sangat teliti.
+Baca seluruh teks aturan (rules) pada gambar screenshot campaign ini.
+Ekstrak semua syarat, larangan, ketentuan durasi, ketentuan audio/musik, teks/subtitle, watermark/logo, dan hashtag wajib menjadi JSON terstruktur.
+
+ATURAN EKSTRAKSI:
+- Jika durasi tidak disebutkan secara spesifik, gunakan default min_durasi_detik: 30 dan max_durasi_detik: 55.
+- Jika musik/backsound dilarang (misal "no BGM", "suara asli saja", "original audio"), set "boleh_tambah_bgm": false. Jika tidak dilarang, set true.
+- Jika teks atas/hook dilarang (misal "no text overlay", "clean video"), set "boleh_hook_banner": false. Jika tidak dilarang, set true.
+- Jika subtitle dilarang, set "wajib_subtitle": false. Default true.
+
+Keluarkan HANYA JSON murni dengan format berikut:
+{
+  "min_durasi_detik": 30,
+  "max_durasi_detik": 55,
+  "larangan_topik_atau_kata": ["daftar topik/kata/elemen yang dilarang, kosongkan jika tidak ada"],
+  "wajib_topik_atau_kata": ["daftar poin/tema yang wajib dibahas, kosongkan jika tidak ada"],
+  "boleh_tambah_bgm": true,
+  "boleh_hook_banner": true,
+  "wajib_subtitle": true,
+  "hashtag_wajib": ["#contoh1"],
+  "mention_wajib": ["@akun"],
+  "ringkasan_rules_ketat": "Tulis ulang seluruh aturan penting dalam bentuk poin-poin tegas untuk editor dan QC video."
+}`;
+
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  let errorTerakhir = '';
+
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { inlineData: { mimeType, data: base64Image } },
+                { text: prompt }
+              ]
+            }],
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        }
+      );
+      const json = await res.json();
+      if (json.candidates && json.candidates[0]) {
+        let raw = json.candidates[0].content.parts[0].text.trim();
+        const awal = raw.indexOf('{');
+        const akhir = raw.lastIndexOf('}');
+        if (awal !== -1 && akhir !== -1) raw = raw.slice(awal, akhir + 1);
+        return JSON.parse(raw);
+      } else {
+        errorTerakhir = json.error ? json.error.message : JSON.stringify(json);
+      }
+    } catch (e) {
+      errorTerakhir = e.message;
+    }
+  }
+  throw new Error(`Gemini gagal membaca screenshot rules (${errorTerakhir})`);
+}
+
 // Upload audio ke Gemini File API (mendukung durasi video panjang hingga berjam-jam tanpa batas payload base64)
 async function uploadKeGeminiFileAPI(filePath, mimeType) {
   const fileBuffer = fs.readFileSync(filePath);
@@ -184,24 +271,37 @@ async function uploadKeGeminiFileAPI(filePath, mimeType) {
   return uploadJson.file.uri;
 }
 
-// Cari momen viral langsung dengan mendengarkan suara/VO video + buat hook banner & caption siap copas
-async function cariMomenViralDariAudio(audioPath, durasiVideoDetik) {
+// Cari momen viral langsung dengan mendengarkan suara/VO video + patuh 100% pada rules campaign
+async function cariMomenViralDariAudio(audioPath, durasiVideoDetik, rules = null) {
   if (!GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY kosong! Periksa GitHub Secrets.');
+    throw new Error('GEMINI_API_KEY kosong! Periksa GitHub Secrets / Env.');
   }
 
   const fileUri = await uploadKeGeminiFileAPI(audioPath, 'audio/mp3');
   const batasAkhirStr = detikKeHHMMSS(durasiVideoDetik);
 
-  const prompt = `Kamu adalah editor video viral TikTok/Shorts profesional.
-Dengarkan rekaman suara/VO video berdurasi total ${batasAkhirStr} (${Math.floor(durasiVideoDetik)} detik) ini dari awal sampai akhir.
-Pilih SATU momen pembicaraan paling menarik, emosional, lucu, berbobot, atau bikin penasaran dengan durasi antara 30 sampai 55 detik.
+  const minDur = rules && rules.min_durasi_detik ? rules.min_durasi_detik : 30;
+  const maxDur = rules && rules.max_durasi_detik ? rules.max_durasi_detik : 55;
 
+  const blokRules = rules ? `
+ATURAN CAMPAIGN WAJIB (HARUS DIPATUHI 100%, JANGAN SAMPAI MELANGGAR):
+- Durasi segmen WAJIB antara ${minDur} sampai ${maxDur} detik.
+- DILARANG KERAS memilih segmen yang mengandung topik/kata terlarang: ${(rules.larangan_topik_atau_kata || []).join(', ') || 'tidak ada'}.
+- PRIORITASKAN segmen yang membahas poin wajib: ${(rules.wajib_topik_atau_kata || []).join(', ') || 'momen terbaik'}.
+- Instruksi ketat campaign: ${rules.ringkasan_rules_ketat || '-'}
+- Pada "caption_sosmed", WAJIB sertakan hashtag: ${(rules.hashtag_wajib || []).join(' ')} dan mention: ${(rules.mention_wajib || []).join(' ')}.
+` : '';
+
+  const prompt = `Kamu adalah editor video viral TikTok/Shorts profesional sekaligus Quality Control Campaign.
+Dengarkan rekaman suara/VO video berdurasi total ${batasAkhirStr} (${Math.floor(durasiVideoDetik)} detik) ini dari awal sampai akhir.
+Pilih SATU momen pembicaraan paling menarik, emosional, lucu, berbobot, atau bikin penasaran dengan durasi antara ${minDur} sampai ${maxDur} detik yang 100% AMAN dan PATUH terhadap aturan campaign.
+${blokRules}
 ATURAN KETAT:
 - "start" dan "end" wajib format "HH:MM:SS" sesuai posisi waktu nyata pada audio ini (tidak boleh melebihi ${batasAkhirStr}).
-- Pastikan selisih waktu end dikurangi start adalah 30 sampai 55 detik, dan dimulai tepat saat awal kalimat (bukan terpotong di tengah kata).
-- "hook_banner" adalah teks pancingan singkat maksimal 6 kata HURUF KAPITAL untuk dipasang di bagian atas video pada 3.5 detik pertama.
-- "caption_sosmed" adalah deskripsi singkat memancing komentar + 5 hashtag viral yang relevan untuk TikTok/Reels/Shorts.
+- Pastikan selisih waktu end dikurangi start adalah ${minDur} sampai ${maxDur} detik, dan dimulai tepat saat awal kalimat (bukan terpotong di tengah kata).
+- "hook_banner" adalah teks pancingan singkat maksimal 6 kata HURUF KAPITAL untuk dipasang di bagian atas video pada 3.5 detik pertama (pastikan tidak melanggar rules).
+- "caption_sosmed" adalah deskripsi singkat memancing komentar + hashtag viral yang relevan + seluruh hashtag & mention wajib campaign.
+- "status_kepatuhan_rules" jelaskan singkat bukti bahwa segmen ini sudah lolos semua aturan campaign.
 - Keluarkan HANYA JSON murni tanpa teks tambahan:
 {
   "start": "00:01:15",
@@ -209,10 +309,11 @@ ATURAN KETAT:
   "judul": "Judul Hook Viral #Shorts",
   "hook_banner": "KENAPA GAJI GURU KALAH SAMA ARTIS?",
   "alasan": "Alasan singkat kenapa momen ini berpotensi viral",
+  "status_kepatuhan_rules": "Durasi sesuai, tidak mengandung kata terlarang, dan hashtag wajib terpasang",
   "caption_sosmed": "Setuju gak sama pendapat ini? Tulis di kolom komentar! 👇 #edukasi #fakta #motivasi #podcast #fyp"
 }`;
 
-  const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
   let errorTerakhir = '';
 
   for (const model of models) {
@@ -309,7 +410,7 @@ ATURAN KETAT:
   {"kata": "contoh", "start": 0.12, "end": 0.45}
 ]`;
 
-  const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     for (const model of models) {
@@ -382,7 +483,7 @@ ATURAN KETAT:
 
 // Pecah audio klip menjadi segmen 10 detik agar transkripsi hingga ujung video 100% lengkap & presisi
 async function transkripKataDariAudio(audioPath, durasiClip) {
-  const ukuranChunk = 10; // 10 detik per chunk agar waktu per kata makin presisi dan tidak terpotong di ujung
+  const ukuranChunk = 10;
   const semuaKata = [];
 
   for (let offset = 0; offset < durasiClip - 0.1; offset += ukuranChunk) {
@@ -397,7 +498,7 @@ async function transkripKataDariAudio(audioPath, durasiClip) {
     const kataChunk = await transkripSatuChunkAudio(chunkFile, durasiSegmen, offset);
     semuaKata.push(...kataChunk);
 
-    // Jeda ringan 1 detik antar-segmen agar tidak terkena limit API
+    try { fs.unlinkSync(chunkFile); } catch (_) {}
     await new Promise(r => setTimeout(r, 1000));
   }
 
@@ -416,43 +517,7 @@ async function transkripKataDariAudio(audioPath, durasiClip) {
   return semuaKata;
 }
 
-function tulisFileASS(daftarKata, assPath, durasiClip, fontCfg, hookText = '') {
-  if (!daftarKata || daftarKata.length === 0) {
-    throw new Error('Tidak ada suara/VO manusia yang terdeteksi di segmen video ini.');
-  }
-
-  // Rapikan urutan waktu kata dan kompensasi persepsi visual (-0.04 detik) agar pas dengan gerakan bibir/VO
-  const kataRapi = [...daftarKata]
-    .sort((a, b) => a.start - b.start)
-    .map(k => ({
-      kata: k.kata,
-      start: Math.max(0, k.start - 0.04),
-      end: Math.min(durasiClip, Math.max(k.start + 0.05, k.end - 0.02))
-    }));
-
-  for (let i = 0; i < kataRapi.length - 1; i++) {
-    if (kataRapi[i + 1].start < kataRapi[i].end) {
-      kataRapi[i].end = Math.max(kataRapi[i].start + 0.02, kataRapi[i + 1].start);
-    }
-  }
-
-  // Kelompokkan menjadi 3-4 kata per baris tampilan berdasarkan jeda intonasi bicara asli
-  const grupBaris = [];
-  let tampung = [];
-
-  for (let i = 0; i < kataRapi.length; i++) {
-    const item = kataRapi[i];
-    const jedaAntarKata = tampung.length > 0 ? item.start - tampung[tampung.length - 1].end : 0;
-    const teksSementara = [...tampung.map(x => x.kata), item.kata].join(' ');
-
-    if (tampung.length > 0 && (jedaAntarKata > 0.35 || tampung.length >= 4 || teksSementara.length > 22)) {
-      grupBaris.push(tampung);
-      tampung = [];
-    }
-    tampung.push(item);
-  }
-  if (tampung.length > 0) grupBaris.push(tampung);
-
+function tulisFileASS(daftarKata, assPath, durasiClip, fontCfg, hookText = '', wajibSub = true) {
   const headerAss = `[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -469,67 +534,101 @@ Style: HookBanner,Montserrat,54,&H00FFFFFF,&H0000FFFF,&H00000000,&HE0101010,-1,0
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
 
-  // Kumpulkan seluruh segmen mentah terlebih dahulu untuk dipastikan 0% overlap (anti-glitch double subtitle)
-  const rawSubEvents = [];
-
-  grupBaris.forEach((grup, idxBaris) => {
-    const akhirKataTerakhir = grup[grup.length - 1].end;
-    const batasAkhirBaris = idxBaris < grupBaris.length - 1
-      ? Math.min(grupBaris[idxBaris + 1][0].start, akhirKataTerakhir + 0.12)
-      : Math.min(durasiClip, akhirKataTerakhir + 0.25);
-
-    grup.forEach((kataAktifObj, idxKataAktif) => {
-      const wStart = kataAktifObj.start;
-      const wEnd = idxKataAktif < grup.length - 1
-        ? grup[idxKataAktif + 1].start
-        : batasAkhirBaris;
-
-      if (wEnd <= wStart + 0.015) return;
-
-      const teksBarisBerjalan = grup.map((obj, i) => {
-        if (i === idxKataAktif) {
-          return `{\\c&H0000FFFF&}${obj.kata}{\\c&H00FFFFFF&}`;
-        }
-        return obj.kata;
-      }).join(' ');
-
-      const animasi = idxKataAktif === 0
-        ? `{\\fscx86\\fscy86\\t(0,65,\\fscx103\\fscy103)\\t(65,120,\\fscx100\\fscy100)}`
-        : '';
-
-      rawSubEvents.push({
-        start: wStart,
-        end: wEnd,
-        text: `${animasi}${teksBarisBerjalan}`
-      });
-    });
-  });
-
-  // Kunci ketat anti-overlap: pastikan event sebelumnya selalu selesai tepat sebelum event berikutnya mulai
-  rawSubEvents.sort((a, b) => a.start - b.start);
   const events = [];
 
-  // Tambahkan Hook Banner di bagian atas layar selama 3.5 detik pertama
+  // Tambahkan Hook Banner di bagian atas layar selama 3.5 detik pertama (jika diizinkan rules)
   if (hookText) {
     const hookClean = hookText.replace(/[\r\n]+/g, ' ').trim().toUpperCase();
     const durasiHook = Math.min(3.5, durasiClip);
     events.push(`Dialogue: 1,0:00:00.00,${detikKeAss(durasiHook)},HookBanner,,0,0,0,,{\\fad(120,280)}${hookClean}`);
   }
 
-  for (let i = 0; i < rawSubEvents.length; i++) {
-    const cur = rawSubEvents[i];
-    if (i < rawSubEvents.length - 1 && cur.end > rawSubEvents[i + 1].start) {
-      cur.end = rawSubEvents[i + 1].start;
+  if (wajibSub) {
+    if (!daftarKata || daftarKata.length === 0) {
+      throw new Error('Tidak ada suara/VO manusia yang terdeteksi di segmen video ini.');
     }
-    if (cur.end - cur.start < 0.02) continue;
-    events.push(`Dialogue: 0,${detikKeAss(cur.start)},${detikKeAss(cur.end)},ViralSub,,0,0,0,,${cur.text}`);
+
+    const kataRapi = [...daftarKata]
+      .sort((a, b) => a.start - b.start)
+      .map(k => ({
+        kata: k.kata,
+        start: Math.max(0, k.start - 0.04),
+        end: Math.min(durasiClip, Math.max(k.start + 0.05, k.end - 0.02))
+      }));
+
+    for (let i = 0; i < kataRapi.length - 1; i++) {
+      if (kataRapi[i + 1].start < kataRapi[i].end) {
+        kataRapi[i].end = Math.max(kataRapi[i].start + 0.02, kataRapi[i + 1].start);
+      }
+    }
+
+    const grupBaris = [];
+    let tampung = [];
+
+    for (let i = 0; i < kataRapi.length; i++) {
+      const item = kataRapi[i];
+      const jedaAntarKata = tampung.length > 0 ? item.start - tampung[tampung.length - 1].end : 0;
+      const teksSementara = [...tampung.map(x => x.kata), item.kata].join(' ');
+
+      if (tampung.length > 0 && (jedaAntarKata > 0.35 || tampung.length >= 4 || teksSementara.length > 22)) {
+        grupBaris.push(tampung);
+        tampung = [];
+      }
+      tampung.push(item);
+    }
+    if (tampung.length > 0) grupBaris.push(tampung);
+
+    const rawSubEvents = [];
+
+    grupBaris.forEach((grup, idxBaris) => {
+      const akhirKataTerakhir = grup[grup.length - 1].end;
+      const batasAkhirBaris = idxBaris < grupBaris.length - 1
+        ? Math.min(grupBaris[idxBaris + 1][0].start, akhirKataTerakhir + 0.12)
+        : Math.min(durasiClip, akhirKataTerakhir + 0.25);
+
+      grup.forEach((kataAktifObj, idxKataAktif) => {
+        const wStart = kataAktifObj.start;
+        const wEnd = idxKataAktif < grup.length - 1
+          ? grup[idxKataAktif + 1].start
+          : batasAkhirBaris;
+
+        if (wEnd <= wStart + 0.015) return;
+
+        const teksBarisBerjalan = grup.map((obj, i) => {
+          if (i === idxKataAktif) {
+            return `{\\c&H0000FFFF&}${obj.kata}{\\c&H00FFFFFF&}`;
+          }
+          return obj.kata;
+        }).join(' ');
+
+        const animasi = idxKataAktif === 0
+          ? `{\\fscx86\\fscy86\\t(0,65,\\fscx103\\fscy103)\\t(65,120,\\fscx100\\fscy100)}`
+          : '';
+
+        rawSubEvents.push({
+          start: wStart,
+          end: wEnd,
+          text: `${animasi}${teksBarisBerjalan}`
+        });
+      });
+    });
+
+    rawSubEvents.sort((a, b) => a.start - b.start);
+
+    for (let i = 0; i < rawSubEvents.length; i++) {
+      const cur = rawSubEvents[i];
+      if (i < rawSubEvents.length - 1 && cur.end > rawSubEvents[i + 1].start) {
+        cur.end = rawSubEvents[i + 1].start;
+      }
+      if (cur.end - cur.start < 0.02) continue;
+      events.push(`Dialogue: 0,${detikKeAss(cur.start)},${detikKeAss(cur.end)},ViralSub,,0,0,0,,${cur.text}`);
+    }
   }
 
   fs.writeFileSync(assPath, headerAss + events.join('\n') + '\n', 'utf8');
 }
 
 function unduhVideoDenganFallback(url) {
-  // Bersihkan parameter pelacak ?si= pada link share YouTube agar lebih bersih
   let cleanUrl = url.trim();
   if (cleanUrl.includes('youtu.be/')) {
     cleanUrl = cleanUrl.split('?')[0];
@@ -568,12 +667,53 @@ function unduhVideoDenganFallback(url) {
   throw new Error(`Gagal mengunduh video dari YouTube (${errorTerakhir})`);
 }
 
-async function main() {
-  if (!VIDEO_URL) throw new Error('Link video kosong!');
-  await kirimPesan(`✂️ AI Clipper mulai bekerja!\n🔗 Link: ${VIDEO_URL}\n🔤 Font Subtitle: ${FONT_CONFIG.label}\n\n1/3 Mengunduh video & mengekstrak suara VO...`);
+// ============================================================================
+// PIPELINE UTAMA PEMROSESAN KLIP (MENDUKUNG LINK URL MAUPUN FILE VIDEO TELEGRAM)
+// ============================================================================
+async function jalankanProsesClip({
+  videoUrl = '',
+  telegramVideoUrl = '',
+  rulesImageUrl = '',
+  fontKey = 'montserrat',
+  fontConfig = KATALOG_FONT.montserrat,
+  targetChatId = TELEGRAM_CHAT_ID
+}) {
+  if (!videoUrl && !telegramVideoUrl) throw new Error('Link video atau file video kosong!');
 
-  // Langsung unduh video tanpa ketergantungan pada subtitle YouTube
-  unduhVideoDenganFallback(VIDEO_URL);
+  await kirimPesan(
+    `✂️ AI Clipper mulai bekerja!\n📌 Sumber: ${telegramVideoUrl ? 'File Video Telegram' : videoUrl}\n📋 Screenshot Rules: ${rulesImageUrl ? 'Terdeteksi ✅' : 'Default (Tanpa Rules)'}\n🔤 Font Subtitle: ${fontConfig.label}\n\n1/4 Membaca rules & menyiapkan video...`,
+    null,
+    targetChatId
+  );
+
+  // Tahap 0: Baca & ekstrak rules campaign dari screenshot (jika dikirim)
+  let rules = null;
+  if (rulesImageUrl) {
+    rules = await ekstrakRulesDariGambar(rulesImageUrl);
+    await kirimPesan(
+      `📋 RULES CAMPAIGN TERDETEKSI:\n` +
+      `• Durasi Klip: ${rules.min_durasi_detik} - ${rules.max_durasi_detik} detik\n` +
+      `• Backsound: ${rules.boleh_tambah_bgm ? 'Diizinkan' : 'Dilarang (Audio Asli)'}\n` +
+      `• Hook Banner: ${rules.boleh_hook_banner ? 'Diizinkan' : 'Dilarang'}\n` +
+      `• Subtitle: ${rules.wajib_subtitle ? 'Aktif' : 'Nonaktif'}\n` +
+      `• Hashtag Wajib: ${(rules.hashtag_wajib || []).join(' ') || '-'}\n` +
+      `• Larangan: ${(rules.larangan_topik_atau_kata || []).join(', ') || '-'}`,
+      null,
+      targetChatId
+    );
+  }
+
+  // Bersihkan file sementara sisa eksekusi sebelumnya jika ada
+  for (const f of ['sumber.mp4', 'audio_full.mp3', 'clip_mentah.mp4', 'audio_klip.mp3', 'sub_klip.ass', 'clip_jadi.mp4']) {
+    try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+  }
+
+  // Tahap 1: Siapkan sumber.mp4 (dari file Telegram langsung atau yt-dlp)
+  if (telegramVideoUrl) {
+    await unduhFileLangsung(telegramVideoUrl, 'sumber.mp4');
+  } else {
+    unduhVideoDenganFallback(videoUrl);
+  }
 
   // Cek durasi total video menggunakan ffprobe
   const durasiStr = execSync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 sumber.mp4`).toString().trim();
@@ -582,21 +722,33 @@ async function main() {
   // Ekstrak audio seluruh video dalam format ringan (16kHz mono 32kbps) untuk didengarkan Gemini AI
   execSync(`ffmpeg -y -i sumber.mp4 -vn -ac 1 -ar 16000 -b:a 32k audio_full.mp3`, { stdio: 'inherit' });
 
-  await kirimPesan('2/3 Gemini AI sedang mendengarkan suara video & mencari momen viral...');
-  const momen = await cariMomenViralDariAudio('audio_full.mp3', durasiTotal);
+  await kirimPesan('2/4 Gemini AI sedang mendengarkan suara video & mencari momen viral yang 100% patuh rules...', null, targetChatId);
+  const momen = await cariMomenViralDariAudio('audio_full.mp3', durasiTotal, rules);
 
-  // Validasi agar rentang waktu tidak melebihi durasi video
+  // Validasi agar rentang waktu tidak melebihi durasi video & patuh durasi rules
+  const minDur = rules && rules.min_durasi_detik ? rules.min_durasi_detik : 15;
   let startClip = waktuKeDetik(momen.start);
   let endClip = waktuKeDetik(momen.end);
   if (endClip > durasiTotal) endClip = durasiTotal;
-  if (endClip - startClip < 15) {
-    startClip = Math.max(0, endClip - 40);
+  if (endClip - startClip < minDur) {
+    startClip = Math.max(0, endClip - Math.min(durasiTotal, minDur + 5));
   }
   const startFmt = detikKeHHMMSS(startClip);
   const endFmt = detikKeHHMMSS(endClip);
-  const hookBanner = (momen.hook_banner || momen.judul || '').replace(/#Shorts/gi, '').trim();
 
-  await kirimPesan(`🔥 Momen ditemukan!\n⏱️ ${startFmt} - ${endFmt}\n📌 ${momen.judul}\n💡 ${momen.alasan}\n\n3/3 Memotong video 9:16, dynamic zoom, backsound & subtitle (${FONT_CONFIG.fontName})...`);
+  const bolehBanner = rules ? rules.boleh_hook_banner !== false : true;
+  const bolehBgm    = rules ? rules.boleh_tambah_bgm !== false : true;
+  const wajibSub    = rules ? rules.wajib_subtitle !== false : true;
+
+  const hookBanner = bolehBanner
+    ? (momen.hook_banner || momen.judul || '').replace(/#Shorts/gi, '').trim()
+    : '';
+
+  await kirimPesan(
+    `🔥 Momen lolos QC Rules!\n⏱️ ${startFmt} - ${endFmt}\n📌 ${momen.judul}\n✅ Kepatuhan: ${momen.status_kepatuhan_rules || 'Sesuai aturan'}\n\n3/4 Memotong video 9:16, dynamic zoom & merender sesuai rules...`,
+    null,
+    targetChatId
+  );
 
   // Potong video ke format 9:16 (1080x1920)
   execSync(`ffmpeg -y -ss ${startFmt} -to ${endFmt} -i sumber.mp4 -vf "crop=ih*9/16:ih,scale=1080:1920" -c:v libx264 -preset veryfast -crf 22 -c:a aac -b:a 128k clip_mentah.mp4`, { stdio: 'inherit' });
@@ -605,28 +757,57 @@ async function main() {
   const durasiClipAktualStr = execSync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 clip_mentah.mp4`).toString().trim();
   const durasiClip = parseFloat(durasiClipAktualStr) || Math.max(1, endClip - startClip);
 
-  // Ekstrak audio khusus potongan klip ini
-  execSync(`ffmpeg -y -i clip_mentah.mp4 -vn -ac 1 -ar 16000 -b:a 64k audio_klip.mp3`, { stdio: 'inherit' });
+  // Ekstrak audio khusus potongan klip ini jika perlu transkripsi subtitle
+  let daftarKataPresisi = [];
+  if (wajibSub) {
+    execSync(`ffmpeg -y -i clip_mentah.mp4 -vn -ac 1 -ar 16000 -b:a 64k audio_klip.mp3`, { stdio: 'inherit' });
+    daftarKataPresisi = await transkripKataDariAudio('audio_klip.mp3', durasiClip);
+  }
 
-  const daftarKataPresisi = await transkripKataDariAudio('audio_klip.mp3', durasiClip);
+  // Tulis file .ass (Hook Banner & Subtitle menyesuaikan aturan campaign)
+  const adaOverlayAss = Boolean(hookBanner) || wajibSub;
+  if (adaOverlayAss) {
+    tulisFileASS(daftarKataPresisi, 'sub_klip.ass', durasiClip, fontConfig, hookBanner, wajibSub);
+  }
 
-  tulisFileASS(daftarKataPresisi, 'sub_klip.ass', durasiClip, FONT_CONFIG, hookBanner);
+  // Render final: Dynamic Zoom-In + Overlay ASS (jika aktif) + Backsound Ambient (jika diizinkan rules)
+  const zoomFilter = adaOverlayAss
+    ? "zoompan=z='1+0.06*max(0,sin(2*PI*in_time/9))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,ass=sub_klip.ass"
+    : "zoompan=z='1+0.06*max(0,sin(2*PI*in_time/9))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30";
 
-  // Render final: Dynamic Zoom-In halus setiap 9 detik via zoompan + Hook Banner 3.5 detik + Subtitle Anti-Overlap + Backsound Ambient Lembut
-  const zoomFilter = "zoompan=z='1+0.06*max(0,sin(2*PI*in_time/9))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,ass=sub_klip.ass";
-  const bgmSynth = `aevalsrc='0.018*sin(2*PI*130.81*t)+0.014*sin(2*PI*196.00*t)+0.011*sin(2*PI*246.94*t)+0.009*sin(2*PI*293.66*t)':s=44100:d=${durasiClip.toFixed(2)}`;
+  if (bolehBgm) {
+    const bgmSynth = `aevalsrc='0.018*sin(2*PI*130.81*t)+0.014*sin(2*PI*196.00*t)+0.011*sin(2*PI*246.94*t)+0.009*sin(2*PI*293.66*t)':s=44100:d=${durasiClip.toFixed(2)}`;
+    execSync(
+      `ffmpeg -y -i clip_mentah.mp4 -f lavfi -i "${bgmSynth}" -filter_complex "[0:v]${zoomFilter}[v];[1:a]lowpass=f=420,afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(0, durasiClip - 1.5).toFixed(2)}:d=1.5[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2:weights='1 0.35'[a]" -map "[v]" -map "[a]" -c:v libx264 -preset veryfast -crf 22 -c:a aac -b:a 128k -movflags +faststart clip_jadi.mp4`,
+      { stdio: 'inherit' }
+    );
+  } else {
+    execSync(
+      `ffmpeg -y -i clip_mentah.mp4 -vf "${zoomFilter}" -c:v libx264 -preset veryfast -crf 22 -c:a aac -b:a 128k -movflags +faststart clip_jadi.mp4`,
+      { stdio: 'inherit' }
+    );
+  }
 
-  execSync(
-    `ffmpeg -y -i clip_mentah.mp4 -f lavfi -i "${bgmSynth}" -filter_complex "[0:v]${zoomFilter}[v];[1:a]lowpass=f=420,afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(0, durasiClip - 1.5).toFixed(2)}:d=1.5[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=2:weights='1 0.35'[a]" -map "[v]" -map "[a]" -c:v libx264 -preset veryfast -crf 22 -c:a aac -b:a 128k -movflags +faststart clip_jadi.mp4`,
-    { stdio: 'inherit' }
-  );
+  // Pastikan hashtag wajib & mention wajib dari rules ikut menempel di caption akhir
+  let captionSosmed = momen.caption_sosmed || `${momen.judul} #shorts #fyp #podcast #edukasi #viral`;
+  if (rules) {
+    for (const tag of (rules.hashtag_wajib || [])) {
+      if (tag && !captionSosmed.toLowerCase().includes(tag.toLowerCase())) {
+        captionSosmed += ` ${tag}`;
+      }
+    }
+    for (const mention of (rules.mention_wajib || [])) {
+      if (mention && !captionSosmed.toLowerCase().includes(mention.toLowerCase())) {
+        captionSosmed += ` ${mention}`;
+      }
+    }
+  }
 
-  const captionSosmed = momen.caption_sosmed || `${momen.judul} #shorts #fyp #podcast #edukasi #viral`;
-  const caption = `✂️ KLIP VIRAL SIAP!\n\n📌 ${momen.judul}\n⏱️ Segmen: ${startFmt} - ${endFmt}\n🔤 Font: ${FONT_CONFIG.label}\n💡 Alasan: ${momen.alasan}\n\n📋 CAPTION & HASHTAG SIAP COPAS:\n${captionSosmed}`;
-  await kirimVideo('clip_jadi.mp4', caption);
+  const caption = `✂️ KLIP VIRAL SIAP (4/4)!\n\n📌 ${momen.judul}\n⏱️ Segmen: ${startFmt} - ${endFmt}\n🔤 Font: ${fontConfig.label}\n💡 Alasan: ${momen.alasan}\n\n📋 CAPTION & HASHTAG SIAP COPAS:\n${captionSosmed}`;
+  await kirimVideo('clip_jadi.mp4', caption, targetChatId);
 
   // Kirim tombol pilihan font yang langsung masuk ke kolom ketik chat (tidak langsung terkirim)
-  await kirimPesan('🎨 Pilih font untuk klip berikutnya (pencet tombolnya, nanti otomatis masuk ke kolom ketik—kamu tinggal tempel link YouTube-nya):', {
+  await kirimPesan('🎨 Pilih font untuk klip berikutnya (pencet tombolnya, nanti otomatis masuk ke kolom ketik—kamu tinggal tempel link YouTube-nya atau kirim file video + ss rules):', {
     inline_keyboard: [
       [
         { text: '✂️ Clip + Montserrat', switch_inline_query_current_chat: '/clip montserrat ' },
@@ -641,8 +822,172 @@ async function main() {
         { text: '🎬 Clip + DejaVu',     switch_inline_query_current_chat: '/clip dejavu ' }
       ]
     ]
-  });
+  }, targetChatId);
   console.log('Selesai! Klip berhasil dikirim.');
+}
+
+// ============================================================================
+// DETEKTOR TELEGRAM (MENANGKAP VIDEO + SCREENSHOT RULES DALAM 1 ALUR CHAT)
+// ============================================================================
+async function jalankanListenerTelegram() {
+  if (!TELEGRAM_TOKEN) throw new Error('TELEGRAM_TOKEN kosong!');
+  console.log('🤖 Mode Listener Telegram aktif! Menunggu kiriman Video & Screenshot Rules...');
+
+  // Penyimpanan sementara sesi per chat_id: { videoUrl, telegramVideoUrl, rulesImageUrl, fontKey, fontConfig, timer }
+  const sesiChat = new Map();
+  let lastUpdateId = 0;
+
+  while (true) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/getUpdates?offset=${lastUpdateId + 1}&timeout=30`);
+      const data = await res.json();
+
+      if (data.ok && Array.isArray(data.result)) {
+        for (const update of data.result) {
+          lastUpdateId = update.update_id;
+          const msg = update.message;
+          if (!msg || !msg.chat) continue;
+
+          const chatId = String(msg.chat.id);
+          // Jika TELEGRAM_CHAT_ID di-set di env, batasi hanya untuk chat milikmu sendiri demi keamanan
+          if (TELEGRAM_CHAT_ID && chatId !== TELEGRAM_CHAT_ID) continue;
+
+          const teks = (msg.text || msg.caption || '').trim();
+
+          // Perintah reset antrean jika salah kirim
+          if (teks.toLowerCase() === '/reset') {
+            if (sesiChat.has(chatId) && sesiChat.get(chatId).timer) {
+              clearTimeout(sesiChat.get(chatId).timer);
+            }
+            sesiChat.delete(chatId);
+            await kirimPesan('🔄 Sesi di-reset. Silakan kirim ulang Video & Screenshot Rules campaign.', null, chatId);
+            continue;
+          }
+
+          if (!sesiChat.has(chatId)) {
+            sesiChat.set(chatId, {
+              videoUrl: '',
+              telegramVideoUrl: '',
+              rulesImageUrl: '',
+              fontKey: 'montserrat',
+              fontConfig: KATALOG_FONT.montserrat,
+              sedangProses: false
+            });
+          }
+
+          const sesi = sesiChat.get(chatId);
+          if (sesi.sedangProses) {
+            await kirimPesan('⏳ Sabar bos, klip sebelumnya masih diproses...', null, chatId);
+            continue;
+          }
+
+          // 1. Cek apakah pesan mengandung pilihan font atau link video YouTube
+          if (teks) {
+            const parsed = parseInputUrlDanFont(teks, '');
+            if (parsed.fontKey) {
+              sesi.fontKey = parsed.fontKey;
+              sesi.fontConfig = parsed.fontConfig;
+            }
+            if (parsed.videoUrl && /^https?:\/\//i.test(parsed.videoUrl)) {
+              sesi.videoUrl = parsed.videoUrl;
+              sesi.telegramVideoUrl = '';
+            }
+          }
+
+          // 2. Deteksi kiriman FILE VIDEO langsung di Telegram
+          if (msg.video || (msg.document && msg.document.mime_type && msg.document.mime_type.startsWith('video/'))) {
+            const fileObj = msg.video || msg.document;
+            try {
+              sesi.telegramVideoUrl = await dapatkanUrlFileTelegram(fileObj.file_id);
+              sesi.videoUrl = '';
+            } catch (e) {
+              await kirimPesan(`⚠️ ${e.message}\n💡 Tips: Jika video lebih dari 20MB, kirim link YouTube-nya saja.`, null, chatId);
+              continue;
+            }
+          }
+
+          // 3. Deteksi kiriman SCREENSHOT RULES (Foto / Gambar Dokumen)
+          if (msg.photo && msg.photo.length > 0) {
+            // Ambil resolusi terbesar (elemen terakhir pada array photo)
+            const fotoTerbesar = msg.photo[msg.photo.length - 1];
+            sesi.rulesImageUrl = await dapatkanUrlFileTelegram(fotoTerbesar.file_id);
+          } else if (msg.document && msg.document.mime_type && msg.document.mime_type.startsWith('image/')) {
+            sesi.rulesImageUrl = await dapatkanUrlFileTelegram(msg.document.file_id);
+          }
+
+          const punyaVideo = Boolean(sesi.videoUrl || sesi.telegramVideoUrl);
+          const punyaRules = Boolean(sesi.rulesImageUrl);
+
+          // Jika SUDAH ADA Video DAN Screenshot Rules -> Langsung ACC & Eksekusi!
+          if (punyaVideo && punyaRules) {
+            sesi.sedangProses = true;
+            await kirimPesan('✅ Video & Screenshot Rules diterima lengkap! Langsung ACC dan gas proses...', null, chatId);
+
+            try {
+              await jalankanProsesClip({
+                videoUrl: sesi.videoUrl,
+                telegramVideoUrl: sesi.telegramVideoUrl,
+                rulesImageUrl: sesi.rulesImageUrl,
+                fontKey: sesi.fontKey,
+                fontConfig: sesi.fontConfig,
+                targetChatId: chatId
+              });
+            } catch (err) {
+              console.error(err);
+              await kirimPesan('⚠️ AI Clipper gagal: ' + err.message, null, chatId);
+            } finally {
+              sesiChat.delete(chatId);
+            }
+          } else if (punyaVideo && !punyaRules) {
+            await kirimPesan('🎥 Video/Link sudah masuk!\n📸 Sekarang kirim **Screenshot Rules Campaign**-nya (atau ketik `/tanparules` jika mau langsung gas tanpa rules).', null, chatId);
+          } else if (!punyaVideo && punyaRules) {
+            await kirimPesan('📸 Screenshot Rules campaign sudah masuk!\n🎥 Sekarang kirim **File Video** (maks 20MB) atau **Link YouTube** yang mau di-clipper.', null, chatId);
+          } else if (teks.toLowerCase() === '/tanparules' && punyaVideo) {
+            sesi.sedangProses = true;
+            try {
+              await jalankanProsesClip({
+                videoUrl: sesi.videoUrl,
+                telegramVideoUrl: sesi.telegramVideoUrl,
+                rulesImageUrl: '',
+                fontKey: sesi.fontKey,
+                fontConfig: sesi.fontConfig,
+                targetChatId: chatId
+              });
+            } catch (err) {
+              console.error(err);
+              await kirimPesan('⚠️ AI Clipper gagal: ' + err.message, null, chatId);
+            } finally {
+              sesiChat.delete(chatId);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.log('Polling Telegram error:', e.message);
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+}
+
+// ============================================================================
+// ENTRYPOINT: OTOMATIS PILIH MODE GITHUB ACTIONS ATAU LISTENER TELEGRAM
+// ============================================================================
+async function main() {
+  // Jika INPUT_URL diisi (dipicu dari GitHub Actions workflow_dispatch), jalankan sekali lalu selesai
+  if (RAW_INPUT_URL) {
+    const { videoUrl, fontKey, fontConfig } = parseInputUrlDanFont(RAW_INPUT_URL, RAW_INPUT_FONT);
+    await jalankanProsesClip({
+      videoUrl,
+      rulesImageUrl: RULES_IMAGE_URL,
+      fontKey,
+      fontConfig,
+      targetChatId: TELEGRAM_CHAT_ID
+    });
+    return;
+  }
+
+  // Jika INPUT_URL kosong, jalankan mode Bot Telegram aktif (menunggu kiriman Video + SS Rules)
+  await jalankanListenerTelegram();
 }
 
 main().catch(async err => {
